@@ -146,6 +146,12 @@ three digits each &mdash; e.g. <code>-i016016</code> is width 16, height 16.</p>
 <p>Emit an <em>unpacked</em> (literal) sprite. The default is packed
   (run-length + literal, chosen per run), the same encoding sp65 calls
   <code>packed</code>.</p>
+<p>Since upstream 2.5 the packer chooses that split with a shortest-path
+  dynamic program over the line, so the token sequence is bit-minimal for the
+  Suzy format by construction. The older <code>-O0</code> switch, which turned
+  the previous heuristic optimiser off, no longer exists &mdash; there is
+  nothing left to disable, and packing is always at least as small as it was
+  before.</p>
 </dd>
 <dt><code>-c</code>, <code>-z</code>, <code>-e&lt;pen&gt;</code></dt>
 <dd>
