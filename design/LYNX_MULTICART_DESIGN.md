@@ -166,7 +166,7 @@ console hangs executing garbage in low memory. The ascending `iny` / `cpy` /
 
 ## 6. Verification
 
-Built from source in the sandbox and driven under headless GearLynx (1.2.18):
+Built from source in the sandbox and driven under headless GearLynx (1.2.19):
 the menu renders, and selecting GAME 1 / 2 / 3 loads and runs each bundled game
 (the `1`/`2`/`3` screens) with the CPU executing in the game's `$0400` region.
 With the descending copy loop the CPU instead froze at `$0047..$0059` executing
