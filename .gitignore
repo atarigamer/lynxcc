@@ -31,6 +31,14 @@ examples/**/*.s
 !examples/games/starship/stardata.s
 !examples/suzy/sprpcktest/sprpckdata.s
 
+# hmcc-compiled music/SFX blobs, their equates and the Makefile-generated C
+# header of those equates (every hmcc-using example rebuilds them from its
+# committed instr/sfx/track .txt scripts: mikey/handymusic, games/starship).
+examples/**/*.mus
+examples/**/*.sfx
+examples/**/*.equ
+examples/**/sfx_equ.h
+
 # sp65-generated sprite headers (rebuilt from suzy/spritetest/heart.pcx)
 examples/suzy/spritetest/heart_packed.h
 examples/suzy/spritetest/heart_literal.h
