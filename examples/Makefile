@@ -61,7 +61,7 @@ endif
 # (see SUBDIR_EXAMPLES).
 
 ROOT_EXAMPLES = lynxdemo
-GAMES         = breakout raycaster sybil tetris
+GAMES         = breakout racer raycaster sybil tetris
 SUZY          = muldivtest suzyasync suzyasyncbench suzybench packtest fonttest fontvar textdir collision palette
 MIKEY         = setbpp sfxdemo poweroff
 MEMORY        = heaptest zeropage

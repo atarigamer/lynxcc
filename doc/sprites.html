@@ -586,7 +586,11 @@ accumulator, to the horizontal position each line, shearing the sprite sideways;
 positive values lean it right. Stretch and tilt together let you paint arbitrary
 quadrilaterals, which is how
 <a href="samples.html#spriteslice-c"><code>spriteslice.c</code></a> and the
-<code>raycaster</code> example draw scaled wall slices.</p></li>
+<code>raycaster</code> example draw scaled wall slices. Scaling a solid
+image alone is already enough to fill bands of arbitrary size:
+<a href="samples.html#racer-c"><code>racer.c</code></a> paints its whole
+perspective road from one 2&times;1 block, one stretched sprite per
+horizontal band.</p></li>
 </ul>
 
 <figure style="margin:1.2em 0;text-align:center">
