@@ -1,0 +1,31 @@
+;****************************************************************
+; starship Music Track 4 - percussion, base $B000.
+; Kick on 1 and 3, snare on 2 and 4, tish eighths between.  The
+; `sfx N` ticks double as the spacing, so a bar sums to 240.
+; Priority 15 - first channel the game effects steal.
+;****************************************************************
+StarDrums 15
+{
+	pan $ff
+	loop -1
+		loop 8
+			using Kick
+			sfx 8
+			using Tish
+			sfx 22
+			using SnareShort
+			sfx 8
+			using Tish
+			sfx 22
+			using Kick
+			sfx 8
+			using Tish
+			sfx 22
+			using SnareShort
+			sfx 8
+			using Tish
+			sfx 142
+		endloop
+	endloop
+	end
+}

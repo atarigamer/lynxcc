@@ -83,6 +83,7 @@ EXELIST = \
 SUBDIR_EXAMPLES = \
         games/invaders \
         games/lander \
+        games/starship \
         suzy/spritetest \
         suzy/spritesheet \
         suzy/spriteslice \
@@ -144,6 +145,7 @@ suzy/collision.lnx: suzy/collision.o
 #
 #   games/invaders     links a hand-authored snd-engine theme (invtheme.s)
 #   games/lander       sp65 sprite sheets + three committed abccc tune streams
+#   games/starship     hmcc-compiled BGM/SFX blobs + generated sprite header
 #   suzy/spritetest    heart.pcx in sp65 "packed" and "literal" encodings
 #   suzy/spritesheet   sheet.pcx via the sp65 --sprite-sheet driver
 #   suzy/spriteslice   sheet.pcx via the manual sp65 --slice/--pop chain
@@ -205,6 +207,9 @@ install:
 	$(INSTALL) -d $(DESTDIR)$(examplesdir)/games/lander
 	$(INSTALL) -m0644 games/lander/Makefile games/lander/lander.c games/lander/lander.pcx games/lander/lander.pcx.py games/lander/flame.pcx games/lander/solidsq.pcx $(DESTDIR)$(examplesdir)/games/lander
 	$(INSTALL) -m0644 games/lander/landermenu.abc games/lander/landergame.abc games/lander/landerbass.abc games/lander/landermenu.s games/lander/landergame.s games/lander/landerbass.s $(DESTDIR)$(examplesdir)/games/lander
+	$(INSTALL) -d $(DESTDIR)$(examplesdir)/games/starship
+	$(INSTALL) -m0644 games/starship/Makefile games/starship/starship.c games/starship/stardata.s games/starship/starship_art.py games/starship/starship_art.h $(DESTDIR)$(examplesdir)/games/starship
+	$(INSTALL) -m0644 games/starship/instr.txt games/starship/sfx.txt games/starship/track1.txt games/starship/track2.txt games/starship/track3.txt games/starship/track4.txt $(DESTDIR)$(examplesdir)/games/starship
 	$(INSTALL) -d $(DESTDIR)$(examplesdir)/suzy/spritetest
 	$(INSTALL) -m0644 suzy/spritetest/Makefile suzy/spritetest/spritetest.c suzy/spritetest/heart.pcx suzy/spritetest/heart.pcx.py $(DESTDIR)$(examplesdir)/suzy/spritetest
 	$(INSTALL) -d $(DESTDIR)$(examplesdir)/suzy/spritesheet

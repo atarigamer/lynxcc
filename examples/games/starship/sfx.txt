@@ -1,0 +1,99 @@
+;****************************************************************
+; starship SFX scripts for hmcc (SFX mode), base $AE00.
+;
+; Priorities sit ABOVE the music tracks (15..30, see track*.txt) so an
+; effect always finds a channel to steal.
+;
+; Format notes: see doc/hmcc.html sec. 3 and the demo sfx.txt in
+; examples/mikey/handymusic/.
+;****************************************************************
+
+;**************************************
+; Thud 60
+;	Launch attempt with too little force: the ship slumps back on its
+;	legs.  A kick, but longer and lower.
+;**************************************
+Thud 60
+	waveform $A0E0 $F7
+	volume 100 -6
+	frequency 300 25
+	{
+		rest 16
+		noteoff
+		volume 50 -20
+		rest 8
+		end
+	}
+;**************************************
+; FailSafe 70
+;	Too much force: the fail-safe cuts the engines.  Two-tone siren.
+;**************************************
+FailSafe 70
+	waveform $7
+	volume 70 0
+	frequency $140
+	{
+		loop 3
+			frequency $140
+			rest 10
+			frequency $1E0
+			rest 10
+		endloop
+		noteoff
+		volume 70 -20
+		rest 6
+		end
+	}
+;**************************************
+; Liftoff 80
+;	Good takeoff: noise whose divider slides down (pitch up) while the
+;	volume swells - a rocket building to full thrust.
+;**************************************
+Liftoff 80
+	waveform $7B
+	volume 30 1
+	frequency 400 -3
+	{
+		rest 140
+		noteoff
+		volume 90 -6
+		rest 14
+		end
+	}
+;**************************************
+; Fanfare 90
+;	Planet cleared: a.4-c.5-e.5-a.5 square arpeggio.  Dividers computed
+;	for the default tuning 2.0 the way hmcc's note table would (A4=440).
+;**************************************
+Fanfare 90
+	waveform $1
+	volume 60 0
+	frequency 526
+	{
+		rest 12
+		frequency 494
+		rest 12
+		frequency 445
+		rest 12
+		frequency 398
+		rest 30
+		noteoff
+		volume 60 -20
+		rest 6
+		end
+	}
+;**************************************
+; Caught 95
+;	The aliens reach the ship: a waeping sweep downwards.
+;**************************************
+Caught 95
+	waveform $19 $D
+	volume 80 -1
+	frequency 200 3
+	{
+		rest 90
+		noteoff
+		volume 60 -10
+		rest 10
+		end
+	}

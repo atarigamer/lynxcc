@@ -1,0 +1,43 @@
+;****************************************************************
+; starship Music Track 2 - bass (BassTri), base $B000.
+; Pulsing eighth-note roots under Am F C G (x2).  Priority 25.
+;****************************************************************
+StarBass 25
+{
+	pan $ff
+	loop -1
+		using BassTri
+		loop 8
+			a.2 30
+		endloop
+		loop 8
+			f.2 30
+		endloop
+		loop 8
+			c.3 30
+		endloop
+		loop 8
+			g.2 30
+		endloop
+		using BassTri
+		loop 8
+			a.2 30
+		endloop
+		loop 8
+			f.2 30
+		endloop
+		loop 8
+			c.3 30
+		endloop
+		; last bar walks up into the loop point
+		g.2 30
+		g.2 30
+		g.2 30
+		g.2 30
+		b.2 30
+		b.2 30
+		d.3 30
+		d.3 30
+	endloop
+	end
+}

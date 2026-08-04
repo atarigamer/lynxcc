@@ -19,7 +19,8 @@ examples/**/*.s
 # .s are lander's abccc background tunes; invtheme.s is the two-voice invaders
 # theme extracted from the reference cartridge; hmdemo.s is the HandyMusic demo's
 # .incbin glue; sfx.s is the hand-authored sfxtest effect streams; sprpckdata.s
-# is the .incbin glue that embeds sprpck's binary .spr output for sprpcktest).
+# is the .incbin glue that embeds sprpck's binary .spr output for sprpcktest;
+# stardata.s is the starship .incbin glue for its hmcc-compiled music/SFX blobs).
 !examples/mikey/sndtune/theme.s
 !examples/mikey/sfxtest/sfx.s
 !examples/mikey/handymusic/hmdemo.s
@@ -27,6 +28,7 @@ examples/**/*.s
 !examples/games/lander/landermenu.s
 !examples/games/lander/landergame.s
 !examples/games/lander/landerbass.s
+!examples/games/starship/stardata.s
 !examples/suzy/sprpcktest/sprpckdata.s
 
 # sp65-generated sprite headers (rebuilt from suzy/spritetest/heart.pcx)

@@ -1,0 +1,59 @@
+;****************************************************************
+; starship Music Track 1 - melody (SpaceLead) + sparkle fills, base $B000.
+; 8 bars of 240 ticks (Am F C G, twice), looped forever.  Priority 30:
+; the top music priority, still below every game SFX (40+, sfx.txt).
+;****************************************************************
+StarMelody 30
+{
+	pan $ff
+	loop -1
+		; bar 1, Am
+		using SpaceLead
+		a.4 90
+		rest 30
+		c.5 60
+		rest 60
+		; bar 2, F
+		a.4 90
+		rest 30
+		f.4 120
+		; bar 3, C
+		e.4 90
+		rest 30
+		g.4 60
+		rest 60
+		; bar 4, G - long note, then a sparkle run in the gap
+		d.4 120
+		using Sparkle
+		loop 2
+			b.4 15
+			g.4 15
+			d.5 15
+			g.4 15
+		endloop
+		; bar 5, Am
+		using SpaceLead
+		c.5 90
+		rest 30
+		a.4 60
+		rest 60
+		; bar 6, F
+		f.4 90
+		rest 30
+		a.4 120
+		; bar 7, C
+		e.4 90
+		rest 30
+		c.5 120
+		; bar 8, G - hold, sparkle turnaround
+		b.4 120
+		using Sparkle
+		loop 2
+			b.4 15
+			g.4 15
+			d.5 15
+			g.4 15
+		endloop
+	endloop
+	end
+}

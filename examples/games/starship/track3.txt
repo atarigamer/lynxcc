@@ -1,0 +1,28 @@
+;****************************************************************
+; starship Music Track 3 - pad wash (Pad), base $B000.
+; One slow bloom per bar on the chord root and fifth.  Priority 20.
+;****************************************************************
+StarPad 20
+{
+	pan $ff
+	loop -1
+		using Pad
+		a.3 120
+		e.4 120
+		f.3 120
+		c.4 120
+		c.3 120
+		g.3 120
+		g.3 120
+		d.4 120
+		a.3 120
+		e.4 120
+		f.3 120
+		c.4 120
+		c.3 120
+		g.3 120
+		g.3 120
+		d.4 120
+	endloop
+	end
+}

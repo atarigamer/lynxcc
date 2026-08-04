@@ -1,0 +1,118 @@
+;****************************************************************
+; starship instruments for hmcc (Music mode), song base $B000.
+;
+; A small spacey bank: a pulsing lead, a mellow triangle bass, a sharp
+; sine sparkle for arpeggios and a soft pad, plus the demo's percussion
+; shapes.  Tunings follow the demo bank (doc/hmcc.html sec. 3.3) so the
+; notes land in tune for each waveform period.
+;****************************************************************
+
+;**************************************
+; SpaceLead - 25% pulse with a slow vibrato
+;**************************************
+SpaceLead
+	waveform $7
+	volume 55 6
+	tuning 4.0
+	{
+		rest 3
+		volume 70 0
+		rest 24
+		frequency 0 -1
+		rest 2
+		loop -1
+			frequency -2 1
+			rest 5
+			frequency 2 -1
+			rest 5
+		endloop
+		noteoff
+		frequency 0
+		volume 55 -8
+		rest 6
+		end
+	}
+;**************************************
+; BassTri - mellow triangle, the low end
+;**************************************
+BassTri
+	waveform $2040
+	volume 28 4
+	tuning 22.0
+	{
+		rest 3
+		volume 36 0
+		loop -1
+			rest 255
+		endloop
+		noteoff
+		volume 36 -4
+		rest 6
+		end
+	}
+;**************************************
+; Sparkle - sharp sine, quiet sixteenth shimmer
+;**************************************
+Sparkle
+	waveform $2080 $C0F3
+	volume 18 3
+	tuning 24.0
+	{
+		rest 2
+		volume 24 0
+		loop -1
+			rest 255
+		endloop
+		noteoff
+		volume 24 -4
+		rest 4
+		end
+	}
+;**************************************
+; Pad - soft 50% pulse, slow bloom for the pad wash
+;**************************************
+Pad
+	waveform $1
+	volume 20 1
+	tuning 2.0
+	{
+		rest 6
+		volume 32 0
+		loop -1
+			rest 255
+		endloop
+		noteoff
+		volume 30 -2
+		rest 12
+		end
+	}
+;**************************************
+; Percussion (from the demo bank)
+;**************************************
+Tish
+	waveform $7B
+	volume 50 -10
+	frequency 4
+	{
+		rest 4
+		noteoff
+		end
+	}
+SnareShort
+	waveform $7B
+	volume 80 -8
+	frequency 100
+	{
+		rest 8
+		noteoff
+		end
+	}
+Kick
+	waveform $A0E0 $F7
+	volume 90 -10
+	frequency 400 20
+	{
+		rest 6
+		noteoff
+		end
+	}
