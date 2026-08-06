@@ -40,6 +40,21 @@ for a **lynxcc** example, not an SDK API change.
 > 5 → 20 fps, walking 5 → 12.5 fps, turning 5 → 8.5 fps (13.5 fps in the
 > Opt 2 half-resolution mode). The start-of-game frame stays byte-identical
 > to the pre-§9 build.
+>
+> A third pass (§9.5) is **implemented 2026-08-04**: the §9.1 item-4
+> zero-page hoist had missed the functions' own loop-carried locals, and the
+> generated code showed it. §9.5 hoists `cast_walls()`' column counter, slice
+> pen and running SCB pointer (item 1), caches the walk/strafe steps in
+> `update_camera()` (item 2), gives `update_enemies()` a zero-page running
+> pointer (item 3), snapshots the billboard candidates' offsets so
+> `project_enemies()` never re-reads `enemy[]` (item 4) and splits the
+> turn-frame ray-cache ramp into exact 16.16 zp accumulators (item 5). All
+> five are pixel-identical by construction (scratch relocation and re-timing
+> of unchanged arithmetic); item 5 is additionally proven bit-exact in
+> software over all 256 angles × both quality modes. Declined ideas are
+> recorded in §9.5. Neither GearLynx available on this host renders a usable
+> headless frame (Linux aarch64 binary; the macOS app's headless screenshot
+> is black), so the §9.4 frame-compare sign-off is still owed for this pass.
 
 ## 1. Current draw order
 
@@ -483,4 +498,117 @@ it), the workaround has been removed, and this store is the live regression
 canary. Full analysis, fix and test coverage:
 `design/LYNX_MEMBER_ADDR_CAST_FIX_DESIGN.md` and
 `tests/compiler/member_addr_cast.py`.
+
+### 9.5 Third pass — missed locals, cached steps (implemented 2026-08-04)
+
+Re-reading the *generated* code (`raycaster.s`) after §9 showed that item 4's
+zero-page hoist covered the DDA scalars but **not** the functions' own
+loop-carried locals; every per-column and per-enemy access through them was
+stack-relative pointer arithmetic. A codegen review of `_cast_walls`,
+`_update_player` and `_update_enemies` sized the waste at roughly 150–200
+cycles per column and a few hundred per enemy, i.e. low single-digit
+milliseconds per frame at 4 MHz. All three items below are pixel-identical by
+construction: they relocate scratch storage and re-time unchanged arithmetic;
+no computed value changes.
+
+1. **`cast_walls()` loop locals → zero page.** `col`, `pen` and the running
+   SCB pointer (now `wscb`) become file-scope `__zeropage__` statics in the
+   existing zp-scalar block, so the loop test, the `zbuf[]` store and the
+   three SCB field stores stop reloading through the stack frame, and `++wscb`
+   is a zp 16-bit add. Two follow-ons found while verifying the asm:
+   - `cstepX[col]`/`cstepY[col]` read as a **signed** result compile to a
+     pointer-add + `jsr ldaidx` even with the subscript in the zero page;
+     cc65 only emits the direct indexed load (`lda _cstepX,y`) when the read
+     result type is `unsigned char` (probed: array element signedness is
+     irrelevant, the result type decides). The reads now route through a zp
+     `unsigned char stmp` (`stmp = (unsigned char)cstepX[col]; stepX =
+     (signed char)stmp;`) — same byte values (±1/±16), same sign tests.
+   - The `side = 0; tex = 0;` inits before the DDA walk were dead stores —
+     the `do`/`while` body assigns both before any read and always runs at
+     least once. Removed.
+2. **Walk/strafe steps cached per turn.** `update_player()` recomputed
+   `(long)dirX/dirY * MOVESPEED >> 8` four times per walking frame — four
+   `tosmuleax` software long multiplies. All four depend only on the camera
+   basis, so `update_camera()` (the only writer of `dirX/dirY`) now caches
+   `mvFwdX/mvFwdY`; movement and strafing are plain 16-bit adds with bit-
+   identical values.
+3. **`update_enemies()` running pointer.** `Enemy* e = &enemy[i]` was a stack
+   local reloaded into `ptr1` before *every* member access (~15 per enemy)
+   after a ×8 index build. It is now the zp static `en`, stepped with the
+   loop (`for (...; ++en)`), so member accesses are zp→ptr1 copies and the
+   index build is gone.
+4. **`project_enemies()` dx/dy + hurtflash snapshot.** Loop 1 computed
+   `dx/dy` and discarded them; loop 2 recomputed both from `e->x/e->y` and
+   re-indexed `enemy[order[i]]` for the hurt flash. The draw-list scratch
+   (`order[]/depth[]` plus new parallel `edx[]/edy[]` and byte `ehurt[]`)
+   moved from the stack to file scope, the loop counters to zp
+   (`di/dj/dn`), loop 1 runs on the shared running pointer `en` and loop 2
+   on `wscb` as the guard-SCB pointer, so the projection pass never touches
+   `enemy[]` and every array indexes directly. The descending-depth sort
+   swaps the five arrays in lockstep, keeping each candidate's values
+   associated. Same expressions as before, so pixel-identical; the
+   `depthC`/`lat` products stay software multiplies — `|dx·dirX|` reaches
+   ~1.05 M on a full-map diagonal, which overflows the 16-bit `!*` result.
+5. **`rebuild_raycache()` 16.16 accumulator split.** The 32-bit stack
+   accumulators (`ldeaxysp`/`laddeqysp`/`tosaddax` per column) are split into
+   a zp 16-bit fraction plus a zp integer part stepped with an explicit
+   carry (`nfr = rampFX + dFX; rampIX += dIX + (nfr < rampFX)`, the test as
+   an `if` so cc65 inlines the branch instead of calling `boolult`). This is
+   *not* the declined §8.4 24-bit narrowing: no precision is dropped, the
+   carry reproduces the old high word exactly, and `|int part| ≤ |planeX| +
+   ncol·(dAX>>16) ≈ 169 + 80·8 ≪ 32767`. The ramp's ray/abs/clamp scalars
+   (`rayX/rayY/arX/arY`) are zp too, and the cache-array writes route
+   through `stmp` for the same reason as item 1's reads: cc65 only emits
+   direct indexed *stores* (`sta _cddX,y`) for a plain unsigned-char value —
+   which is also why `cstepX/cstepY` became unsigned-char arrays holding the
+   same two's-complement step bytes. The remaining `tosmuleax` calls are the
+   two one-off `planeX/Y * camstep` steps.
+
+**Declined in this review** (kept here so the omissions don't read as
+oversights):
+
+- *First-step multiplies → LUT.* `fracX·ddX>>8` could become per-frame
+  incremental tables, but building the four 256-entry tables (fwd/back ×
+  X/Y) costs roughly what the 160 Suzy multiplies they replace cost
+  (~80–100 cycles each); marginal win, +1 KB RAM, more complexity.
+- *Ray cache precomputed for all 256 angles.* 256 angles × 4 arrays × 80
+  columns ≈ 82 KB per quality mode — does not fit.
+- *`zbuf` narrowed to bytes.* `depthC>>4 ≤ 511`, so all `zbuf` values ≥ 512
+  compare identically and clamping at 512 would preserve every occlusion /
+  hitscan result — but 512 does not fit in a byte, and clamping at 255/256
+  flips the `>=` edge case. A running `unsigned int*` pointer store was also
+  probed and generates *worse* code (regsave copy + post-increment, ~24
+  instructions vs ~15). Kept as is.
+- *Cull billboard projection beyond `WAKE_DIST` before the multiplies.*
+  Unsafe: large `adx+ady` does not force large `depthC` (an enemy can be far
+  off-axis), so a visible `sh ≥ 6` billboard just beyond 8 cells would pop
+  out — a behaviour change.
+- *Skip HUD text redraws when unchanged.* Impossible — the opaque HUD panel
+  sprite repaints the text area every frame, so the text must be redrawn
+  after it. (The text pass is already one engine launch per string, not per
+  glyph: `gfx_outtext` composes the whole string into `text_bitmap`.)
+- *Crosshair as a chained sprite.* Would save one small launch per frame but
+  moves the glyph from the font builder to a custom image and splits the
+  "all text last, gated on `show_text`" pipeline of §3–§4 for a marginal win.
+
+**Verification.** Items 1–5 were verified by construction argument plus
+generated-code inspection (no stack frame left in `_cast_walls`, zero
+`ldaidx` calls, movement reduced to adds, `_rebuild_raycache` free of
+per-column 32-bit stack helpers, `project_enemies` with no `enemy[]` access
+in the projection pass). Item 5's split was additionally proven bit-exact in
+software: replaying the old 32-bit accumulators and the new split form over
+all 256 view angles × both quality modes × every column, using the committed
+`sintab[]`, yields identical `rayX/rayY` on every step — hence identical
+cache contents. Item 4 keeps every arithmetic expression unchanged (the
+values are merely computed once and carried), and item 2's cached steps are
+the same expressions relocated to `update_camera()`.
+
+No usable frame capture exists on this host. The bundled
+`tests/emu/gearlynx` is an aarch64 Linux binary (not runnable on macOS), and
+the macOS `Gearlynx.app` tried instead runs `--headless --mcp-http` but
+returns a black `get_screenshot` and leaves both display pages empty, so its
+MCP cannot produce the §9.4 frame compare either. The frame compare and the
+§9.0 fps re-measurement therefore remain owed on a host with a runnable,
+rendering emulator; the numbers above are cycle counts from the generated
+code, not measurements.
 

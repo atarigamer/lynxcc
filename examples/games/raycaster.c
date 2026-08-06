@@ -36,13 +36,16 @@
 **
 **   3. Cheap per-frame ray setup. The camera-plane sweep across the 80
 **      columns is a linear ramp, so instead of a divide + multiply per
-**      column the ray direction is stepped INCREMENTALLY with a 32-bit
-**      add (accX/accY) - and because those per-column values depend
-**      only on the view ANGLE, the whole ramp runs only on frames the
-**      player turns (rebuild_raycache); walking reuses the cached
-**      tables, and a frame where nothing moved skips the cast
-**      entirely. The DDA inner loop itself is add/index/load/test on
-**      a flat 256-byte map with the hot scalars in the zero page.
+**      column the ray direction is stepped INCREMENTALLY - a 16-bit
+**      fraction plus an integer part fed by the fraction's carry, the
+**      old 32-bit accumulators split at bit 16 (design 9.5) - and
+**      because those per-column values depend only on the view ANGLE,
+**      the whole ramp runs only on frames the player turns
+**      (rebuild_raycache); walking reuses the cached tables, and a
+**      frame where nothing moved skips the cast entirely. The DDA inner loop itself is add/index/load/test on
+**      a flat 256-byte map with the hot scalars in the zero page, and
+**      the walk/strafe steps are cached per turn in update_camera() so
+**      movement is plain adds too (design 9.5).
 **
 **   4. A Wolfenstein-style status bar across the bottom 22 rows: an
 **      animated soldier face, WAVE / SCORE / HEALTH / enemies-left.
@@ -518,6 +521,8 @@ static int  posX, posY;             /* 8.8 cell coords            */
 static unsigned char ang;           /* 0..255 = full circle       */
 static int  dirX, dirY;             /* 8.8 unit vector            */
 static int  planeX, planeY;         /* camera plane (FOV scaled)  */
+static int  mvFwdX, mvFwdY;         /* walk step: dir*MOVESPEED>>8, cached
+                                    ** per turn (design 9.5 item 2)       */
 
 static unsigned int zbuf[NCOL];     /* per-column wall perp dist  */
 
@@ -534,6 +539,11 @@ static Enemy enemy[NENEMY];
 static const unsigned char espawn[NENEMY][2] = {
     { 8,  7}, {12, 11}, { 3, 13}, {13,  4}, { 5,  9}, {10,  2}
 };
+
+/* Running enemy pointer for update_enemies(), in the zero page (design
+** 9.5 item 3) - see the zp-scalar block in the raycast section for the
+** same pattern applied to cast_walls(). Declared here, ahead of its use. */
+static __zeropage__ Enemy* en;
 
 /* Pre-projected billboard draw list (built by project_enemies, far->near,
 ** already depth-tested against the wall z-buffer). Kept separate from the
@@ -596,6 +606,11 @@ static void update_camera (void)
     dirY = SINE (ang);
     planeX = (int)(((long)(-dirY) * FOV) >> 8);
     planeY = (int)(((long)dirX * FOV) >> 8);
+    /* The walk/strafe steps are dir*MOVESPEED>>8 and depend only on the
+    ** camera, so cache them here (design 9.5 item 2): update_player() then
+    ** walks with plain adds instead of four long multiplies per frame. */
+    mvFwdX = (int)(((long)dirX * MOVESPEED) >> 8);
+    mvFwdY = (int)(((long)dirY * MOVESPEED) >> 8);
     raydirty = 1;                   /* cast_walls() rebuilds the ray cache */
 }
 
@@ -664,8 +679,7 @@ static void update_player (void)
 {
     if (joy & JOY_LEFT_MASK) {
         if (joy & JOY_BTN_2_MASK) {                 /* strafe left */
-            try_move (posX + (int)(((long)dirY * MOVESPEED) >> 8),
-                      posY - (int)(((long)dirX * MOVESPEED) >> 8));
+            try_move (posX + mvFwdY, posY - mvFwdX);
         } else {
             ang -= TURNSPEED;
             update_camera ();
@@ -673,20 +687,17 @@ static void update_player (void)
     }
     if (joy & JOY_RIGHT_MASK) {
         if (joy & JOY_BTN_2_MASK) {                 /* strafe right */
-            try_move (posX - (int)(((long)dirY * MOVESPEED) >> 8),
-                      posY + (int)(((long)dirX * MOVESPEED) >> 8));
+            try_move (posX - mvFwdY, posY + mvFwdX);
         } else {
             ang += TURNSPEED;
             update_camera ();
         }
     }
     if (joy & JOY_UP_MASK) {
-        try_move (posX + (int)(((long)dirX * MOVESPEED) >> 8),
-                  posY + (int)(((long)dirY * MOVESPEED) >> 8));
+        try_move (posX + mvFwdX, posY + mvFwdY);
     }
     if (joy & JOY_DOWN_MASK) {
-        try_move (posX - (int)(((long)dirX * MOVESPEED) >> 8),
-                  posY - (int)(((long)dirY * MOVESPEED) >> 8));
+        try_move (posX - mvFwdX, posY - mvFwdY);
     }
 
     if (fire_cool) --fire_cool;
@@ -746,24 +757,27 @@ static void update_player (void)
 static void update_enemies (void)
 {
     unsigned char i;
-    for (i = 0; i < NENEMY; ++i) {
+    /* Running enemy pointer in the zero page (design 9.5 item 3): the old
+    ** `Enemy* e = &enemy[i]` stack local was reloaded into a pointer pair
+    ** before EVERY member access; ++en is a constant add. */
+    en = enemy;
+    for (i = 0; i < NENEMY; ++i, ++en) {
         int dx, dy, adx, ady, nx, ny;
-        Enemy* e = &enemy[i];
-        if (!e->alive) continue;
-        if (e->hurtflash) --e->hurtflash;
-        if (e->cool) --e->cool;
+        if (!en->alive) continue;
+        if (en->hurtflash) --en->hurtflash;
+        if (en->cool) --en->cool;
 
-        dx = posX - e->x;
-        dy = posY - e->y;
+        dx = posX - en->x;
+        dy = posY - en->y;
         adx = dx < 0 ? -dx : dx;
         ady = dy < 0 ? -dy : dy;
 
         if (adx + ady > WAKE_DIST) continue;        /* still asleep */
 
         if (adx + ady <= ATTACK_DIST) {
-            e->hurtflash = 6;                       /* show attack frame */
-            if (e->cool == 0) {
-                e->cool = 24;
+            en->hurtflash = 6;                      /* show attack frame */
+            if (en->cool == 0) {
+                en->cool = 24;
                 health -= 6;
                 faceflash = 8;
                 sfx_hurt ();
@@ -773,10 +787,10 @@ static void update_enemies (void)
         }
 
         /* step toward the player, axis-separated wall avoidance */
-        nx = e->x + (dx > 0 ? ENEMY_SPEED : -ENEMY_SPEED);
-        ny = e->y + (dy > 0 ? ENEMY_SPEED : -ENEMY_SPEED);
-        if (walkable (nx, e->y)) e->x = nx;
-        if (walkable (e->x, ny)) e->y = ny;
+        nx = en->x + (dx > 0 ? ENEMY_SPEED : -ENEMY_SPEED);
+        ny = en->y + (dy > 0 ? ENEMY_SPEED : -ENEMY_SPEED);
+        if (walkable (nx, en->y)) en->x = nx;
+        if (walkable (en->x, ny)) en->y = ny;
     }
 }
 
@@ -841,21 +855,42 @@ static void build_tables (void)
 /*    invariant), and the hot scalars are __zeropage statics instead   */
 /*    of cc65 stack-frame locals.                                      */
 /*                                                                     */
+/* Third pass (design 9.5 item 1): the 9.1 zp hoist missed this        */
+/* function's own loop-carried locals - the column counter, the slice  */
+/* pen and the running SCB pointer. They are __zeropage statics now    */
+/* too (col/pen/wscb), so the per-column cstepX/cstepY loads, the      */
+/* zbuf[] store and the three SCB field stores no longer go through    */
+/* stack-relative pointer arithmetic. The old `side = 0; tex = 0;`     */
+/* inits before the DDA walk were dead stores (the do/while assigns    */
+/* both before any read) and are gone.                                 */
+/*                                                                     */
 /* The in-cell first-step is still a Suzy multiply, and no sprite is   */
 /* launched here, so the math unit is exclusive.                       */
 /* ------------------------------------------------------------------ */
 
-/* Per-column ray cache, a pure function of ang (design 9.2 item 5). */
+/* Per-column ray cache, a pure function of ang (design 9.2 item 5).
+** The step arrays store their signed values (+/-1, +/-16) as plain bytes
+** in unsigned arrays (design 9.5 item 5): cc65 emits direct indexed
+** loads AND stores (`lda/sta _cstepX,y`) only for unsigned-char arrays;
+** signed-char arrays fall back to pointer arithmetic on both paths. The
+** bytes are unchanged two's-complement values, and cast_walls() reads
+** them back into signed zp vars before sign-testing. */
 static unsigned char cddX[NCOL];    /* delta-distance per X cell        */
 static unsigned char cddY[NCOL];    /* delta-distance per Y cell        */
-static signed char   cstepX[NCOL];  /* flat-map index step on X: +/-1   */
-static signed char   cstepY[NCOL];  /* flat-map index step on Y: +/-16  */
+static unsigned char cstepX[NCOL];  /* flat-map index step on X: +/-1   */
+static unsigned char cstepY[NCOL];  /* flat-map index step on Y: +/-16  */
 
 static int lastX, lastY;            /* position of the last full cast   */
 
 /* Hot DDA scalars, hoisted to the zero page (design 9.1 item 4): file-
 ** scope __zeropage statics use the fast zp addressing modes instead of
-** stack-frame locals. Plain scratch, only touched from the main loop.  */
+** stack-frame locals. Plain scratch, only touched from the main loop.
+** The third pass (design 9.5 item 1) added the loop-carried locals the
+** 9.1 hoist missed - the wall loop's column counter, slice pen and
+** running SCB pointer - which otherwise sit in the stack frame and turn
+** every per-column array/SCB access into stack-relative pointer
+** arithmetic. update_enemies()' running enemy pointer (item 3) is the
+** same pattern; it is declared in the game-state section, ahead of use. */
 static __zeropage__ unsigned int  sideX;
 static __zeropage__ unsigned int  sideY;
 static __zeropage__ unsigned int  perp;
@@ -871,22 +906,46 @@ static __zeropage__ unsigned char side;
 static __zeropage__ unsigned char guard;
 static __zeropage__ signed char   stepX;
 static __zeropage__ signed char   stepYi;
+static __zeropage__ unsigned char col;      /* column loop counter          */
+static __zeropage__ unsigned char pen;      /* slice pen (material + shade) */
+static __zeropage__ SCB_REHV_PAL* wscb;     /* running SCB pointer: walls in
+                                            ** cast_walls, guards in
+                                            ** project_enemies (9.5 item 4) */
+static __zeropage__ unsigned char stmp;     /* byte step read routing, below*/
+
+/* Camera-plane ramp scratch (design 9.5 item 5). The old 32-bit stack
+** accumulators are split into a 16-bit integer part plus a 16-bit fraction
+** stepped with an explicit carry. This is EXACTLY the same 16.16 arithmetic,
+** not the declined design-8.4 narrowing: the carry propagates the fraction
+** overflow into the integer part, reproducing the old accumulator's high
+** word bit for bit, and only that high word was ever consumed (accX >> 16).
+** Range is safe: |rampIX| <= |planeX| + ncol * (dAX >> 16) ~= 169 + 80 * 8,
+** far inside int. All zp/BSS, so the turn-frame ramp carries no stack
+** traffic. */
+static __zeropage__ int  rayX, rayY;            /* dir + ramp offset        */
+static __zeropage__ unsigned int arX, arY;      /* |rayX| / |rayY|          */
+static __zeropage__ int  rampIX, rampIY;        /* ramp integer part        */
+static __zeropage__ unsigned int rampFX, rampFY;/* ramp fraction (16 bit)   */
+static __zeropage__ unsigned int nfr;           /* fraction-step temp       */
+static int dIX, dIY;                            /* ramp step, integer part  */
+static unsigned int dFX, dFY;                   /* ramp step, fraction part */
 
 static void rebuild_raycache (void)
 {
-    unsigned char col;
-    int rayX, rayY;
-    unsigned int arX, arY;
-    long accX = -((long)planeX << 16);
-    long accY = -((long)planeY << 16);
-    long dAX  =  (long)planeX * camstep;
-    long dAY  =  (long)planeY * camstep;
+    long dAX = (long)planeX * camstep;
+    long dAY = (long)planeY * camstep;
+    dIX = (int)(dAX >> 16);
+    dIY = (int)(dAY >> 16);
+    dFX = (unsigned int)dAX;              /* low 16 bits; dAX = dIX<<16 + dFX */
+    dFY = (unsigned int)dAY;
+    rampIX = -planeX;                     /* accX started at -(planeX << 16) */
+    rampIY = -planeY;
+    rampFX = 0;
+    rampFY = 0;
 
     for (col = 0; col < ncol; ++col) {
-        rayX = dirX + (int)(accX >> 16);
-        rayY = dirY + (int)(accY >> 16);
-        accX += dAX;
-        accY += dAY;
+        rayX = dirX + rampIX;
+        rayY = dirY + rampIY;
         if (rayX < 16 && rayX > -16) rayX = (rayX < 0) ? -16 : 16;
         if (rayY < 16 && rayY > -16) rayY = (rayY < 0) ? -16 : 16;
 
@@ -894,18 +953,38 @@ static void rebuild_raycache (void)
         arY = (rayY < 0) ? -rayY : rayY;
         if (arX > RECIP_MAX) arX = RECIP_MAX;
         if (arY > RECIP_MAX) arY = RECIP_MAX;
-        cddX[col] = recip[arX];         /* was ABSCALE !/ arX, DDMAX-clamped */
-        cddY[col] = recip[arY];         /* frac*dd stays < 2^16             */
-        cstepX[col] = (rayX < 0) ? -1 : 1;
-        cstepY[col] = (rayY < 0) ? -MAPW : MAPW;
+        /* Cache writes go through the zp stmp: cc65 emits a direct
+        ** indexed store (`sta _cddX,y`) only for a plain unsigned-char
+        ** value; a ternary or a recip[] load used in-line compiles to
+        ** pointer-add + (ptr1). Values are exactly the old ones: the
+        ** DDMAX-clamped reciprocals and the two's-complement steps. */
+        stmp = recip[arX];              /* was ABSCALE !/ arX, DDMAX-clamped */
+        cddX[col] = stmp;               /* frac*dd stays < 2^16             */
+        stmp = recip[arY];
+        cddY[col] = stmp;
+        stmp = (rayX < 0) ? -1 : 1;
+        cstepX[col] = stmp;
+        stmp = (rayY < 0) ? -MAPW : MAPW;
+        cstepY[col] = stmp;
+
+        /* The old accX += dAX / accY += dAY, split at bit 16: step the
+        ** fraction, then the integer part plus the fraction's carry.
+        ** (The carry test is an `if`, not a value: cc65 inlines the
+        ** compare+branch but would call boolult for `(nfr < rampFX)`
+        ** used as arithmetic.) */
+        nfr = rampFX + dFX;
+        rampIX += dIX;
+        if (nfr < rampFX) ++rampIX;
+        rampFX = nfr;
+        nfr = rampFY + dFY;
+        rampIY += dIY;
+        if (nfr < rampFY) ++rampIY;
+        rampFY = nfr;
     }
 }
 
 static void cast_walls (void)
 {
-    unsigned char col, pen;
-    SCB_REHV_PAL* s;
-
     if (raydirty) {
         rebuild_raycache ();
         raydirty = 0;
@@ -923,13 +1002,22 @@ static void cast_walls (void)
     fracY = (unsigned char)posY;
 
     /* Running SCB pointer: &wallscb[col] would be a (software) multiply by
-    ** sizeof(SCB_REHV_PAL) per column; ++s is a constant add. */
-    s = wallscb;
-    for (col = 0; col < ncol; ++col, ++s) {
+    ** sizeof(SCB_REHV_PAL) per column; ++wscb is a constant add. Kept in
+    ** the zero page so the per-column SCB stores stay zp-relative. */
+    wscb = wallscb;
+    for (col = 0; col < ncol; ++col, ++wscb) {
         ddX    = cddX[col];
         ddY    = cddY[col];
-        stepX  = cstepX[col];
-        stepYi = cstepY[col];
+        /* Read the byte steps through an unsigned-char temp: cc65 emits
+        ** a direct indexed load (`lda _cstepX,y`) only when the read
+        ** result is unsigned char; a signed result falls back to a
+        ** pointer-add + ldaidx call per column. The byte value is
+        ** unchanged (+/-1, +/-16), so the signed zp vars sign-test as
+        ** before (design 9.5 item 1). */
+        stmp   = (unsigned char)cstepX[col];
+        stepX  = (signed char)stmp;
+        stmp   = (unsigned char)cstepY[col];
+        stepYi = (signed char)stmp;
 
         /* first-step distances: Suzy multiply, >>8 back to step units */
         if (stepX < 0) sideX = (fracX !* ddX) >> 8;
@@ -939,9 +1027,9 @@ static void cast_walls (void)
 
         /* DDA walk. No bounds tests: the worldmap border ring is solid   */
         /* wall (see the invariant at its definition), so every ray hits. */
+        /* No side/tex init needed: the loop body assigns both before any */
+        /* read, and it always runs at least once.                        */
         mi = mi0;
-        side = 0;
-        tex = 0;
         guard = 40;
         do {
             if (sideX < sideY) { sideX += ddX; mi += stepX;  side = 0; }
@@ -968,9 +1056,9 @@ static void cast_walls (void)
         ** once miscompiled (member offset dropped - fixed in the compiler,
         ** see design/LYNX_MEMBER_ADDR_CAST_FIX_DESIGN.md); it doubles as a
         ** live regression canary for that fix. */
-        s->vpos      = vposlut[pi];
-        ((unsigned char*)&s->vsize)[1] = slicelut[pi];
-        s->penpal[0] = (PEN_NONE << 4) | pen;
+        wscb->vpos      = vposlut[pi];
+        ((unsigned char*)&wscb->vsize)[1] = slicelut[pi];
+        wscb->penpal[0] = (PEN_NONE << 4) | pen;
     }
 }
 
@@ -980,36 +1068,52 @@ static void cast_walls (void)
 /* the later draw pass launches sprites with the math unit idle.       */
 /* ------------------------------------------------------------------ */
 
+/* Draw-list build scratch (design 9.5 item 4). File scope instead of the
+** old stack arrays/locals so the loops index them directly; the third
+** pass also records each candidate's offsets and hurt frame ONCE (edx/
+** edy/ehurt), so the projection pass never touches enemy[] again - the
+** old second loop recomputed dx/dy from e->x/e->y and re-indexed
+** enemy[order[i]] for the hurtflash. Only touched from the main loop. */
+static int order[NENEMY], depth[NENEMY];    /* candidate set, far->near */
+static int edx[NENEMY], edy[NENEMY];        /* its cached 8.8 offsets   */
+static unsigned char ehurt[NENEMY];         /* its hurtflash snapshots  */
+static __zeropage__ unsigned char di, dj, dn;
+
 static void project_enemies (void)
 {
-    int order[NENEMY], depth[NENEMY];
-    unsigned char n = 0, i, j;
-
-    for (i = 0; i < NENEMY; ++i) {
+    dn = 0;
+    en = enemy;
+    for (di = 0; di < NENEMY; ++di, ++en) {
         int dx, dy, depthC;
-        if (!enemy[i].alive) continue;
-        dx = enemy[i].x - posX;
-        dy = enemy[i].y - posY;
+        if (!en->alive) continue;
+        dx = en->x - posX;
+        dy = en->y - posY;
         depthC = (int)(((long)dx * dirX + (long)dy * dirY) >> 8);
         if (depthC <= 16) continue;                 /* behind camera */
-        order[n] = i;
-        depth[n] = depthC;
-        ++n;
+        order[dn] = di;
+        depth[dn] = depthC;
+        edx[dn] = dx;
+        edy[dn] = dy;
+        ehurt[dn] = en->hurtflash;
+        ++dn;
     }
     /* sort descending depth (draw far first) */
-    for (i = 0; i + 1 < n; ++i)
-        for (j = i + 1; j < n; ++j)
-            if (depth[j] > depth[i]) {
-                int t = depth[i]; depth[i] = depth[j]; depth[j] = t;
-                t = order[i]; order[i] = order[j]; order[j] = t;
+    for (di = 0; di + 1 < dn; ++di)
+        for (dj = di + 1; dj < dn; ++dj)
+            if (depth[dj] > depth[di]) {
+                int t = depth[di]; depth[di] = depth[dj]; depth[dj] = t;
+                t = order[di]; order[di] = order[dj]; order[dj] = t;
+                t = edx[di]; edx[di] = edx[dj]; edx[dj] = t;
+                t = edy[di]; edy[di] = edy[dj]; edy[dj] = t;
+                t = ehurt[di]; ehurt[di] = ehurt[dj]; ehurt[dj] = (unsigned char)t;
             }
 
     draw_n = 0;
-    for (i = 0; i < n; ++i) {
-        Enemy* e = &enemy[order[i]];
-        int dx = e->x - posX;
-        int dy = e->y - posY;
-        int depthC = depth[i];
+    wscb = guardscb;                  /* running guard-SCB pointer (zp scratch) */
+    for (di = 0; di < dn; ++di) {
+        int dx = edx[di];
+        int dy = edy[di];
+        int depthC = depth[di];
         int lat = (int)((-(long)dx * dirY + (long)dy * dirX) >> 8);
         int projh = PROJH;                                   /* var so !*!/ fuses */
         int proj = lat !* projh !/ depthC;                   /* Suzy fused MDV */
@@ -1029,14 +1133,12 @@ static void project_enemies (void)
         if (col >= ncol) col = ncol - 1;
         if ((unsigned)(depthC >> 4) >= zbuf[col]) continue;
 
-        {
-            SCB_REHV_PAL* g = &guardscb[draw_n];
-            g->data  = enemy[order[i]].hurtflash ? guard_img2 : guard_img;
-            g->hpos  = sx - (sh >> 1);
-            g->vpos  = (VIEW_H - sh) / 2;
-            g->hsize = ((unsigned)sh << 8) / 16;    /* 16px src -> sh */
-            g->vsize = g->hsize;
-        }
+        wscb->data  = ehurt[di] ? guard_img2 : guard_img;
+        wscb->hpos  = sx - (sh >> 1);
+        wscb->vpos  = (VIEW_H - sh) / 2;
+        wscb->hsize = ((unsigned)sh << 8) / 16;     /* 16px src -> sh */
+        wscb->vsize = wscb->hsize;
+        ++wscb;
         ++draw_n;
     }
 
@@ -1044,15 +1146,12 @@ static void project_enemies (void)
     ** only (no Suzy access), so the all-math-before-the-single-launch contract
     ** still holds. The static joints (sky->walls, hud tail, flash->hud) are set
     ** once in main(); only these three vary with the frame's draw list. */
-    {
-        unsigned char k;
-        for (k = 0; k < draw_n; ++k)
-            guardscb[k].next = (k + 1 < draw_n) ? (char*)&guardscb[k + 1]
-                                                : (char*)&gun_scb;
-        wallscb[ncol - 1].next = draw_n ? (char*)&guardscb[0]
-                                        : (char*)&gun_scb;
-        gun_scb.next = flash_t ? (char*)&flash_scb : (char*)&hud_scb;
-    }
+    for (di = 0; di < draw_n; ++di)
+        guardscb[di].next = (di + 1 < draw_n) ? (char*)&guardscb[di + 1]
+                                              : (char*)&gun_scb;
+    wallscb[ncol - 1].next = draw_n ? (char*)&guardscb[0]
+                                    : (char*)&gun_scb;
+    gun_scb.next = flash_t ? (char*)&flash_scb : (char*)&hud_scb;
 }
 
 /* Status-bar glyph readouts (WV / SC / HP / EN). Gated on show_text. */

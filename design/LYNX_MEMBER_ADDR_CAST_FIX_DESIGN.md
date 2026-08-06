@@ -143,10 +143,12 @@ reviewable correction instead of a backport.
    output.
 3. **The original victim, un-worked-around**: the raycaster's wall-height
    store is back to the direct one-liner
-   (`((unsigned char*)&s->vsize)[1] = slicelut[pi];` — the §9.1 workaround
-   pointer is gone), and its 90-frame-from-reset GearLynx capture is
-   byte-identical to the §9 reference frame. The store the bug used to
-   corrupt is now itself a live regression canary in a shipped example.
+   (`((unsigned char*)&wscb->vsize)[1] = slicelut[pi];` — the §9.1
+   workaround pointer is gone; the pointer was renamed `s`→`wscb` by
+   LYNX_RAYCASTER_DRAW_DESIGN.md §9.5), and its 90-frame-from-reset
+   GearLynx capture is byte-identical to the §9 reference frame. The store
+   the bug used to corrupt is now itself a live regression canary in a
+   shipped example.
 
 ## 5. Follow-through
 
