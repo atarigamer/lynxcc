@@ -73,15 +73,22 @@ ALL_PROGS       = $(PROGS) $(EXTERN_PROGS)
 `$($1_SRC)/*.c` instead of `$1/*.c`, (b) compiles with `EXTERN_CFLAGS`
 (`-O3 -w` — optimisation and dependency generation kept, strict `-Wall -Wextra`
 dropped because we may not fix warnings in code we do not own) plus the tool's
-own `$($1_CPPFLAGS)`, and (c) still emits objects to `../wrk/$1` and the binary
-to the shared `../bin/$1`. Because the output paths match, the existing
-`all`/`clean`/`mostlyclean`/`install`/`zip`/`avail` targets treat vendored tools
-identically once they iterate `$(ALL_PROGS)` instead of `$(PROGS)`.
+own `$($1_CFLAGS)` and `$($1_CPPFLAGS)`, and (c) still emits objects to
+`../wrk/$1` and the binary to the shared `../bin/$1`. Because the output paths
+match, the existing `all`/`clean`/`mostlyclean`/`install`/`zip`/`avail` targets
+treat vendored tools identically once they iterate `$(ALL_PROGS)` instead of
+`$(PROGS)`.
 
 Per-tool source globs matter because upstream layouts differ: `sprpck` keeps its
 sources in `src/` (`io.c`, `sprpck.c`), so a flat `$1/*.c` glob would miss them;
 `lynxdir` keeps its `.cpp` sources at its repo root, so `lynxdir_SRC =
 extern/lynxdir` and the glob picks them up there.
+
+Both extern templates also append an optional per-program flag override —
+`$($1_CFLAGS)` for C tools, `$($1_CXXFLAGS)` for C++ tools — after the shared
+`EXTERN_CFLAGS`/`EXTERN_CXXFLAGS`. Since GCC and Clang let the last `-O` on a
+compile line win, a tool can downgrade (or raise) its optimisation level from
+project-owned build glue without touching the pristine vendored tree (§3.2).
 
 ### 3.1. C++ tools (`EXTERN_CXX_PROGS`)
 
@@ -105,6 +112,42 @@ still land in `../wrk/$1` and the binary in the shared `../bin/$1`, so the
 treat C and C++ vendored tools identically. A separate template (rather than a
 per-tool language switch inside `EXTERN_template`) keeps each path simple and the
 C tools' recipe byte-unchanged.
+
+### 3.2. Per-program flag overrides — the sprpck `-O1` workaround
+
+The per-program `$($1_CFLAGS)` / `$($1_CXXFLAGS)` hook exists because a
+vendored tool can harbour bugs we may not patch yet must not ship in an
+exploited form. The live case (recorded 2026-08-10):
+
+**The bug.** sprpck 2.5's `intobyte()` in `extern/sprpck/src/sprpck.c` computes
+the mask for a packed run's remaining bits as `(1 << (bit_counter - bits))` —
+a **negative shift count**, i.e. undefined behaviour, whenever a line's final
+token is shorter than the bits still to pack. The correct mask is
+`(1 << (bits - bit_counter)) - 1`. At `-O2` and `-O3` — the shared
+`EXTERN_CFLAGS` level — clang exploits the UB and emits **truncated packed
+sprite lines** — the visible symptom was a striped `examples/suzy/sprpcktest`
+logo in the GearLynx golden. At `-O0`/`-O1` the packer is correct: all 26
+lines of the sample logo decode pixel-identical to the pre-2.5 (2.4) output
+(2.5's minimal packer may emit a slightly smaller, still valid stream, so the
+byte comparison against 2.4 is *not* the check — decoding is). The bug first
+shipped with the 2.5 subtree pull; upstream (codeberg 42Bastian/sprpck) still
+carried it as of 2026-08-06, so there was no upstream fix to sync.
+
+**The decision.** Per §1 the vendored tree is never modified, so the fix is a
+build flag, not a patch: `sprpck_CFLAGS = -O1` in `tools/Makefile` overrides
+`-O3` via the hook (last `-O` on the compile line wins), keeping the subtree
+pristine and `git subtree pull` collision-free. Alternatives considered and
+declined: a documented one-line local patch (breaks the pristine-tree invariant
+the whole design rests on) and reverting the subtree to the 2.4 pin (loses
+2.5's bit-minimal shortest-path packer).
+
+**Known risk and canary.** The UB stays latent: a future compiler version or
+flag change could resurrect the corruption silently. The regression canary is
+the `suzy/sprpcktest` GearLynx golden (`tests/golden/suzy__sprpcktest.sha256`
+in the curated golden suite), which renders the packed logo and fails on any
+truncated line. The workaround stays until upstream fixes `intobyte()`; a
+later subtree pull past that fix can drop `sprpck_CFLAGS` again. The `-O1`
+cost is immaterial — sprpck is a host build tool, not target-path code.
 
 ## 4. Licence handling
 
@@ -135,14 +178,16 @@ preferred resolution is an upstream licence.
 
 | Tool | Upstream | Pinned | Licence | Notes |
 |------|----------|--------|---------|-------|
-| `sprpck` | codeberg.org/42Bastian/sprpck (`master`) | `b4cdc2202a` | Apache-2.0 | Lynx sprite/bitmap packer. Complementary to `sp65` (adds action points, PI1/BMP input, batch mode, LYXASS palette, `-p0` cc65-object output). Documented on `doc/sprpck.html`; exercised by the `examples/suzy/sprpcktest` sample (BMP + ASCII SPS inputs, `.spr` linked via ca65 `.incbin`). |
+| `sprpck` | codeberg.org/42Bastian/sprpck (`master`) | `7b8c03de4c` | Apache-2.0 | Lynx sprite/bitmap packer. Complementary to `sp65` (adds action points, PI1/BMP input, batch mode, LYXASS palette, `-p0` cc65-object output). Documented on `doc/sprpck.html`; exercised by the `examples/suzy/sprpcktest` sample (BMP + ASCII SPS inputs, `.spr` linked via ca65 `.incbin`). Host build at `-O1` (§3.2) to sidestep an upstream `intobyte()` UB exploited at `-O3`. |
 | `lynxdir` | github.com/bspruck/lynxdir (`master`) | `3e46f9610b` | **None declared** (all rights reserved, © 2010–2017 Björn Spruck) | Lynx ROM builder (C++). `.mak`-driven cart assembly with EPYX/BLL/NewMini loaders. Overlaps `lnx`/`lnx bll` but covers loader layouts and multi-file ROM assembly it does not; not wired into `cl65` or examples. Documented on `doc/lynxdir.html`; no example sample. Licence caveat flagged in §4.4 and the README. |
 
 ## 6. Adding another tool (checklist)
 
 1. `git subtree add --prefix tools/extern/<tool> <url> <branch> --squash`.
 2. In `tools/Makefile`: append `<tool>` to `EXTERN_PROGS` (C) or
-   `EXTERN_CXX_PROGS` (C++, §3.1); define `<tool>_SRC` and any `<tool>_CPPFLAGS`.
+   `EXTERN_CXX_PROGS` (C++, §3.1); define `<tool>_SRC` and any `<tool>_CPPFLAGS`,
+   plus an optional `<tool>_CFLAGS`/`<tool>_CXXFLAGS` override (§3.2) only if
+   the pristine source misbehaves at the shared `-O3`.
 3. Add the tool to the `tools/extern/README.md` registry (pinned commit, licence).
 4. Add its upstream licence entry to `doc/licenses.html` §4 and regenerate the
    doc search index (`make -C doc doc-search-index`). If the tool declares **no**

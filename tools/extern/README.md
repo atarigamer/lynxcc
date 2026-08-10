@@ -28,7 +28,11 @@ provenance registry.
    upstream-required defines, with strict warnings disabled (`EXTERN_CFLAGS`, or
    `EXTERN_CXXFLAGS` for C++ tools) — we do not lint code we do not own. The
    binary installs into the shared root `bin/`, exactly like the project's own
-   tools.
+   tools. Where pristine source misbehaves at the shared flags, a per-program
+   override (`<tool>_CFLAGS` / `<tool>_CXXFLAGS`, appended after the shared
+   flags — the last `-O` wins) adjusts the build instead of patching the tree
+   (sprpck does this today; see the note in its section below and
+   `design/LYNX_EXTERN_TOOLS_DESIGN.md` §3.2).
 4. **Respect the upstream licence.** Each tool keeps its own licence, recorded
    below and in `doc/licenses.html`. Vendored tools are **not** relicensed under
    the SDK's MPL-2.0. Where a tool ships **no** licence at all, that fact is
@@ -51,7 +55,7 @@ rebuild.
 
 | Tool | Upstream | Branch | Pinned commit | Licence | Build |
 |------|----------|--------|---------------|---------|-------|
-| `sprpck` | https://codeberg.org/42Bastian/sprpck | `main` | `ca574db663` | Apache-2.0 | `EXTERN_PROGS`, sources `extern/sprpck/src/*.c`, `-DUNIX`; → `bin/sprpck` |
+| `sprpck` | https://codeberg.org/42Bastian/sprpck | `main` | `ca574db663` | Apache-2.0 | `EXTERN_PROGS`, sources `extern/sprpck/src/*.c`, `-DUNIX`, `-O1` (see below); → `bin/sprpck` |
 | `lynxdir` | https://github.com/bspruck/lynxdir | `master` | `3e46f9610b` | **None declared** (all rights reserved, © 2010–2017 Björn Spruck) | `EXTERN_CXX_PROGS`, sources `extern/lynxdir/*.cpp`; → `bin/lynxdir` |
 
 ### sprpck — Lynx Sprite Packer
@@ -65,6 +69,17 @@ licensed under Apache-2.0 (see `sprpck/LICENSE`).
 It overlaps in purpose with the SDK's own `sp65` sprite converter but is
 complementary: `sprpck` adds action points, PI1/BMP input, batch mode and LYXASS
 palette output that `sp65`'s `lynx-sprite` mode does not cover.
+
+> **Built at `-O1`, not the shared `-O3`.** sprpck 2.5's `intobyte()` contains
+> a latent negative-shift (undefined behaviour) when a packed line's final token
+> is shorter than the bits still to pack; at `-O2`/`-O3` clang exploits it and
+> emits truncated packed sprite lines, while at `-O0`/`-O1` every line decodes
+> pixel-identical to the pre-2.5 packer. Upstream still carries the bug, and
+> rule 1 forbids patching the vendored tree, so `tools/Makefile` sets
+> `sprpck_CFLAGS = -O1` (per-program override, appended after the shared flags —
+> the last `-O` wins). The `suzy/sprpcktest` GearLynx golden is the canary for
+> the bug resurfacing. Details and the decision record:
+> `design/LYNX_EXTERN_TOOLS_DESIGN.md` §3.2.
 
 ### lynxdir — Lynx ROM Builder
 

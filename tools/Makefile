@@ -51,6 +51,20 @@ EXTERN_PROGS = sprpck
 sprpck_SRC      = extern/sprpck/src
 sprpck_CPPFLAGS = -DUNIX
 
+# sprpck builds at -O1, overriding EXTERN_CFLAGS' -O3 through the per-program
+# $($1_CFLAGS) hook in EXTERN_template (on GCC/Clang the last -O on the compile
+# line wins).  This is a build-flag workaround for a latent sprpck 2.5 bug:
+# intobyte() in extern/sprpck/src/sprpck.c computes the mask for a run's
+# remaining bits as (1 << (bit_counter - bits)) — a negative shift count (UB)
+# whenever the line's final token is shorter than the bits still to pack.  At
+# -O2/-O3 clang exploits the UB and emits truncated packed sprite lines; at
+# -O0/-O1 every line decodes pixel-identical to the pre-2.5 packer (2.5's
+# minimal packer may emit a slightly smaller, still valid stream).  Upstream
+# still carries the bug, and the vendored tree stays pristine, so the tool
+# ships built at -O1 instead; the suzy/sprpcktest GearLynx golden is the
+# regression canary.  See design/LYNX_EXTERN_TOOLS_DESIGN.md §3.2.
+sprpck_CFLAGS   = -O1
+
 # Vendored third-party tools written in C++.  Same policy as EXTERN_PROGS, but
 # their sources are .cpp and must be compiled and linked with the C++ driver
 # ($(CXX)); they use EXTERN_CXX_template below instead of EXTERN_template.  A
@@ -104,6 +118,11 @@ CFLAGS += -MMD -MP -O3 \
 # Vendored third-party sources are compiled but not linted: we cannot fix
 # warnings in code we are forbidden to modify, so drop the strict -W flags for
 # EXTERN_PROGS while keeping optimisation and dependency generation.
+#
+# The EXTERN templates additionally append a per-program $($1_CFLAGS) /
+# $($1_CXXFLAGS) after these defaults, so a vendored tool can override flags
+# (the last -O on the compile line wins) without editing the vendored tree —
+# sprpck uses this to build at -O1 (see the sprpck_CFLAGS note above).
 EXTERN_CFLAGS = -MMD -MP -O3 -w $(USER_CFLAGS)
 
 # C++ counterpart of EXTERN_CFLAGS for EXTERN_CXX_PROGS.  Same relaxed policy
@@ -200,9 +219,9 @@ endef # PROG_template
 
 # Vendored third-party tools: same shape as PROG_template, but sources come from
 # the tool's own (unmodifiable) layout via $($1_SRC), compiled with the relaxed
-# EXTERN_CFLAGS plus the tool's own $($1_CPPFLAGS).  Object files still land in
-# ../wrk/$1 and the binary in the shared ../bin, so clean/install/zip treat
-# vendored tools identically to project-authored ones.
+# EXTERN_CFLAGS plus the tool's own $($1_CFLAGS) and $($1_CPPFLAGS).  Object
+# files still land in ../wrk/$1 and the binary in the shared ../bin, so
+# clean/install/zip treat vendored tools identically to project-authored ones.
 define EXTERN_OBJS_template
 
 $1_OBJS := $$(patsubst %.c,../wrk/$1/%.o,$$(notdir $$(wildcard $$($1_SRC)/*.c)))
@@ -227,14 +246,15 @@ $1: ../bin/$1$(EXE_SUFFIX)
 
 ../wrk/$1/%.o: $$($1_SRC)/%.c
 	@echo $$<
-	@$$(CC) -c $$(EXTERN_CFLAGS) $$($1_CPPFLAGS) -o $$@ $$<
+	@$$(CC) -c $$(EXTERN_CFLAGS) $$($1_CFLAGS) $$($1_CPPFLAGS) -o $$@ $$<
 
 endef # EXTERN_template
 
 # Vendored third-party tools written in C++: same shape as EXTERN_template but
 # sources are globbed as $($1_SRC)/*.cpp and both compiled and linked with the
-# C++ driver ($(CXX)) using EXTERN_CXXFLAGS.  Objects still land in ../wrk/$1 and
-# the binary in the shared ../bin, so clean/install/zip treat them identically.
+# C++ driver ($(CXX)) using EXTERN_CXXFLAGS plus the tool's own $($1_CXXFLAGS)
+# and $($1_CPPFLAGS).  Objects still land in ../wrk/$1 and the binary in the
+# shared ../bin, so clean/install/zip treat them identically.
 define EXTERN_CXX_OBJS_template
 
 $1_OBJS := $$(patsubst %.cpp,../wrk/$1/%.o,$$(notdir $$(wildcard $$($1_SRC)/*.cpp)))
@@ -259,7 +279,7 @@ $1: ../bin/$1$(EXE_SUFFIX)
 
 ../wrk/$1/%.o: $$($1_SRC)/%.cpp
 	@echo $$<
-	@$$(CXX) -c $$(EXTERN_CXXFLAGS) $$($1_CPPFLAGS) -o $$@ $$<
+	@$$(CXX) -c $$(EXTERN_CXXFLAGS) $$($1_CXXFLAGS) $$($1_CPPFLAGS) -o $$@ $$<
 
 endef # EXTERN_CXX_template
 
