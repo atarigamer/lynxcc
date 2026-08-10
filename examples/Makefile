@@ -174,9 +174,13 @@ examples: $(EXELIST) $(SUBDIR_EXAMPLES)
 # The top-level Makefile invokes "make -C examples all". Always rebuild the
 # examples from scratch here so that a changed toolchain, library or config is
 # guaranteed to be re-exercised (the .lnx files carry no dependency on the
-# library, so an incremental build would otherwise leave them stale).
+# library, so an incremental build would otherwise leave them stale). "clean",
+# not just "mostlyclean": GNU make skips regenerating a missing intermediate
+# (the .o that mostlyclean deletes) when the final target already exists and
+# is newer than its sources, which would leave the .lnx carts stale across a
+# toolchain change; deleting the .lnx itself forces every cart to relink.
 all:
-	@$(MAKE) --no-print-directory mostlyclean
+	@$(MAKE) --no-print-directory clean
 	@$(MAKE) --no-print-directory examples
 
 # --------------------------------------------------------------------------
