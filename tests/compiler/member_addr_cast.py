@@ -56,6 +56,7 @@ typedef struct {
 
 S garr[4];                      /* sizeof (S) == 7              */
 unsigned char rd;
+signed char srd;
 
 /* const subscript, cast to byte pointer: store must hit s+6 (5+1) */
 void w_cast (S* s, unsigned char v) { ((unsigned char*)&s->vsize)[1] = v; }
@@ -65,6 +66,14 @@ void w_nocast (S* s, unsigned char v) { (&s->u)[1] = v; }
 
 /* read side: load must come from s+6 */
 void r_cast (S* s) { rd = ((unsigned char*)&s->vsize)[1]; }
+
+/* read side, SIGNED result: must also come from s+6. The signed-char
+** load tail used to differ from r_cast's (jsr ldaidx instead of
+** lda (ptr1),y — see the "Codegen quirk" note in
+** design/LYNX_MEMBER_ADDR_CAST_FIX_DESIGN.md); the signed direct-indexed
+** folds (design/LYNX_SIGNED_INDEXED_FOLD_DESIGN.md) pin the combined
+** offset on that path too, whatever tail shape the optimizer settles on. */
+void r_signed (S* s) { srd = ((signed char*)&s->vsize)[1]; }
 
 /* struct OBJECT (const base address): must fold to garr+2*7+5+1 = garr+20 */
 void w_obj (unsigned char v) { ((unsigned char*)&garr[2].vsize)[1] = v; }
@@ -76,6 +85,10 @@ CHECKS = [
     ("_w_cast",  r"ldy\s+#\$06", "combined offset 6 (vsize+1) in the store"),
     ("_w_nocast", r"ldy\s+#\$05", "combined offset 5 (u + one int) in the store"),
     ("_r_cast",  r"ldy\s+#\$06", "combined offset 6 (vsize+1) in the load"),
+    # Signed-result read: whichever tail the signed-char load uses
+    # (jsr ldaidx takes the offset in Y; the signed direct-indexed folds
+    # carry it in the ldy too), the same check pins the combined offset.
+    ("_r_signed", r"ldy\s+#\$06", "combined offset 6 (vsize+1) in the signed load"),
     # The const-base path may fold fully (garr+20) or split base+index
     # (garr+19 with Y=1); both reach byte 20.
     ("_w_obj",   r"_garr\+20|_garr\+19", "constant address garr+19/+20"),

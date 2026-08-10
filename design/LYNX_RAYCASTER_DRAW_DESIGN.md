@@ -516,13 +516,16 @@ no computed value changes.
    existing zp-scalar block, so the loop test, the `zbuf[]` store and the
    three SCB field stores stop reloading through the stack frame, and `++wscb`
    is a zp 16-bit add. Two follow-ons found while verifying the asm:
-   - `cstepX[col]`/`cstepY[col]` read as a **signed** result compile to a
+   - `cstepX[col]`/`cstepY[col]` read as a **signed** result compiled to a
      pointer-add + `jsr ldaidx` even with the subscript in the zero page;
-     cc65 only emits the direct indexed load (`lda _cstepX,y`) when the read
-     result type is `unsigned char` (probed: array element signedness is
-     irrelevant, the result type decides). The reads now route through a zp
+     cc65 only emitted the direct indexed load (`lda _cstepX,y`) when the
+     read result type was `unsigned char` (probed: array element signedness
+     is irrelevant, the result type decides). The reads route through a zp
      `unsigned char stmp` (`stmp = (unsigned char)cstepX[col]; stepX =
      (signed char)stmp;`) — same byte values (±1/±16), same sign tests.
+     The compiler quirk itself was fixed on 2026-08-06 (signed reads now
+     keep the direct indexed form; design/LYNX_SIGNED_INDEXED_FOLD_DESIGN.md),
+     so this routing is retained by choice, not requirement.
    - The `side = 0; tex = 0;` inits before the DDA walk were dead stores —
      the `do`/`while` body assigns both before any read and always runs at
      least once. Removed.
@@ -562,7 +565,11 @@ no computed value changes.
    direct indexed *stores* (`sta _cddX,y`) for a plain unsigned-char value —
    which is also why `cstepX/cstepY` became unsigned-char arrays holding the
    same two's-complement step bytes. The remaining `tosmuleax` calls are the
-   two one-off `planeX/Y * camstep` steps.
+   two one-off `planeX/Y * camstep` steps. (The "direct indexed stores only
+   for unsigned-char values" limitation quoted above was lifted by the
+   2026-08-06 signed-fold compiler change —
+   design/LYNX_SIGNED_INDEXED_FOLD_DESIGN.md; the unsigned step arrays and
+   the `stmp` routing stay as-is by choice.)
 
 **Declined in this review** (kept here so the omissions don't read as
 oversights):

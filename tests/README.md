@@ -20,6 +20,7 @@ tests/
 ├── unit/           # host-built C checks (no emulator) — always run
 ├── compiler/       # cc65 codegen regressions + the compiler audit
 │   ├── member_addr_cast.py   # asm-shape-pinned ArrayRef regression
+│   ├── signed_indexed.py     # asm-shape-pinned signed indexed folds
 │   ├── audit.py              # CI stage: corpus + fixed-seed generator
 │   ├── corpus/               # directed execution-checked test functions
 │   │   └── known/            # repros for known, not-yet-fixed miscompiles
@@ -48,7 +49,10 @@ codegen regressions: each script compiles a small repro with the freshly built
 `bin/cc65` is not built). Currently: `member_addr_cast.py`, pinning the fix for
 the 2.19-inherited ArrayRef bug where a constant subscript overwrote a struct
 member's pending address offset (`((unsigned char*)&s->m)[1]` stored through
-`s+1` — see `design/LYNX_MEMBER_ADDR_CAST_FIX_DESIGN.md`).
+`s+1` — see `design/LYNX_MEMBER_ADDR_CAST_FIX_DESIGN.md`), and
+`signed_indexed.py`, pinning the signed direct-indexed folds that gave
+signed-char reads and stores of arrays the same `lda/sta _sym,y` shape the
+unsigned path always had (`design/LYNX_SIGNED_INDEXED_FOLD_DESIGN.md`).
 
 Then comes the **compiler audit** (`design/LYNX_COMPILER_AUDIT_DESIGN.md`):
 `audit.py` builds batch carts of self-checking test functions — the directed

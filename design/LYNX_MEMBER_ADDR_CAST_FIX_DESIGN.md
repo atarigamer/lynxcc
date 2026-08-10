@@ -131,11 +131,14 @@ reviewable correction instead of a backport.
 1. **Repro matrix** (`tests/compiler/member_addr_cast.py`, wired into
    `tests/run.sh` between the unit and integration stages): constant-index
    write through a cast (must hit `+6`), constant-index write without a cast
-   on int elements (must hit `+5`), constant-index read (`+6`), and the
-   struct-object constant-base form (`garr+19`/`+20`). It also asserts the
-   bug's signature (offset-less `ldy #$01` in the cast-write body) is gone.
-   The test compiles with the freshly built `bin/cc65 -Ors --codesize 500`
-   and pattern-checks the asm; it skips (exit 0) when `bin/cc65` is absent.
+   on int elements (must hit `+5`), constant-index read (`+6`),
+   constant-index read with a *signed* result type (also `+6` — pinning the
+   fix on the signed-char load tail, see the codegen-quirk note below), and
+   the struct-object constant-base form (`garr+19`/`+20`). It also asserts
+   the bug's signature (offset-less `ldy #$01` in the cast-write body) is
+   gone. The test compiles with the freshly built `bin/cc65 -Ors
+   --codesize 500` and pattern-checks the asm; it skips (exit 0) when
+   `bin/cc65` is absent.
 2. **No collateral codegen drift**: after rebuilding the toolchain,
    libraries and every example with the fixed compiler, all curated GearLynx
    goldens still pass (`gearlynx_check.py`; the standing `mikey/setbpp`
@@ -150,6 +153,34 @@ reviewable correction instead of a backport.
    the bug used to corrupt is now itself a live regression canary in a
    shipped example.
 
+**Codegen quirk surfaced during verification (fixed 2026-08-06).**
+Indexed accesses to static arrays originally got the direct indexed form
+(`lda/sta _sym,y`) only on the unsigned-char path: cc65 emitted a direct
+indexed *load* only when the read's **result type** was `unsigned char` —
+a signed result fell back to pointer-add + `jsr ldaidx` regardless of the
+array element's signedness (probed: casting an element of an unsigned array
+to `signed char` at the read was enough to lose the fold). Direct indexed
+*stores* showed the same asymmetry, decided there by the array's element
+type. Root cause: the pointer-load peepholes in `compiler/cc65/
+coptptrload.c` that fold an address-add + **char** dereference into the
+direct indexed form all matched only the zero-extending runtime helper
+`ldauidx` — the signed helper `ldaidx` had no counterpart, because the
+replacement sequence ends in `ldx #$00` + `lda label,y`, which is correct
+only for unsigned results; none carried the `bpl`/`dex` sign extension a
+signed fold would need. (The int-sized folds in the same file match
+`ldaxidx` and are unaffected — an int load fetches both bytes, so element
+signedness changes no instruction there.) The quirk was never wrong code —
+the fallback computed the same address and value, and item 1's signed-read
+case pins that the combined offset survives either shape (the signed tail
+receives the offset in Y before the `ldaidx` call). It was a missed
+optimization, fixed on 2026-08-06 by the signed direct-indexed folds:
+`design/LYNX_SIGNED_INDEXED_FOLD_DESIGN.md`, regression-pinned by
+`tests/compiler/signed_indexed.py` and execution-checked by
+`tests/compiler/corpus/signed_index.c`. The raycaster's hot-path routing
+of the cached step bytes through a zero-page `unsigned char`
+(design/LYNX_RAYCASTER_DRAW_DESIGN.md §9.5 items 1 and 5) stays in place
+by choice — it is no longer *required*.
+
 ## 5. Follow-through
 
 - `design/LYNX_RAYCASTER_DRAW_DESIGN.md` §9.4's miscompile note points here
@@ -157,3 +188,8 @@ reviewable correction instead of a backport.
 - `tests/README.md` documents the new `tests/compiler/` stage.
 - The two-step-pointer workaround remains a valid (never-wrong) style, but
   is no longer *required* anywhere in the tree.
+- The signed indexed load/store codegen quirk surfaced during verification
+  (§4) was fixed on 2026-08-06 as its own optimizer change
+  (`design/LYNX_SIGNED_INDEXED_FOLD_DESIGN.md`); the raycaster's `stmp`
+  routing around it (design/LYNX_RAYCASTER_DRAW_DESIGN.md §9.5) stays in
+  place by choice.

@@ -57,6 +57,15 @@ u32 t_member_addr (void)
     crc = crcstep (crc, (u32) ((u8 *) &gp->vsize)[1]);
     crc = crcstep (crc, (u32) (&gp->u)[1]);
 
+    /* same addresses read back through a SIGNED result type (constant
+    ** subscript): the signed-char codegen tail differs from the unsigned
+    ** one (jsr ldaidx vs lda (ptr1),y — see the codegen-quirk note in the
+    ** fix design doc), but must compute the same address. Both bytes are
+    ** >= 0x80 here, so correct sign extension and zero extension disagree
+    ** in the CRC. */
+    crc = crcstep (crc, (u32) (i8) ((i8 *) &gp->vsize)[0]);   /* 0xEF -> -17 */
+    crc = crcstep (crc, (u32) (i8) ((i8 *) &gp->vsize)[1]);   /* 0xBE -> -66 */
+
     /* variable subscript (the sibling path that was always correct) */
     for (vi = 0; vi < 2; ++vi) {
         ((u8 *) &gp->u)[vi] = (u8) (0x40 + vi);

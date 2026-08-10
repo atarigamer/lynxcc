@@ -36,6 +36,7 @@
 #include <string.h>
 
 /* common */
+#include "check.h"
 #include "xmalloc.h"
 
 /* cc65 */
@@ -51,6 +52,39 @@
 
 
 
+static void AddSignExt (CodeSeg* S, unsigned LoadPos, LineInfo* LI)
+/* Add the signed-char sign-extension tail behind the load at LoadPos:
+**
+**      bpl     L
+**        dex
+** L:
+**
+** X must hold #$00 when the load runs (every caller's replacement loads
+** X with zero immediately before the load), so the tail extends a negative
+** value in A to X = $FF and leaves positive values at X = $00 — exactly
+** what the runtime helper ldaidx returns (design/LYNX_SIGNED_INDEXED_
+** FOLD_DESIGN.md sec. 3.1). The entry behind the load must exist; it gets
+** the branch label.
+*/
+{
+    CodeEntry* Nxt;
+    CodeLabel* L;
+    CodeEntry* X;
+
+    Nxt = CS_GetEntry (S, LoadPos + 1);
+    CHECK (Nxt != 0);
+
+    L = CS_GenLabel (S, Nxt);
+
+    X = NewCodeEntry (OP65_BPL, AM65_BRA, L->Name, L, LI);
+    CS_InsertEntry (S, X, LoadPos + 1);
+
+    X = NewCodeEntry (OP65_DEX, AM65_IMP, 0, 0, LI);
+    CS_InsertEntry (S, X, LoadPos + 2);
+}
+
+
+
 unsigned OptPtrLoad1 (CodeSeg* S)
 /* Search for the sequence:
 **
@@ -62,7 +96,7 @@ unsigned OptPtrLoad1 (CodeSeg* S)
 **      tax
 **      tya
 **      ldy     #$00
-**      jsr     ldauidx
+**      jsr     ldauidx         ; or ldaidx
 **
 ** and replace it by:
 **
@@ -74,6 +108,9 @@ unsigned OptPtrLoad1 (CodeSeg* S)
 **      ldy     xxx
 **      ldx     #$00
 **      lda     (ptr1),y
+**
+** For the signed helper ldaidx, the load is followed by the sign-extension
+** tail (bpl/dex) (design/LYNX_SIGNED_INDEXED_FOLD_DESIGN.md).
 */
 {
     unsigned Changes = 0;
@@ -101,11 +138,15 @@ unsigned OptPtrLoad1 (CodeSeg* S)
             L[6]->OPC == OP65_TYA               &&
             L[7]->OPC == OP65_LDY               &&
             CE_IsKnownImm (L[7], 0)             &&
-            CE_IsCallTo (L[8], "ldauidx")       &&
+            (CE_IsCallTo (L[8], "ldauidx") ||
+             (CE_IsCallTo (L[8], "ldaidx") &&
+              CS_GetEntry (S, I+9) != 0))       &&
             !CS_RangeHasLabel (S, I+1, 8)) {
 
             CodeEntry* X;
             CodeEntry* P;
+            int Signed = (strcmp (L[8]->Arg, "ldaidx") == 0);
+            LineInfo* SignLI = L[8]->LI;   /* captured: the entry is deleted below */
 
             /* Track the insertion point */
             unsigned IP = I+9;
@@ -154,6 +195,11 @@ unsigned OptPtrLoad1 (CodeSeg* S)
             /* Remove the old instructions */
             CS_DelEntries (S, I, 9);
 
+            /* Signed result: sign-extend behind the load */
+            if (Signed) {
+                AddSignExt (S, I+7, SignLI);
+            }
+
             /* Remember, we had changes */
             ++Changes;
 
@@ -181,7 +227,7 @@ unsigned OptPtrLoad2 (CodeSeg* S)
 **      tax
 **      pla
 **      ldy
-**      jsr     ldauidx
+**      jsr     ldauidx         ; or ldaidx
 **
 ** and replace it by:
 **
@@ -194,6 +240,9 @@ unsigned OptPtrLoad2 (CodeSeg* S)
 **      ldy
 **      ldx     #$00
 **      lda     (ptr1),y
+**
+** For the signed helper ldaidx, the load is followed by the sign-extension
+** tail (bpl/dex) (design/LYNX_SIGNED_INDEXED_FOLD_DESIGN.md).
 */
 {
     unsigned Changes = 0;
@@ -217,10 +266,14 @@ unsigned OptPtrLoad2 (CodeSeg* S)
             L[5]->OPC == OP65_TAX               &&
             L[6]->OPC == OP65_PLA               &&
             L[7]->OPC == OP65_LDY               &&
-            CE_IsCallTo (L[8], "ldauidx")       &&
+            (CE_IsCallTo (L[8], "ldauidx") ||
+             (CE_IsCallTo (L[8], "ldaidx") &&
+              CS_GetEntry (S, I+9) != 0))       &&
             !CS_RangeHasLabel (S, I+1, 8)) {
 
             CodeEntry* X;
+            int Signed = (strcmp (L[8]->Arg, "ldaidx") == 0);
+            LineInfo* SignLI = L[8]->LI;   /* captured: the entry is deleted below */
 
             /* Store the low byte and remove the PHA instead */
             X = NewCodeEntry (OP65_STA, AM65_ZP, "ptr1", 0, L[0]->LI);
@@ -237,10 +290,15 @@ unsigned OptPtrLoad2 (CodeSeg* S)
             CS_InsertEntry (S, X, I+11);
 
             /* Delete the old code */
-            CS_DelEntry (S, I+12);      /* jsr ldauidx */
+            CS_DelEntry (S, I+12);      /* jsr ldauidx/ldaidx */
             CS_DelEntry (S, I+8);       /* pla */
             CS_DelEntry (S, I+7);       /* tax */
             CS_DelEntry (S, I+2);       /* pha */
+
+            /* Signed result: sign-extend behind the load */
+            if (Signed) {
+                AddSignExt (S, I+8, SignLI);
+            }
 
             /* Remember, we had changes */
             ++Changes;
@@ -268,13 +326,17 @@ unsigned OptPtrLoad3 (CodeSeg* S)
 **      bcc     L
 **      inx
 ** L:   ldy     #$00
-**      jsr     ldauidx
+**      jsr     ldauidx         ; or ldaidx
 **
 ** and replace it by:
 **
 **      ldy     xxx
 **      ldx     #$00
 **      lda     label,y
+**
+** For the signed helper ldaidx, the load is followed by the sign-extension
+** tail (bpl/dex), so a signed-char read keeps the direct indexed form too
+** (design/LYNX_SIGNED_INDEXED_FOLD_DESIGN.md).
 */
 {
     unsigned Changes = 0;
@@ -304,7 +366,9 @@ unsigned OptPtrLoad3 (CodeSeg* S)
             L[5]->OPC == OP65_INX                            &&
             L[6]->OPC == OP65_LDY                            &&
             CE_IsKnownImm (L[6], 0)                          &&
-            CE_IsCallTo (L[7], "ldauidx")                    &&
+            (CE_IsCallTo (L[7], "ldauidx")             ||
+             (CE_IsCallTo (L[7], "ldaidx")             &&
+              CS_GetEntry (S, I+8) != 0))                    &&
             !CS_RangeHasLabel (S, I+1, 5)                    &&
             !CE_HasLabel (L[7])                              &&
             /* Check the label last because this is quite costly */
@@ -317,6 +381,8 @@ unsigned OptPtrLoad3 (CodeSeg* S)
 
             CodeEntry* X;
             char* Label;
+            int Signed = (strcmp (L[7]->Arg, "ldaidx") == 0);
+            LineInfo* SignLI = L[7]->LI;   /* captured: the entry is deleted below */
 
             /* We will create all the new stuff behind the current one so
             ** we keep the line references.
@@ -335,6 +401,11 @@ unsigned OptPtrLoad3 (CodeSeg* S)
 
             /* Remove the old code */
             CS_DelEntries (S, I, 8);
+
+            /* Signed result: sign-extend behind the direct load */
+            if (Signed) {
+                AddSignExt (S, I+2, SignLI);
+            }
 
             /* Remember, we had changes */
             ++Changes;
@@ -363,7 +434,7 @@ unsigned OptPtrLoad4 (CodeSeg* S)
 **      bcc     L
 **      inx
 ** L:   ldy     #$00
-**      jsr     ldauidx
+**      jsr     ldauidx         ; or ldaidx
 **
 ** and replace it by:
 **
@@ -372,6 +443,10 @@ unsigned OptPtrLoad4 (CodeSeg* S)
 **      tay
 **      ldx     #$00
 **      lda     label,y
+**
+** For the signed helper ldaidx, the load is followed by the sign-extension
+** tail (bpl/dex), so a signed-char read keeps the direct indexed form too
+** (design/LYNX_SIGNED_INDEXED_FOLD_DESIGN.md).
 */
 {
     unsigned Changes = 0;
@@ -409,7 +484,9 @@ unsigned OptPtrLoad4 (CodeSeg* S)
             !CE_HasLabel (L[6])                              &&
             L[7]->OPC == OP65_LDY                            &&
             CE_IsKnownImm (L[7], 0)                          &&
-            CE_IsCallTo (L[8], "ldauidx")                    &&
+            (CE_IsCallTo (L[8], "ldauidx")             ||
+             (CE_IsCallTo (L[8], "ldaidx")             &&
+              CS_GetEntry (S, I+9) != 0))                    &&
             !CE_HasLabel (L[8])                              &&
             /* Check the label last because this is quite costly */
             (Len = strlen (L[0]->Arg)) > 3                   &&
@@ -421,6 +498,8 @@ unsigned OptPtrLoad4 (CodeSeg* S)
 
             CodeEntry* X;
             char* Label;
+            int Signed = (strcmp (L[8]->Arg, "ldaidx") == 0);
+            LineInfo* SignLI = L[8]->LI;   /* captured: the entry is deleted below */
 
             /* Add the lda */
             X = NewCodeEntry (OP65_LDA, AM65_ZP_INDY, L[4]->Arg, 0, L[0]->LI);
@@ -444,6 +523,11 @@ unsigned OptPtrLoad4 (CodeSeg* S)
             /* Remove the old code */
             CS_DelEntries (S, I, 2);
             CS_DelEntries (S, I+5, 6);
+
+            /* Signed result: sign-extend behind the direct load */
+            if (Signed) {
+                AddSignExt (S, I+4, SignLI);
+            }
 
             /* Remember, we had changes */
             ++Changes;
@@ -469,7 +553,7 @@ unsigned OptPtrLoad5 (CodeSeg* S)
 **      lda     yyy
 **      jsr     tosaddax
 **      ldy     #$00
-**      jsr     ldauidx
+**      jsr     ldauidx         ; or ldaidx
 **
 ** and replace it by:
 **
@@ -478,6 +562,9 @@ unsigned OptPtrLoad5 (CodeSeg* S)
 **      ldy     yyy
 **      ldx     #$00
 **      lda     (ptr1),y
+**
+** For the signed helper ldaidx, the load is followed by the sign-extension
+** tail (bpl/dex) (design/LYNX_SIGNED_INDEXED_FOLD_DESIGN.md).
 */
 {
     unsigned Changes = 0;
@@ -503,10 +590,14 @@ unsigned OptPtrLoad5 (CodeSeg* S)
             CE_IsCallTo (L[3], "tosaddax")              &&
             L[4]->OPC == OP65_LDY                       &&
             CE_IsKnownImm (L[4], 0)                     &&
-            CE_IsCallTo (L[5], "ldauidx")               &&
+            (CE_IsCallTo (L[5], "ldauidx")         ||
+             (CE_IsCallTo (L[5], "ldaidx")       &&
+              CS_GetEntry (S, I+6) != 0))               &&
             !CS_RangeHasLabel (S, I+1, 5)) {
 
             CodeEntry* X;
+            int Signed = (strcmp (L[5]->Arg, "ldaidx") == 0);
+            LineInfo* SignLI = L[5]->LI;   /* captured: the entry is deleted below */
 
             /* sta ptr1 */
             X = NewCodeEntry (OP65_STA, AM65_ZP, "ptr1", 0, L[0]->LI);
@@ -530,6 +621,11 @@ unsigned OptPtrLoad5 (CodeSeg* S)
 
             /* Remove the old code */
             CS_DelEntries (S, I, 6);
+
+            /* Signed result: sign-extend behind the load */
+            if (Signed) {
+                AddSignExt (S, I+4, SignLI);
+            }
 
             /* Remember, we had changes */
             ++Changes;
@@ -556,7 +652,7 @@ unsigned OptPtrLoad6 (CodeSeg* S)
 **      lda     (sp),y
 **      jsr     tosaddax
 **      ldy     #$00
-**      jsr     ldauidx
+**      jsr     ldauidx         ; or ldaidx
 **
 ** and replace it by:
 **
@@ -567,6 +663,9 @@ unsigned OptPtrLoad6 (CodeSeg* S)
 **      tay
 **      ldx     #$00
 **      lda     (ptr1),y
+**
+** For the signed helper ldaidx, the load is followed by the sign-extension
+** tail (bpl/dex) (design/LYNX_SIGNED_INDEXED_FOLD_DESIGN.md).
 */
 {
     unsigned Changes = 0;
@@ -593,12 +692,16 @@ unsigned OptPtrLoad6 (CodeSeg* S)
             CE_IsCallTo (L[4], "tosaddax")              &&
             L[5]->OPC == OP65_LDY                       &&
             CE_IsKnownImm (L[5], 0)                     &&
-            CE_IsCallTo (L[6], "ldauidx")               &&
+            (CE_IsCallTo (L[6], "ldauidx")         ||
+             (CE_IsCallTo (L[6], "ldaidx")       &&
+              CS_GetEntry (S, I+7) != 0))               &&
             !CS_RangeHasLabel (S, I+1, 6)               &&
             !RegYUsed (S, I+7)) {
 
             CodeEntry*  X;
             const char* Arg;
+            int Signed = (strcmp (L[6]->Arg, "ldaidx") == 0);
+            LineInfo* SignLI = L[6]->LI;   /* captured: the entry is deleted below */
 
             /* sta ptr1 */
             X = NewCodeEntry (OP65_STA, AM65_ZP, "ptr1", 0, L[0]->LI);
@@ -631,6 +734,11 @@ unsigned OptPtrLoad6 (CodeSeg* S)
 
             /* Remove the old code */
             CS_DelEntries (S, I, 7);
+
+            /* Signed result: sign-extend behind the load */
+            if (Signed) {
+                AddSignExt (S, I+6, SignLI);
+            }
 
             /* Remember, we had changes */
             ++Changes;
@@ -844,7 +952,7 @@ unsigned OptPtrLoad11 (CodeSeg* S)
 **      bcc     L
 **      inx
 ** L:   ldy     #$00
-**      jsr     ldauidx
+**      jsr     ldauidx         ; or ldaidx
 **
 ** and replace it by:
 **
@@ -853,6 +961,9 @@ unsigned OptPtrLoad11 (CodeSeg* S)
 **      stx     ptr1+1
 **      ldx     #$00
 **      lda     (ptr1),y
+**
+** For the signed helper ldaidx, the load is followed by the sign-extension
+** tail (bpl/dex) (design/LYNX_SIGNED_INDEXED_FOLD_DESIGN.md).
 */
 {
     unsigned Changes = 0;
@@ -877,11 +988,15 @@ unsigned OptPtrLoad11 (CodeSeg* S)
             L[3]->OPC == OP65_INX                            &&
             L[4]->OPC == OP65_LDY                            &&
             CE_IsKnownImm (L[4], 0)                          &&
-            CE_IsCallTo (L[5], "ldauidx")                    &&
+            (CE_IsCallTo (L[5], "ldauidx")             ||
+             (CE_IsCallTo (L[5], "ldaidx")             &&
+              CS_GetEntry (S, I+6) != 0))                    &&
             !CS_RangeHasLabel (S, I+1, 3)                    &&
             !CE_HasLabel (L[5])) {
 
             CodeEntry* X;
+            int Signed = (strcmp (L[5]->Arg, "ldaidx") == 0);
+            LineInfo* SignLI = L[5]->LI;   /* captured: the entry is deleted below */
 
             /* We will create all the new stuff behind the current one so
             ** we keep the line references.
@@ -906,6 +1021,11 @@ unsigned OptPtrLoad11 (CodeSeg* S)
 
             /* Remove the old code */
             CS_DelEntries (S, I, 6);
+
+            /* Signed result: sign-extend behind the load */
+            if (Signed) {
+                AddSignExt (S, I+4, SignLI);
+            }
 
             /* Remember, we had changes */
             ++Changes;
@@ -939,7 +1059,7 @@ unsigned OptPtrLoad12 (CodeSeg* S)
 **      lda     regsave
 **      ldx     regsave+1
 **      ldy     #$00
-**      jsr     ldauidx
+**      jsr     ldauidx         ; or ldaidx
 **
 ** and replace it by:
 **
@@ -950,6 +1070,11 @@ unsigned OptPtrLoad12 (CodeSeg* S)
 **      bne     L1
 **      inc     regbank+n+1
 ** L1:  tay                     <- only if flags are used
+**
+** For the signed helper ldaidx, the sign-extension tail (bpl/dex) is
+** inserted directly behind the load, before the inc chain (the inc
+** clobbers N, so the branch must precede it)
+** (design/LYNX_SIGNED_INDEXED_FOLD_DESIGN.md).
 **
 ** This function must execute before OptPtrLoad7!
 **
@@ -1006,10 +1131,13 @@ unsigned OptPtrLoad12 (CodeSeg* S)
             strcmp (L[11]->Arg, "regsave+1") == 0               &&
             L[12]->OPC == OP65_LDY                              &&
             CE_IsConstImm (L[12])                               &&
-            CE_IsCallTo (L[13], "ldauidx")) {
+            (CE_IsCallTo (L[13], "ldauidx")              ||
+             CE_IsCallTo (L[13], "ldaidx"))) {
 
             CodeEntry* X;
             CodeLabel* Label;
+            int Signed = (strcmp (L[13]->Arg, "ldaidx") == 0);
+            LineInfo* SignLI = L[13]->LI;   /* captured: the entry is deleted below */
 
             /* Check if the instruction following the sequence uses the flags
             ** set by the load. If so, insert a test of the value in the
@@ -1052,6 +1180,14 @@ unsigned OptPtrLoad12 (CodeSeg* S)
             /* Delete the old code */
             CS_DelEntries (S, I, 14);
 
+            /* Signed result: sign-extend directly behind the load (the
+            ** final layout has the load at I+2, followed by the inc chain;
+            ** the branch must come before the inc, which clobbers N).
+            */
+            if (Signed) {
+                AddSignExt (S, I+2, SignLI);
+            }
+
             /* Remember, we had changes */
             ++Changes;
 
@@ -1074,13 +1210,16 @@ unsigned OptPtrLoad13 (CodeSeg* S)
 **      lda     zp
 **      ldx     zp+1
 **      ldy     xx
-**      jsr     ldauidx
+**      jsr     ldauidx         ; or ldaidx
 **
 ** and replace it by:
 **
 **      ldy     xx
 **      ldx     #$00
 **      lda     (zp),y
+**
+** For the signed helper ldaidx, the load is followed by the sign-extension
+** tail (bpl/dex) (design/LYNX_SIGNED_INDEXED_FOLD_DESIGN.md).
 */
 {
     unsigned Changes = 0;
@@ -1104,9 +1243,13 @@ unsigned OptPtrLoad13 (CodeSeg* S)
             strncmp (L[0]->Arg, L[1]->Arg, Len) == 0            &&
             strcmp (L[1]->Arg + Len, "+1") == 0                 &&
             L[2]->OPC == OP65_LDY                               &&
-            CE_IsCallTo (L[3], "ldauidx")) {
+            (CE_IsCallTo (L[3], "ldauidx")               ||
+             (CE_IsCallTo (L[3], "ldaidx")               &&
+              CS_GetEntry (S, I+4) != 0))) {
 
             CodeEntry* X;
+            int Signed = (strcmp (L[3]->Arg, "ldaidx") == 0);
+            LineInfo* SignLI = L[3]->LI;   /* captured: the entry is deleted below */
 
             /* ldx #$00 */
             X = NewCodeEntry (OP65_LDX, AM65_IMM, "$00", 0, L[3]->LI);
@@ -1119,6 +1262,11 @@ unsigned OptPtrLoad13 (CodeSeg* S)
             /* Remove the old code */
             CS_DelEntry (S, I+5);
             CS_DelEntries (S, I, 2);
+
+            /* Signed result: sign-extend behind the load */
+            if (Signed) {
+                AddSignExt (S, I+2, SignLI);
+            }
 
             /* Remember, we had changes */
             ++Changes;
@@ -1143,7 +1291,7 @@ unsigned OptPtrLoad14 (CodeSeg* S)
 **      ldx     zp+1
 **      (anything that doesn't change a/x)
 **      ldy     xx
-**      jsr     ldauidx
+**      jsr     ldauidx         ; or ldaidx
 **
 ** and replace it by:
 **
@@ -1153,6 +1301,9 @@ unsigned OptPtrLoad14 (CodeSeg* S)
 **      ldy     xx
 **      ldx     #$00
 **      lda     (zp),y
+**
+** For the signed helper ldaidx, the load is followed by the sign-extension
+** tail (bpl/dex) (design/LYNX_SIGNED_INDEXED_FOLD_DESIGN.md).
 */
 {
     unsigned Changes = 0;
@@ -1178,9 +1329,13 @@ unsigned OptPtrLoad14 (CodeSeg* S)
             strcmp (L[1]->Arg + Len, "+1") == 0                 &&
             (L[2]->Chg & REG_AX) == 0                           &&
             L[3]->OPC == OP65_LDY                               &&
-            CE_IsCallTo (L[4], "ldauidx")) {
+            (CE_IsCallTo (L[4], "ldauidx")               ||
+             (CE_IsCallTo (L[4], "ldaidx")               &&
+              CS_GetEntry (S, I+5) != 0))) {
 
             CodeEntry* X;
+            int Signed = (strcmp (L[4]->Arg, "ldaidx") == 0);
+            LineInfo* SignLI = L[4]->LI;   /* captured: the entry is deleted below */
 
             /* ldx #$00 */
             X = NewCodeEntry (OP65_LDX, AM65_IMM, "$00", 0, L[3]->LI);
@@ -1192,6 +1347,11 @@ unsigned OptPtrLoad14 (CodeSeg* S)
 
             /* Remove the old code */
             CS_DelEntry (S, I+4);
+
+            /* Signed result: sign-extend behind the load */
+            if (Signed) {
+                AddSignExt (S, I+5, SignLI);
+            }
 
             /* Remember, we had changes */
             ++Changes;
@@ -1301,7 +1461,7 @@ unsigned OptPtrLoad16 (CodeSeg* S)
 /* Search for the sequence
 **
 **      ldy     ...
-**      jsr     ldauidx
+**      jsr     ldauidx         ; or ldaidx
 **
 ** and replace it by:
 **
@@ -1310,6 +1470,11 @@ unsigned OptPtrLoad16 (CodeSeg* S)
 **      ldy     ...
 **      ldx     #$00
 **      lda     (ptr1),y
+**
+** For the signed helper ldaidx, the load is followed by the sign-extension
+** tail (bpl/dex); this also folds the compact constant-offset shape
+** (ldy #offs / jsr ldaidx) that signed member-address reads produce
+** (design/LYNX_SIGNED_INDEXED_FOLD_DESIGN.md).
 **
 ** This step must be executed *after* OptPtrLoad1!
 */
@@ -1328,10 +1493,14 @@ unsigned OptPtrLoad16 (CodeSeg* S)
         /* Check for the sequence */
         if (L[0]->OPC == OP65_LDY               &&
             CS_GetEntries (S, L+1, I+1, 1)      &&
-            CE_IsCallTo (L[1], "ldauidx")       &&
+            (CE_IsCallTo (L[1], "ldauidx") ||
+             (CE_IsCallTo (L[1], "ldaidx") &&
+              CS_GetEntry (S, I+2) != 0))       &&
             !CE_HasLabel (L[1])) {
 
             CodeEntry* X;
+            int Signed = (strcmp (L[1]->Arg, "ldaidx") == 0);
+            LineInfo* SignLI = L[1]->LI;   /* captured: the entry is deleted below */
 
             /* stx ptr1+1 */
             X = NewCodeEntry (OP65_STA, AM65_ZP, "ptr1", 0, L[1]->LI);
@@ -1355,6 +1524,11 @@ unsigned OptPtrLoad16 (CodeSeg* S)
 
             /* Delete the old code */
             CS_DelEntries (S, I, 2);
+
+            /* Signed result: sign-extend behind the load */
+            if (Signed) {
+                AddSignExt (S, I+4, SignLI);
+            }
 
             /* Remember, we had changes */
             ++Changes;
@@ -1470,13 +1644,16 @@ unsigned OptPtrLoad18 (CodeSeg* S)
 **      bcc     L
 **      inx
 ** L:   ldy     #$00
-**      jsr     ldauidx
+**      jsr     ldauidx         ; or ldaidx
 **
 ** and replace it by:
 **
 **      ldy     xxx
 **      ldx     #$00
 **      lda     $xxyy,y
+**
+** For the signed helper ldaidx, the load is followed by the sign-extension
+** tail (bpl/dex) (design/LYNX_SIGNED_INDEXED_FOLD_DESIGN.md).
 **
 ** This is similar to OptPtrLoad3 but works on a constant address
 ** instead of a label. Also, the initial X and A loads are reversed.
@@ -1509,7 +1686,9 @@ unsigned OptPtrLoad18 (CodeSeg* S)
             L[5]->OPC == OP65_INX                            &&
             L[6]->OPC == OP65_LDY                            &&
             CE_IsKnownImm (L[6], 0)                          &&
-            CE_IsCallTo (L[7], "ldauidx")                    &&
+            (CE_IsCallTo (L[7], "ldauidx")             ||
+             (CE_IsCallTo (L[7], "ldaidx")             &&
+              CS_GetEntry (S, I+8) != 0))                    &&
             !CS_RangeHasLabel (S, I+1, 5)                    &&
             !CE_HasLabel (L[7])                              &&
             L[0]->Arg[0] == '$'                              &&
@@ -1519,6 +1698,8 @@ unsigned OptPtrLoad18 (CodeSeg* S)
 
             CodeEntry* X;
             char* Label;
+            int Signed = (strcmp (L[7]->Arg, "ldaidx") == 0);
+            LineInfo* SignLI = L[7]->LI;   /* captured: the entry is deleted below */
 
             /* We will create all the new stuff behind the current one so
             ** we keep the line references.
@@ -1537,6 +1718,11 @@ unsigned OptPtrLoad18 (CodeSeg* S)
 
             /* Remove the old code */
             CS_DelEntries (S, I, 8);
+
+            /* Signed result: sign-extend behind the direct load */
+            if (Signed) {
+                AddSignExt (S, I+2, SignLI);
+            }
 
             /* Remember, we had changes */
             ++Changes;

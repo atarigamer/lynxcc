@@ -37,11 +37,13 @@
 
 /* common */
 #include "chartype.h"
+#include "check.h"
 #include "strbuf.h"
 #include "xmalloc.h"
 #include "xsprintf.h"
 
 /* cc65 */
+#include "codelab.h"
 #include "codeent.h"
 #include "codeinfo.h"
 #include "coptptrstore.h"
@@ -51,6 +53,80 @@
 /*****************************************************************************/
 /*                             Helper functions                              */
 /*****************************************************************************/
+
+
+
+static int IsSignExtPair (CodeSeg* S, unsigned I)
+/* Return true if the entries at I and I+1 are the redundant signed-char
+** sign extension the front end inserts after a value load for a store into
+** a signed-char element:
+**
+**      bpl     M
+**      dex
+** M:
+**
+** The label M must be attached to the entry behind the dex and referenced
+** only by this bpl (and not from data), so the fold may move it together
+** with the pair (design/LYNX_SIGNED_INDEXED_FOLD_DESIGN.md sec. 3.2).
+*/
+{
+    CodeEntry* P1 = CS_GetEntry (S, I);
+    CodeEntry* P2 = CS_GetEntry (S, I+1);
+    CodeEntry* P3 = CS_GetEntry (S, I+2);
+
+    if (P1 == 0 || P2 == 0 || P3 == 0) {
+        return 0;
+    }
+    if (P1->OPC != OP65_BPL || P2->OPC != OP65_DEX) {
+        return 0;
+    }
+    if (CE_HasLabel (P1) || CE_HasLabel (P2)) {
+        return 0;
+    }
+    if (P1->JumpTo == 0 || P1->JumpTo->Owner != P3) {
+        return 0;
+    }
+    if (CL_GetRefCount (P1->JumpTo) != 1) {
+        return 0;
+    }
+    if ((P1->JumpTo->Flags & CLF_RETAINED) != 0) {
+        return 0;
+    }
+    return 1;
+}
+
+
+
+static void AddSignExt (CodeSeg* S, unsigned LoadPos, LineInfo* LI)
+/* Add the signed-char sign-extension tail behind the load at LoadPos:
+**
+**      bpl     L
+**        dex
+** L:
+**
+** X must hold #$00 when the load runs (every caller's replacement loads
+** X with zero immediately before the load), so the tail extends a negative
+** value in A to X = $FF and leaves positive values at X = $00 — exactly
+** what the runtime helper ldaidx returns (design/LYNX_SIGNED_INDEXED_
+** FOLD_DESIGN.md sec. 3.2). The entry behind the load must exist; it gets
+** the branch label.
+*/
+{
+    CodeEntry* Nxt;
+    CodeLabel* L;
+    CodeEntry* X;
+
+    Nxt = CS_GetEntry (S, LoadPos + 1);
+    CHECK (Nxt != 0);
+
+    L = CS_GenLabel (S, Nxt);
+
+    X = NewCodeEntry (OP65_BPL, AM65_BRA, L->Name, L, LI);
+    CS_InsertEntry (S, X, LoadPos + 1);
+
+    X = NewCodeEntry (OP65_DEX, AM65_IMP, 0, 0, LI);
+    CS_InsertEntry (S, X, LoadPos + 2);
+}
 
 
 
@@ -234,7 +310,11 @@ unsigned OptPtrStore1 (CodeSeg* S)
 **      ldy     #$00
 **      jsr     staspidx
 **
-** and replace it by:
+** where the front end may have inserted its redundant signed-char sign
+** extension (bpl M / dex / M:) between the value load and the ldy #$00;
+** the pair is carried over behind the value load of the replacement.
+**
+** The sequence is replaced by:
 **
 **      sta     ptr1
 **      stx     ptr1+1
@@ -295,18 +375,38 @@ unsigned OptPtrStore1 (CodeSeg* S)
             CE_IsCallTo (L[4], "pushax")                        &&
             L[5]->OPC == OP65_LDX                               &&
             L[6]->OPC == OP65_LDA                               &&
-            L[7]->OPC == OP65_LDY                               &&
-            CE_IsKnownImm (L[7], 0)                             &&
-            CE_IsCallTo (L[8], "staspidx")                      &&
             !CS_RangeHasLabel (S, I+1, 3)                       &&
-            !CS_RangeHasLabel (S, I+5, 4)) {
+            !CS_RangeHasLabel (S, I+5, 2)) {
+
+            /* The value load may be followed by the front end's redundant
+            ** signed-char sign extension (bpl M / dex / M:); the ldy #$00 +
+            ** staspidx tail then sits two entries later. Carry the pair
+            ** over into the replacement: staspidx leaves X unchanged, so
+            ** the sign-extended stored value stays live past the store
+            ** (design/LYNX_SIGNED_INDEXED_FOLD_DESIGN.md sec. 3.2).
+            */
+            unsigned Extra = 0;
+            CodeEntry* Tail0 = L[7];
+            CodeEntry* Tail1 = L[8];
+            if (IsSignExtPair (S, I+7)) {
+                Extra = 2;
+                Tail0 = CS_GetEntry (S, I+9);
+                Tail1 = CS_GetEntry (S, I+10);
+            }
+            if (Tail0 != 0                                &&
+                Tail1 != 0                                &&
+                Tail0->OPC == OP65_LDY                    &&
+                CE_IsKnownImm (Tail0, 0)                  &&
+                CE_IsCallTo (Tail1, "staspidx")           &&
+                (Extra != 0 || !CE_HasLabel (Tail0))      &&
+                !CE_HasLabel (Tail1)) {
 
             CodeEntry* X;
             const char* Loc;
             am_t AM;
 
             /* Track the insertion point */
-            unsigned IP = I + 9;
+            unsigned IP = I + 9 + Extra;
             if ((Loc = LoadAXZP (S, I)) != 0) {
                 /* If the sequence is preceeded by a load of a ZP value,
                 ** we can use this ZP value as a pointer using ZP
@@ -331,10 +431,10 @@ unsigned OptPtrStore1 (CodeSeg* S)
                 Loc = "ptr1";
                 AM  = AM65_ZP_INDY;
 
-                X = NewCodeEntry (OP65_STA, AM65_ZP, "ptr1", 0, L[8]->LI);
+                X = NewCodeEntry (OP65_STA, AM65_ZP, "ptr1", 0, Tail1->LI);
                 CS_InsertEntry (S, X, IP++);
 
-                X = NewCodeEntry (OP65_STX, AM65_ZP, "ptr1+1", 0, L[8]->LI);
+                X = NewCodeEntry (OP65_STX, AM65_ZP, "ptr1+1", 0, Tail1->LI);
                 CS_InsertEntry (S, X, IP++);
 
             }
@@ -361,17 +461,33 @@ unsigned OptPtrStore1 (CodeSeg* S)
             X = NewCodeEntry (OP65_LDA, L[6]->AM, L[6]->Arg, 0, L[6]->LI);
             CS_InsertEntry (S, X, IP++);
 
-            X = NewCodeEntry (OP65_STA, AM, Loc, 0, L[8]->LI);
-            CS_InsertEntry (S, X, IP++);
+            /* Store, with the carried-over sign-extension pair before it */
+            X = NewCodeEntry (OP65_STA, AM, Loc, 0, Tail1->LI);
+            CS_InsertEntry (S, X, IP);
+            if (Extra) {
+                CodeLabel* Lab = CS_GenLabel (S, X);
+                CodeEntry* Y;
+
+                Y = NewCodeEntry (OP65_BPL, AM65_BRA, Lab->Name, Lab, L[6]->LI);
+                CS_InsertEntry (S, Y, IP);
+
+                Y = NewCodeEntry (OP65_DEX, AM65_IMP, 0, 0, L[6]->LI);
+                CS_InsertEntry (S, Y, IP+1);
+
+                IP += 2;
+            }
+            ++IP;
 
             /* Remove the old code */
-            CS_DelEntries (S, I, 9);
+            CS_DelEntries (S, I, 9 + Extra);
 
             /* Skip most of the generated replacement code */
             I += 3;
 
             /* Remember, we had changes */
             ++Changes;
+
+            }
 
         }
 
@@ -400,7 +516,14 @@ unsigned OptPtrStore2 (CodeSeg* S)
 **      ldy     #$00
 **      jsr     staspidx
 **
-** and replace it by:
+** where the front end may have inserted its redundant signed-char sign
+** extension (bpl M / dex / M:) between the value load and the final ldy;
+** the pair is carried over behind the value load of the replacement (in
+** the absolute-indexed store variant the X register holds the store index
+** at that point, so an equivalent cmp #$80 form is emitted behind the
+** store instead).
+**
+** The sequence is replaced by:
 **
 **      sta     ptr1
 **      stx     ptr1+1
@@ -469,13 +592,33 @@ unsigned OptPtrStore2 (CodeSeg* S)
             L[7]->OPC == OP65_LDA                               &&
             L[7]->AM == AM65_ZP_INDY                            &&
             strcmp (L[7]->Arg, "sp") == 0                       &&
-            L[8]->OPC == OP65_LDY                               &&
-            (L[8]->AM == AM65_ABS                       ||
-             L[8]->AM == AM65_ZP                        ||
-             L[8]->AM == AM65_IMM)                              &&
-            CE_IsCallTo (L[9], "staspidx")                      &&
             !CS_RangeHasLabel (S, I+1, 3)                       &&
-            !CS_RangeHasLabel (S, I+5, 5)) {
+            !CS_RangeHasLabel (S, I+5, 3)) {
+
+            /* The value load may be followed by the front end's redundant
+            ** signed-char sign extension (bpl M / dex / M:); the ldy +
+            ** staspidx tail then sits two entries later. Carry the pair
+            ** over into the replacement: staspidx leaves X unchanged, so
+            ** the sign-extended stored value stays live past the store
+            ** (design/LYNX_SIGNED_INDEXED_FOLD_DESIGN.md sec. 3.2).
+            */
+            unsigned Extra = 0;
+            CodeEntry* Tail0 = L[8];
+            CodeEntry* Tail1 = L[9];
+            if (IsSignExtPair (S, I+8)) {
+                Extra = 2;
+                Tail0 = CS_GetEntry (S, I+10);
+                Tail1 = CS_GetEntry (S, I+11);
+            }
+            if (Tail0 != 0                                &&
+                Tail1 != 0                                &&
+                Tail0->OPC == OP65_LDY                    &&
+                (Tail0->AM == AM65_ABS              ||
+                 Tail0->AM == AM65_ZP               ||
+                 Tail0->AM == AM65_IMM)             &&
+                CE_IsCallTo (Tail1, "staspidx")           &&
+                (Extra != 0 || !CE_HasLabel (Tail0))      &&
+                !CE_HasLabel (Tail1)) {
 
             CodeEntry* X;
             const char* Arg;
@@ -483,7 +626,7 @@ unsigned OptPtrStore2 (CodeSeg* S)
             am_t AM;
 
             /* Track the insertion point */
-            unsigned IP = I + 10;
+            unsigned IP = I + 10 + Extra;
             if ((Loc = LoadAXZP (S, I)) != 0) {
                 /* If the sequence is preceeded by a load of a ZP value,
                 ** we can use this ZP value as a pointer using ZP
@@ -508,10 +651,10 @@ unsigned OptPtrStore2 (CodeSeg* S)
                 Loc = "ptr1";
                 AM  = AM65_ZP_INDY;
 
-                X = NewCodeEntry (OP65_STA, AM65_ZP, "ptr1", 0, L[8]->LI);
+                X = NewCodeEntry (OP65_STA, AM65_ZP, "ptr1", 0, Tail1->LI);
                 CS_InsertEntry (S, X, IP++);
 
-                X = NewCodeEntry (OP65_STX, AM65_ZP, "ptr1+1", 0, L[8]->LI);
+                X = NewCodeEntry (OP65_STX, AM65_ZP, "ptr1+1", 0, Tail1->LI);
                 CS_InsertEntry (S, X, IP++);
 
             }
@@ -544,10 +687,28 @@ unsigned OptPtrStore2 (CodeSeg* S)
                 X = NewCodeEntry (OP65_LDA, L[7]->AM, L[7]->Arg, 0, L[7]->LI);
                 CS_InsertEntry (S, X, IP++);
 
-                X = NewCodeEntry (OP65_LDY, L[1]->AM, L[1]->Arg, 0, L[1]->LI);
-                CS_InsertEntry (S, X, IP++);
+                if (Extra) {
+                    /* Carried-over sign extension; the label goes on the
+                    ** store-index load that follows.
+                    */
+                    CodeEntry* Idx = NewCodeEntry (OP65_LDY, L[1]->AM, L[1]->Arg, 0, L[1]->LI);
+                    CodeLabel* Lab = CS_GenLabel (S, Idx);
+                    CodeEntry* Y;
 
-                X = NewCodeEntry (OP65_STA, AM, Loc, 0, L[9]->LI);
+                    Y = NewCodeEntry (OP65_BPL, AM65_BRA, Lab->Name, Lab, L[7]->LI);
+                    CS_InsertEntry (S, Y, IP);
+
+                    Y = NewCodeEntry (OP65_DEX, AM65_IMP, 0, 0, L[7]->LI);
+                    CS_InsertEntry (S, Y, IP+1);
+
+                    CS_InsertEntry (S, Idx, IP+2);
+                    IP += 3;
+                } else {
+                    X = NewCodeEntry (OP65_LDY, L[1]->AM, L[1]->Arg, 0, L[1]->LI);
+                    CS_InsertEntry (S, X, IP++);
+                }
+
+                X = NewCodeEntry (OP65_STA, AM, Loc, 0, Tail1->LI);
                 CS_InsertEntry (S, X, IP++);
 
             } else if (AM == AM65_ABSY) {
@@ -566,11 +727,38 @@ unsigned OptPtrStore2 (CodeSeg* S)
                 X = NewCodeEntry (OP65_LDA, L[7]->AM, L[7]->Arg, 0, L[7]->LI);
                 CS_InsertEntry (S, X, IP++);
 
-                X = NewCodeEntry (OP65_STA, AM65_ABSX, Loc, 0, L[9]->LI);
+                X = NewCodeEntry (OP65_STA, AM65_ABSX, Loc, 0, Tail1->LI);
                 CS_InsertEntry (S, X, IP++);
 
-                X = NewCodeEntry (OP65_LDX, L[6]->AM, L[6]->Arg, 0, L[6]->LI);
-                CS_InsertEntry (S, X, IP++);
+                if (Extra) {
+                    /* X holds the store index here, so the sign extension
+                    ** cannot run right behind the value load. Use the
+                    ** compare form behind the store instead; it leaves the
+                    ** same X = sign-extension of the stored value.
+                    */
+                    CodeEntry* Nxt;
+                    CodeLabel* Lab;
+                    CodeEntry* Y;
+
+                    Nxt = CS_GetEntry (S, IP);
+                    CHECK (Nxt != 0);
+                    Lab = CS_GenLabel (S, Nxt);
+
+                    Y = NewCodeEntry (OP65_LDX, AM65_IMM, "$00", 0, L[6]->LI);
+                    CS_InsertEntry (S, Y, IP++);
+
+                    Y = NewCodeEntry (OP65_CMP, AM65_IMM, "$80", 0, L[7]->LI);
+                    CS_InsertEntry (S, Y, IP++);
+
+                    Y = NewCodeEntry (OP65_BCC, AM65_BRA, Lab->Name, Lab, L[7]->LI);
+                    CS_InsertEntry (S, Y, IP++);
+
+                    Y = NewCodeEntry (OP65_DEX, AM65_IMP, 0, 0, L[7]->LI);
+                    CS_InsertEntry (S, Y, IP++);
+                } else {
+                    X = NewCodeEntry (OP65_LDX, L[6]->AM, L[6]->Arg, 0, L[6]->LI);
+                    CS_InsertEntry (S, X, IP++);
+                }
 
             } else {
 
@@ -585,8 +773,26 @@ unsigned OptPtrStore2 (CodeSeg* S)
                 X = NewCodeEntry (OP65_LDA, L[7]->AM, L[7]->Arg, 0, L[7]->LI);
                 CS_InsertEntry (S, X, IP++);
 
-                X = NewCodeEntry (OP65_PHA, AM65_IMP, 0, 0, L[6]->LI);
-                CS_InsertEntry (S, X, IP++);
+                if (Extra) {
+                    /* Carried-over sign extension; the label goes on the
+                    ** pha that follows.
+                    */
+                    CodeEntry* Ph = NewCodeEntry (OP65_PHA, AM65_IMP, 0, 0, L[6]->LI);
+                    CodeLabel* Lab = CS_GenLabel (S, Ph);
+                    CodeEntry* Y;
+
+                    Y = NewCodeEntry (OP65_BPL, AM65_BRA, Lab->Name, Lab, L[7]->LI);
+                    CS_InsertEntry (S, Y, IP);
+
+                    Y = NewCodeEntry (OP65_DEX, AM65_IMP, 0, 0, L[7]->LI);
+                    CS_InsertEntry (S, Y, IP+1);
+
+                    CS_InsertEntry (S, Ph, IP+2);
+                    IP += 3;
+                } else {
+                    X = NewCodeEntry (OP65_PHA, AM65_IMP, 0, 0, L[6]->LI);
+                    CS_InsertEntry (S, X, IP++);
+                }
 
                 Arg = MakeHexArg (L[1]->RI->In.RegY);
                 X = NewCodeEntry (OP65_LDY, AM65_IMM, Arg, 0, L[1]->LI);
@@ -601,19 +807,21 @@ unsigned OptPtrStore2 (CodeSeg* S)
                 X = NewCodeEntry (OP65_PLA, AM65_IMP, 0, 0, L[6]->LI);
                 CS_InsertEntry (S, X, IP++);
 
-                X = NewCodeEntry (OP65_STA, AM, Loc, 0, L[9]->LI);
+                X = NewCodeEntry (OP65_STA, AM, Loc, 0, Tail1->LI);
                 CS_InsertEntry (S, X, IP++);
 
             }
 
             /* Remove the old code */
-            CS_DelEntries (S, I, 10);
+            CS_DelEntries (S, I, 10 + Extra);
 
             /* Skip most of the generated replacement code */
             I += 4;
 
             /* Remember, we had changes */
             ++Changes;
+
+            }
 
         }
 
@@ -633,7 +841,7 @@ unsigned OptPtrStore3 (CodeSeg* S)
 **
 **      jsr     pushax
 **      ldy     xxx
-**      jsr     ldauidx
+**      jsr     ldauidx         ; or ldaidx
 **      subop
 **      ldy     yyy
 **      jsr     staspidx
@@ -648,6 +856,11 @@ unsigned OptPtrStore3 (CodeSeg* S)
 **      subop
 **      ldy     yyy
 **      sta     (ptr1),y
+**
+** For the signed helper ldaidx (read-modify-write on a signed-char array),
+** the replacement load is followed by the sign-extension tail (bpl/dex) so
+** the suboperation sees the same sign-extended value the unfolded code
+** computes (design/LYNX_SIGNED_INDEXED_FOLD_DESIGN.md sec. 3.2).
 **
 ** In case a/x is loaded from the register bank before the pushax, we can even
 ** use the register bank instead of ptr1.
@@ -671,7 +884,8 @@ unsigned OptPtrStore3 (CodeSeg* S)
             L[1]->OPC == OP65_LDY                   &&
             CE_IsConstImm (L[1])                    &&
             !CE_HasLabel (L[1])                     &&
-            CE_IsCallTo (L[2], "ldauidx")           &&
+            (CE_IsCallTo (L[2], "ldauidx")     ||
+             CE_IsCallTo (L[2], "ldaidx"))          &&
             !CE_HasLabel (L[2])                     &&
             (K = OptPtrStore1Sub (S, I+3, L+3)) > 0 &&
             CS_GetEntries (S, L+3+K, I+3+K, 2)      &&
@@ -685,6 +899,8 @@ unsigned OptPtrStore3 (CodeSeg* S)
             const char* RegBank = 0;
             const char* ZPLoc   = "ptr1";
             CodeEntry* X;
+            int Signed = (strcmp (L[2]->Arg, "ldaidx") == 0);
+            unsigned Shift = 0;
 
 
             /* Get the preceeding two instructions and check them. We check
@@ -722,13 +938,21 @@ unsigned OptPtrStore3 (CodeSeg* S)
             X = NewCodeEntry (OP65_LDA, AM65_ZP_INDY, ZPLoc, 0, L[2]->LI);
             CS_InsertEntry (S, X, I+4);
 
+            /* Signed element: sign-extend the loaded value before the
+            ** suboperation, exactly as ldaidx would have.
+            */
+            if (Signed) {
+                AddSignExt (S, I+4, L[2]->LI);
+                Shift = 2;
+            }
+
             /* Insert the store through the zp pointer */
             X = NewCodeEntry (OP65_STA, AM65_ZP_INDY, ZPLoc, 0, L[3]->LI);
-            CS_InsertEntry (S, X, I+6+K);
+            CS_InsertEntry (S, X, I+6+K+Shift);
 
             /* Delete the old code */
-            CS_DelEntry (S, I+7+K);     /* jsr spaspidx */
-            CS_DelEntry (S, I+2);       /* jsr ldauidx */
+            CS_DelEntry (S, I+7+K+Shift);   /* jsr staspidx */
+            CS_DelEntry (S, I+2);           /* jsr ldauidx/ldaidx */
 
             /* Create and insert the stores into the zp pointer if needed */
             if (RegBank == 0) {
