@@ -11,7 +11,14 @@ The official Linux release (`...-ubuntu24.04-arm64`) needs `GLIBC_2.38` /
 `GLIBCXX_3.4.32`; the sandbox is Ubuntu 22.04 (glibc 2.35), so it won't run.
 This binary is compiled from source against the system glibc and a privately
 built headless **SDL3 3.4.10**. The sandbox is **ARM64**, so this is an aarch64
-Linux ELF — it runs in the sandbox, *not* on macOS (use the Homebrew cask there).
+Linux ELF — it runs in the sandbox, *not* on macOS. On hosts where the bundled
+binary cannot execute, `run.sh` falls back to a host Gearlynx install
+(`GLYNX_BIN` overrides; defaults probe `~/devtools/GearLynx/Gearlynx.app`,
+`/Applications/Gearlynx.app`, `~/Applications/Gearlynx.app` — the official
+macOS app works headless with its MCP server, and headless `get_screenshot`
+returns the same 160×102 PNG as the custom build). A host install reads its
+own config for `BiosPath`; point it at the `lynxboot.img` beside this script
+(or an equivalent copy) so carts boot.
 
 ## Layout
 
