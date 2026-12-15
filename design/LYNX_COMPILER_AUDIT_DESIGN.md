@@ -371,5 +371,7 @@ deletes a used `SBC #0`. New corpus files: `corpus/int_promote.c`,
 An extra lynxsmith sweep run alongside (seeds 11 to 18, 8 functions each)
 showed divergences at `-Oi`/`-Ors` for seeds 12, 14 and 17 that are
 identical with and without these fixes, so they predate them. `--bisect`
-names `OptDupLoads` (seed 17 function 0 also `OptBoolTrans`). They are
-not yet triaged into `corpus/known/`.
+names `OptDupLoads` for seeds 12 and 17 (seed 17 function 0 also
+`OptBoolTrans`) and `OptPrecalc` for seed 14 (a different shape from the
+`SBC #0` fix above). They are listed as open in `doc/compilerbugs.html`
+sec. 3 and not yet reduced into `corpus/known/`.

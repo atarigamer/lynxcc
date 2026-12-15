@@ -230,10 +230,32 @@ inherited from the upstream cc65&nbsp;2.19 base this SDK forked from.</div><nav 
 </tbody>
 </table></div>
 <h2 id="sect-3">3. Known open bugs</h2>
-<p>None currently. When the audit confirms a new miscompile it gets an
+<p>When the audit confirms a new miscompile it gets an
   expected-to-fail regression in <code>tests/compiler/corpus/known/</code>,
   an upstream fix reference in <code>tests/compiler/upstream/FIXES.md</code>,
   and an entry here with a workaround until it is fixed.</p>
+<div class="table-wrap"><table class="grid">
+<thead><tr><th>Found</th><th>Component</th><th>Bug</th><th>Workaround</th></tr></thead>
+<tbody>
+<tr>
+<td style="white-space:nowrap">2026-12-15</td>
+<td><code>coptind.c</code><br>(<code>OptDupLoads</code>,<br>
+  <code>OptPrecalc</code>)</td>
+<td>Generated test programs (lynxsmith seeds 12, 14 and 17) compute a
+  wrong value at <code>-Oi</code> and <code>-Ors</code>; plain
+  <code>-O</code> is correct. Disabling <code>OptDupLoads</code> removes
+  the seed 12 and 17 cases (one also involves <code>OptBoolTrans</code>);
+  disabling <code>OptPrecalc</code> removes the seed 14 case. Inherited from
+  the cc65 base: the compiler before the 2026-12-15 promotion fixes gives
+  the same wrong values. Being fixed; the source shape and a reduced
+  regression will be recorded here with the fix.</td>
+<td>Build the affected file at <code>-O</code>, or pass
+  <code>--disable-opt&nbsp;OptDupLoads</code> (or
+  <code>OptPrecalc</code>) to <code>cc65</code>.
+  <code>design/LYNX_COMPILER_AUDIT_DESIGN.md</code> sec.&nbsp;10</td>
+</tr>
+</tbody>
+</table></div>
 </article></main><site-foot></site-foot>
 <script src="doc.js"></script>
 </body></html>
