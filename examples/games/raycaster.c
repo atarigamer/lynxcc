@@ -126,17 +126,17 @@
 #define PEN_NONE    0
 #define PEN_SKY     1               /* ceiling band                    */
 #define PEN_FLOOR   2
-#define PEN_WALLA   3               /* stone; +1 = dark (N/S face)     */
-#define PEN_WALLB   5               /* brick; +1 = dark                */
-#define PEN_HUD     7               /* status-bar panel                */
-#define PEN_HUDLT   8               /* status-bar highlight edge       */
-#define PEN_EUNI    9               /* enemy uniform                   */
-#define PEN_ESKIN   10              /* enemy / face skin               */
-#define PEN_GUN     11
-#define PEN_GRIP    12              /* gun grip / face hair+detail     */
-#define PEN_FLASH   13
-#define PEN_WARN    14
-#define PEN_TEXT    15
+#define PEN_FLRDK   3               /* floor dark (horizon gradient)   */
+#define PEN_WALLA   4               /* stone; +1 = dark (N/S face)     */
+#define PEN_WALLB   6               /* brick; +1 = dark                */
+#define PEN_HUD     8               /* status-bar panel                */
+#define PEN_HUDLT   9               /* status-bar highlight edge       */
+#define PEN_EUNI    10              /* enemy uniform                   */
+#define PEN_ESKIN   11              /* enemy / face skin               */
+#define PEN_GUN     12              /* gun metal + grip + face detail  */
+#define PEN_FLASH   13              /* muzzle flash / warning / text   */
+#define PEN_WARN    PEN_FLASH
+#define PEN_TEXT    PEN_FLASH
 
 /* Game states */
 #define ST_PLAY     0
@@ -215,6 +215,37 @@ static const int sintab[256] = {
 /* status-bar panels are this image stretched by the SCB hsize/vsize.  */
 static unsigned char solid_img[] = {
     0x03, 0x11, 0x00,
+    0x00
+};
+
+/* Floor gradient, 16x16. 2-pen Bayer 4x4 ordered dither: pixel value 2   */
+/* (bright floor) and value 3 (dark horizon); the SCB penpal remaps them  */
+/* to PEN_FLOOR / PEN_FLRDK (value 2k -> high nibble of penpal byte k,    */
+/* value 2k+1 -> low nibble, per LYNX_SPRITE_PADBYTE_DESIGN.md sec. 2).   */
+/* Rows transition from all-dark at the top (horizon, screen row VIEW_CY) */
+/* to all-bright at the bottom (near the player, screen row VIEW_H-1).    */
+/* Stretched by hsize/vsize to fill the floor band; the dither blends at  */
+/* display resolution. Zero runtime cost — the gradient is entirely baked */
+/* into the image data. Each line: offset 0x0A = 1 + 8 pixel-pair bytes   */
+/* + 1 pad; the $00 pad resolves to pen 0 (penpal byte 0 is $00) so it is */
+/* invisible, and the trailing $00 after the last line ends the sprite.   */
+static unsigned char gradfloor_img[] = {
+    0x0A, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x00, /*  0: ---- */
+    0x0A, 0x33, 0x23, 0x33, 0x33, 0x33, 0x23, 0x33, 0x33, 0x00, /*  1: .X.. */
+    0x0A, 0x32, 0x23, 0x32, 0x33, 0x32, 0x23, 0x32, 0x33, 0x00, /*  2: X.X. */
+    0x0A, 0x32, 0x33, 0x32, 0x33, 0x32, 0x33, 0x32, 0x33, 0x00, /*  3: .X.X */
+    0x0A, 0x23, 0x33, 0x23, 0x33, 0x23, 0x33, 0x23, 0x33, 0x00, /*  4: X.X. */
+    0x0A, 0x23, 0x33, 0x23, 0x23, 0x23, 0x33, 0x23, 0x23, 0x00, /*  5: XX.X */
+    0x0A, 0x23, 0x23, 0x23, 0x23, 0x23, 0x23, 0x23, 0x23, 0x00, /*  6: XXX. */
+    0x0A, 0x22, 0x23, 0x22, 0x23, 0x22, 0x23, 0x22, 0x23, 0x00, /*  7: X.X. */
+    0x0A, 0x22, 0x32, 0x22, 0x32, 0x22, 0x32, 0x22, 0x32, 0x00, /*  8: .X.X */
+    0x0A, 0x22, 0x32, 0x22, 0x22, 0x22, 0x32, 0x22, 0x22, 0x00, /*  9: XX.X */
+    0x0A, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x00, /* 10: XXX. */
+    0x0A, 0x22, 0x22, 0x32, 0x22, 0x22, 0x22, 0x32, 0x22, 0x00, /* 11: .XX. */
+    0x0A, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x00, /* 12: XXXX */
+    0x0A, 0x22, 0x22, 0x22, 0x32, 0x22, 0x22, 0x22, 0x32, 0x00, /* 13: ..X. */
+    0x0A, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x00, /* 14: XXXX */
+    0x0A, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x00, /* 15: XXXX */
     0x00
 };
 
@@ -357,20 +388,20 @@ static unsigned char pal[32];
 static const unsigned int pen_base[16] = {
     0x000,      /* 0  transparent / black      */
     0x335,      /* 1  ceiling (blue-grey)      */
-    0x342,      /* 2  floor (olive brown)      */
-    0x9AA,      /* 3  wall A lit (grey stone)  */
-    0x566,      /* 4  wall A dark              */
-    0x2D3,      /* 5  wall B lit (brick red)   */
-    0x081,      /* 6  wall B dark              */
-    0x225,      /* 7  HUD panel (steel blue)   */
-    0x78A,      /* 8  HUD highlight edge       */
-    0x214,      /* 9  enemy uniform (SS blue)  */
-    0x9D7,      /* 10 enemy / face skin        */
-    0x666,      /* 11 gun metal                */
-    0x320,      /* 12 gun grip / face detail   */
-    0xFC0,      /* 13 muzzle flash / gold      */
-    0x0F0,      /* 14 warning red              */
-    0xFFF       /* 15 text / crosshair         */
+    0x342,      /* 2  floor bright (olive)     */
+    0x121,      /* 3  floor dark (horizon)     */
+    0x9AA,      /* 4  wall A lit (grey stone)  */
+    0x566,      /* 5  wall A dark              */
+    0x2D3,      /* 6  wall B lit (brick red)   */
+    0x081,      /* 7  wall B dark              */
+    0x225,      /* 8  HUD panel (steel blue)   */
+    0x78A,      /* 9  HUD highlight edge       */
+    0x214,      /* 10 enemy uniform (SS blue)  */
+    0x9D7,      /* 11 enemy / face skin        */
+    0x666,      /* 12 gun metal + grip         */
+    0xFC0,      /* 13 flash / warning / text   */
+    0x000,      /* 14 (unused)                */
+    0x000       /* 15 (unused)                */
 };
 
 static void pal_init (void)
@@ -468,11 +499,15 @@ static SCB_REHV_PAL sky_scb = {
 /* Floor band: rows VIEW_CY..VIEW_H-1, a chain member right after the sky.
 ** Replaces the old full-screen gfx_clear() - sky + floor + opaque HUD panel
 ** cover every row, so nothing needs a clear (design 9.1 item 1: ~62 % of the
-** cleared pixels were repainted the same frame anyway). */
+** cleared pixels were repainted the same frame anyway). Uses a 16x16
+** Bayer-dithered gradient sprite (gradfloor_img) stretched to fill, giving
+** a bright-near / dark-horizon depth fade at zero runtime cost. hsize /
+** vsize are 8.8 stretch factors like every other scaled sprite here:
+** 10.0 = 16 src px -> 160 across, 2.5 = 16 src rows -> the 40-row band. */
 static SCB_REHV_PAL floor_scb = {
     BPP_4 | TYPE_NORMAL, LITERAL | REHV, NO_COLLIDE,
-    0, solid_img, 0, VIEW_CY, 0x5000, (unsigned)(VIEW_H - VIEW_CY) << 8,
-    { (PEN_NONE << 4) | PEN_FLOOR, 0, 0, 0, 0, 0, 0, 0 }
+    0, gradfloor_img, 0, VIEW_CY, 0x0A00, 0x0280,
+    { 0, (PEN_FLOOR << 4) | PEN_FLRDK, 0, 0, 0, 0, 0, 0 }
 };
 
 /* One SCB per visible billboard, so they can coexist as distinct members of
@@ -484,7 +519,7 @@ static SCB_REHV_PAL guardscb[NENEMY];
 static SCB_REHV_PAL gun_scb = {
     BPP_4 | TYPE_NORMAL, LITERAL | REHV, NO_COLLIDE,
     0, gun_img, 66, 58, 0x0200, 0x0200,
-    { (PEN_NONE << 4) | PEN_GUN, (PEN_GRIP << 4) | PEN_NONE, 0, 0, 0, 0, 0, 0 }
+    { (PEN_NONE << 4) | PEN_GUN, (PEN_GUN << 4) | PEN_NONE, 0, 0, 0, 0, 0, 0 }
 };
 
 static SCB_REHV_PAL flash_scb = {
@@ -510,7 +545,7 @@ static SCB_REHV_PAL hudlt_scb = {
 static SCB_REHV_PAL face_scb = {
     BPP_4 | TYPE_NORMAL, LITERAL | REHV, NO_COLLIDE,
     0, face_img, 72, HUD_Y + 3, 0x0100, 0x0100,
-    { (PEN_NONE << 4) | PEN_ESKIN, (PEN_GRIP << 4) | PEN_NONE, 0, 0, 0, 0, 0, 0 }
+    { (PEN_NONE << 4) | PEN_ESKIN, (PEN_GUN << 4) | PEN_NONE, 0, 0, 0, 0, 0, 0 }
 };
 
 /* ------------------------------------------------------------------ */

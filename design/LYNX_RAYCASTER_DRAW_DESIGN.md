@@ -619,3 +619,25 @@ MCP cannot produce the §9.4 frame compare either. The frame compare and the
 rendering emulator; the numbers above are cycle counts from the generated
 code, not measurements.
 
+
+### 9.6 Floor depth gradient and palette repack (implemented 2026-12-15)
+
+A visual change, not an optimization, and deliberately **not**
+pixel-identical. The flat `PEN_FLOOR` band is replaced by `gradfloor_img`, a
+16×16 2-pen Bayer 4×4 ordered-dither ramp (all dark at the horizon row,
+all bright at the bottom row). `floor_scb` stretches it to the 160×40 band
+with `hsize = 0x0A00` (10.0) and `vsize = 0x0280` (2.5). Pixel value 2 maps
+to `PEN_FLOOR` and value 3 to the new `PEN_FLRDK` (`0x121`) through penpal
+byte 1 (high/low nibble, `design/LYNX_SPRITE_PADBYTE_DESIGN.md` §2); penpal
+byte 0 is `$00`, so each line's `$00` pad byte stays pen 0. Cost is the same
+single chained floor sprite as §9.1 item 1; only the source image changed.
+
+`PEN_FLRDK` takes slot 3, so the wall, HUD, enemy and gun pens all move up
+one slot. To fit in 16 pens:
+
+- `PEN_GRIP` is removed. The gun grip and the face hair/detail now use
+  `PEN_GUN` (`0x666`).
+- `PEN_WARN` and `PEN_TEXT` are aliases of `PEN_FLASH` (gold `0xFC0`), so
+  HUD text, the low-health warning and the crosshair are all drawn gold and
+  the warning no longer changes colour. Slots 14 and 15 are now spare
+  (`0x000`) and can restore distinct warning/text colours if wanted.
