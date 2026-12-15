@@ -283,6 +283,21 @@ inherited from the upstream cc65&nbsp;2.19 base this SDK forked from.</div><nav 
 <td><code>design/LYNX_REGINFO_FIXES_DESIGN.md</code> sec.&nbsp;5;
   execution test <code>corpus/stackops_join_ldaxysp.c</code></td>
 </tr>
+<tr>
+<td style="white-space:nowrap">2026-12-15<br>branch <code>experimental/llvm-mos-opts</code></td>
+<td><code>expr.c</code><br>(ArrayRef)</td>
+<td>A <strong>negative <code>signed&nbsp;char</code> subscript</strong> on a
+  constant-address base was added zero-extended:
+  <code>(arr&nbsp;+&nbsp;5)[s]</code> with <code>s&nbsp;==&nbsp;-1</code> read
+  <code>arr[260]</code> instead of <code>arr[4]</code>, at every
+  optimization level. Plain <code>arr[s]</code> with a negative
+  <code>s</code> is out of bounds anyway, so only offset bases
+  (<code>arr&nbsp;+&nbsp;k</code>, a string literal plus an offset, a local
+  array) were affected; pointer variables were always correct. Inherited
+  from cc65&nbsp;2.19; found while building the llvm-mos gap work.</td>
+<td><code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code> &sect;8;
+  execution test <code>corpus/schar_subscript.c</code></td>
+</tr>
 </tbody>
 </table></div>
 <h2 id="sect-3">3. Known open bugs</h2>

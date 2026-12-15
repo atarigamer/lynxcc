@@ -136,3 +136,14 @@ Changes to the C ABI (G7) and anything needing link-time code generation
 (G6) are not started without agreement. Execution on GearLynx is still
 the final check for anything touching hardware paths; sim65 cycle counts
 are textbook 65C02 timings and do not model the Lynx bus.
+
+## 8. Bug found on the way: signed-char subscripts (fixed)
+
+While building G1, the reverse-evaluation path in `ArrayRef` (`expr.c`:
+constant base, byte elements, subscript a variable) was found to add a
+`signed char` subscript **zero-extended**: `g_addlocal`/`g_addstatic` with
+`CF_CHAR` do `adc var / bcc / inx`. `(arr + 5)[s]` with `s == -1` read
+`arr[260]` at every `-O` level (inherited from cc65 2.19). The fix keeps
+signed-char subscripts off that path; the generic path has already
+sign-extended them into AX. Regression: `tests/compiler/corpus/schar_subscript.c`
+(fails before the fix, host oracle), listed on `doc/compilerbugs.html`.

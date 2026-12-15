@@ -1215,8 +1215,16 @@ static void ArrayRef (ExprDesc* Expr)
             ** subscript was not scaled, that is, if this was a byte array
             ** or pointer.
             */
+            /* g_addlocal/g_addstatic add a char operand ZERO-extended, so a
+            ** signed char subscript must not take this path: (arr+5)[s]
+            ** with s == -1 addressed arr+5+255. It keeps the generic path,
+            ** where LoadExpr already sign-extended it into AX. See
+            ** design/LYNX_LLVMMOS_GAP_DESIGN.md sec. 8.
+            */
             if ((ED_IsLocConst (&Subscript) || ED_IsLocStack (&Subscript)) &&
-                CheckedSizeOf (ElementType) == SIZEOF_CHAR) {
+                CheckedSizeOf (ElementType) == SIZEOF_CHAR &&
+                (CheckedSizeOf (Subscript.Type) != SIZEOF_CHAR ||
+                 IsSignUnsigned (Subscript.Type))) {
 
                 unsigned Flags;
 
