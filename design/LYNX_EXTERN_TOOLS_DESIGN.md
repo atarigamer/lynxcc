@@ -119,7 +119,7 @@ The per-program `$($1_CFLAGS)` / `$($1_CXXFLAGS)` hook exists because a
 vendored tool can harbour bugs we may not patch yet must not ship in an
 exploited form. The live case (recorded 2026-08-10):
 
-**The bug.** sprpck 2.5's `intobyte()` in `extern/sprpck/src/sprpck.c` computes
+**The bug.** sprpck's `intobyte()` in `extern/sprpck/src/sprpck.c` computes
 the mask for a packed run's remaining bits as `(1 << (bit_counter - bits))` —
 a **negative shift count**, i.e. undefined behaviour, whenever a line's final
 token is shorter than the bits still to pack. The correct mask is
@@ -129,9 +129,12 @@ sprite lines** — the visible symptom was a striped `examples/suzy/sprpcktest`
 logo in the GearLynx golden. At `-O0`/`-O1` the packer is correct: all 26
 lines of the sample logo decode pixel-identical to the pre-2.5 (2.4) output
 (2.5's minimal packer may emit a slightly smaller, still valid stream, so the
-byte comparison against 2.4 is *not* the check — decoding is). The bug first
-shipped with the 2.5 subtree pull; upstream (codeberg 42Bastian/sprpck) still
-carried it as of 2026-08-06, so there was no upstream fix to sync.
+byte comparison against 2.4 is *not* the check — decoding is). The bad line is
+not new in 2.5: the 2.4 pin (`b4cdc2202a`) has it too, and on 2026-12-15 a
+macOS clang `-O3` build of that pin also failed the `suzy/sprpcktest` golden
+while an `-O1` build passed. It is still present in the 2.5 pin `ca574db663`
+(merged in PR #6), whose `-O3` build fails the golden and whose `-O1` build
+matches it exactly, so there is no upstream fix to sync yet.
 
 **The decision.** Per §1 the vendored tree is never modified, so the fix is a
 build flag, not a patch: `sprpck_CFLAGS = -O1` in `tools/Makefile` overrides
@@ -178,7 +181,7 @@ preferred resolution is an upstream licence.
 
 | Tool | Upstream | Pinned | Licence | Notes |
 |------|----------|--------|---------|-------|
-| `sprpck` | codeberg.org/42Bastian/sprpck (`master`) | `7b8c03de4c` | Apache-2.0 | Lynx sprite/bitmap packer. Complementary to `sp65` (adds action points, PI1/BMP input, batch mode, LYXASS palette, `-p0` cc65-object output). Documented on `doc/sprpck.html`; exercised by the `examples/suzy/sprpcktest` sample (BMP + ASCII SPS inputs, `.spr` linked via ca65 `.incbin`). Host build at `-O1` (§3.2) to sidestep an upstream `intobyte()` UB exploited at `-O3`. |
+| `sprpck` | codeberg.org/42Bastian/sprpck (`main`) | `ca574db663` (2.5) | Apache-2.0 | Lynx sprite/bitmap packer. Complementary to `sp65` (adds action points, PI1/BMP input, batch mode, LYXASS palette, `-p0` cc65-object output). Documented on `doc/sprpck.html`; exercised by the `examples/suzy/sprpcktest` sample (BMP + ASCII SPS inputs, `.spr` linked via ca65 `.incbin`). Host build at `-O1` (§3.2) to sidestep an upstream `intobyte()` UB exploited at `-O3`. |
 | `lynxdir` | github.com/bspruck/lynxdir (`master`) | `3e46f9610b` | **None declared** (all rights reserved, © 2010–2017 Björn Spruck) | Lynx ROM builder (C++). `.mak`-driven cart assembly with EPYX/BLL/NewMini loaders. Overlaps `lnx`/`lnx bll` but covers loader layouts and multi-file ROM assembly it does not; not wired into `cl65` or examples. Documented on `doc/lynxdir.html`; no example sample. Licence caveat flagged in §4.4 and the README. |
 
 ## 6. Adding another tool (checklist)

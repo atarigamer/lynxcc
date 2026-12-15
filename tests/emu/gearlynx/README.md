@@ -20,6 +20,15 @@ returns the same 160×102 PNG as the custom build). A host install reads its
 own config for `BiosPath`; point it at the `lynxboot.img` beside this script
 (or an equivalent copy) so carts boot.
 
+The test drivers (`tests/integration/gearlynx_check.py`,
+`tests/compiler/harness/emurun.py`) only run when `gearlynx`, `run.sh` and
+`lynxboot.img` all exist in this directory, so the fallback applies when the
+Linux `gearlynx` is present but cannot execute. On a macOS checkout without
+it, symlink `gearlynx` straight to the host binary instead, e.g.
+`ln -s ~/devtools/GearLynx/Gearlynx.app/Contents/MacOS/gearlynx gearlynx`;
+it is then executable, so `run.sh` uses it directly. In that case, too, the
+app reads its own config for `BiosPath`, as above.
+
 ## Layout
 
 ```

@@ -35,9 +35,9 @@ BIN="${GLYNX_BIN:-$HERE/gearlynx}"
 if ! "$BIN" --version >/dev/null 2>&1; then
     BIN=""
     for cand in "${GLYNX_BIN:-}" \
-                "$HOME/devtools/GearLynx/Gearlynx.app/Contents/MacOS/Gearlynx" \
-                "/Applications/Gearlynx.app/Contents/MacOS/Gearlynx" \
-                "$HOME/Applications/Gearlynx.app/Contents/MacOS/Gearlynx"; do
+                "$HOME/devtools/GearLynx/Gearlynx.app/Contents/MacOS/gearlynx" \
+                "/Applications/Gearlynx.app/Contents/MacOS/gearlynx" \
+                "$HOME/Applications/Gearlynx.app/Contents/MacOS/gearlynx"; do
         if [ -n "$cand" ] && "$cand" --version >/dev/null 2>&1; then
             BIN="$cand"
             break

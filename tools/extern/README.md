@@ -70,7 +70,7 @@ It overlaps in purpose with the SDK's own `sp65` sprite converter but is
 complementary: `sprpck` adds action points, PI1/BMP input, batch mode and LYXASS
 palette output that `sp65`'s `lynx-sprite` mode does not cover.
 
-> **Built at `-O1`, not the shared `-O3`.** sprpck 2.5's `intobyte()` contains
+> **Built at `-O1`, not the shared `-O3`.** sprpck's `intobyte()` (2.4 and 2.5) contains
 > a latent negative-shift (undefined behaviour) when a packed line's final token
 > is shorter than the bits still to pack; at `-O2`/`-O3` clang exploits it and
 > emits truncated packed sprite lines, while at `-O0`/`-O1` every line decodes

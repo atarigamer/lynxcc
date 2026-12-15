@@ -53,7 +53,7 @@ sprpck_CPPFLAGS = -DUNIX
 
 # sprpck builds at -O1, overriding EXTERN_CFLAGS' -O3 through the per-program
 # $($1_CFLAGS) hook in EXTERN_template (on GCC/Clang the last -O on the compile
-# line wins).  This is a build-flag workaround for a latent sprpck 2.5 bug:
+# line wins).  This is a build-flag workaround for a latent sprpck bug (2.4/2.5):
 # intobyte() in extern/sprpck/src/sprpck.c computes the mask for a run's
 # remaining bits as (1 << (bit_counter - bits)) — a negative shift count (UB)
 # whenever the line's final token is shorter than the bits still to pack.  At
