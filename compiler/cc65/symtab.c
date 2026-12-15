@@ -1114,8 +1114,10 @@ void EmitDebugInfo (void)
                     AddTextLine ("%s, \"%s\", \"00\", auto, %d",
                                  Head, Sym->Name, Sym->V.Offs);
                 } else if (Sym->Flags & SC_REGISTER) {
-                    AddTextLine ("%s, \"%s\", \"00\", register, \"regbank\", %d",
-                                 Head, Sym->Name, Sym->V.R.RegOffs);
+                    AddTextLine ("%s, \"%s\", \"00\", register, \"%s\", %d",
+                                 Head, Sym->Name,
+                                 (Sym->V.R.RegOffs >= ZPLOC_BASE)? "zplocals" : "regbank",
+                                 RegVarPoolOffs (Sym->V.R.RegOffs));
 
                 } else if (SymIsRef (Sym) && !SymIsDef (Sym)) {
                     AddTextLine ("%s, \"%s\", \"00\", %s, \"%s\"",

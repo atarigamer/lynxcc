@@ -8,9 +8,9 @@ See doc/licenses.html.
 # Design: closing the code-quality gap with llvm-mos
 
 **Branch:** `experimental/llvm-mos-opts`. **Status:** measurement infrastructure
-done (§4); plan in §5; G1 done (§9); G2 done (§10); G3 next, with a
-32-byte default zero-page budget (decided 2026-12-15). Two inherited
-miscompiles fixed on the way (§8, §10.3).
+done (§4); plan in §5; G1 done (§9); G2 done (§10); G3 done (§6, §11),
+32-byte pool at `$E0`–`$FF`. Two inherited miscompiles fixed on the way
+(§8, §10.3; the §10.3 fix is also on master, 2d83aee). G4 next.
 
 ## 1. Goal
 
@@ -109,28 +109,74 @@ Order: G1, G2 (cheap, exact, immediately measurable), then G3 (the big
 one), then G4/G5. G6–G8 are deliberately last: each is a project of its
 own and G7 breaks compatibility.
 
-## 6. G3 sketch: zero-page locals
+## 6. G3: zero-page locals (as built)
 
-- **Allocation.** Candidate locals (scalar, not address-taken, not
-  `static`/`volatile`) get zero-page slots from a new block, `zplocals`,
-  sized by a cc65 option (default to be agreed) and exported from
-  `runtime/rt/zeropage.s` like `regbank`.
-- **Single pass.** cc65 does not know whether a function calls others until
-  its body is compiled, but it buffers the whole function before output.
-  Accesses are therefore emitted against per-function symbolic slots and
-  bound at function end:
-  - *leaf* function (no C calls; runtime helpers are fine because they never
-    touch `zplocals`): slots alias a shared caller-saved area, no save or
-    restore at all;
-  - *non-leaf* function: slots are callee-saved; the prologue/epilogue
-    save/restore is inserted into the buffered code, as for `register`
-    variables today. Recursion stays correct.
-- **Interrupts.** C IRQ handlers run through `set_irq()`, whose stub saves
-  the runtime zero page (`zpsavespace`). The caller-saved part of
-  `zplocals` joins that save area, so a C handler that calls a leaf function
-  cannot corrupt an interrupted leaf. Assembly handlers are unaffected.
-- **Size.** Every zero-page byte given to locals is taken from what games
-  can claim with `__zeropage`; the budget is a user-visible trade-off.
+Decided 2026-12-15: a 32-byte pool, overridable with a cc65 option, 0 = off;
+placed in the top 32 bytes of the zero page so code using fixed addresses
+below `$E0` keeps working.
+
+- **Pool and placement.** `runtime/rt/zplocals.s` reserves `zplocals`
+  (`zplocalssize = 32` in `asminc/zeropage.inc`) in segment `ZPLOCALS`. All
+  Lynx linker configs (not the asm-only multicart loader) and
+  `tests/emu/sim65/sim.cfg` shrink `ZP` to `$00`–`$DF` and map a `ZPLOC`
+  area at `$E0`–`$FF` for that segment. The module is linked only when some
+  object references `zplocals`; cc65 always emits `.importzp zplocals`
+  (when the option is non-zero) but ca65 writes only referenced imports.
+- **Option.** `cc65 --zp-locals n` (0..32, default 32; `cl65` passes it
+  through), global `ZpLocalsSize`. Active only with register variables
+  enabled (`-Or`, `--register-vars`), like `register` itself.
+- **Representation.** A promoted variable *is* a register variable
+  (`SC_REGISTER`, callee-saved through `g_save_regvars` / `g_swap_regvars` /
+  `F_RestoreRegVars`), with `RegOffs = ZPLOC_BASE (0x100) + pool offset`.
+  `RegVarAddr()` in codegen.c turns that into `zplocals+N` (else
+  `regbank+N`) for every place that printed `regbank+N` (codegen,
+  exprdesc, asmstmt `%v`, `.dbg sym`). `regswap*` is reused with
+  `ldx #<(zplocals-regbank+N)`: `regbank,x` is zp,x and wraps in page 0.
+  codeinfo knows `zplocals` as a zero-page name; coptptrload/coptptrstore
+  accept `zplocals+` like `regbank+`. `F_RestoreRegVars` merges adjacent
+  save areas only when the pool offsets are adjacent too (a regbank and a
+  zplocals variable can sit next to each other on the stack).
+- **Address-taken locals: read the body ahead.** The single-pass problem is
+  solved by a lookahead, not by deferred slots. At the `{` of a function body
+  `ZpL_ScanBody()` (zplocals.c) reads and preprocesses the following lines
+  up to the matching `}` through `LookaheadBegin/Next/End` (scanner.c). The
+  lines are queued with their line info and replayed to the scanner
+  unchanged (`ReadPPLine`), with `SetCurLineInfo` / `SetReplayLineInfo`
+  keeping diagnostics on the right file and line. A small tokenizer over the
+  preprocessed text (strings and char literals skipped) records, per name:
+  the number of uses, a loop-weighted count, and whether the name ever
+  follows a unary `&` (also `&(x)`, casts like `(T*)&x`, `& x`, and `&`
+  produced by macros, since the text is already expanded). `&` after an
+  identifier, number or `]` is binary; after `)` it is treated as unary
+  (could be a cast), which is conservative. `asm`/`__asm__` anywhere in the
+  body turns promotion off for the function. Names are matched without
+  scopes, so a name that is address-taken in any block is never promoted.
+  If the scan misses something, the result is the existing compile error
+  "Cannot take the address of a register variable", never a miscompile.
+- **Candidates.** Top-level locals of the body and parameters (not in
+  variadic functions); integer or pointer type of 1, 2 or 4 bytes (arrays
+  are excluded explicitly: `IsClassPtr` is true for them); not `volatile`;
+  `--static-locals` off. Heuristic (`ZpL_IsCandidate`): a local needs a stack
+  slot anyway and pays only a cheap restore, so it is promoted with at least
+  3 occurrences (declaration included). A parameter costs a `regswap` plus
+  the restore, so it needs a loop-weighted count of 8: one use inside a
+  `for`/`while`/`do` (header or body), or eight plain uses. Without the loop
+  rule recursive `fib(n)` got 45% slower. Allocation is first come, first
+  served, high to low, until the budget is used.
+- **Interrupts and recursion.** Callee-saved like `regbank`: every function
+  restores the bytes it used before returning, so a C interrupt handler
+  (`set_irq`) and recursion see consistent values; `zpsavespace` is
+  unchanged.
+- **setjmp/longjmp.** A `longjmp` skips the restores of the functions it
+  unwinds, which would leave their values in the callers' slots. `jmp_buf`
+  grew from 5 to 37 bytes: `setjmp` copies the pool into `buf[5..36]` and
+  `longjmp` copies it back. (Values at `setjmp` time are exactly what the
+  suspended callers need.) Programs that use `setjmp` therefore link the
+  pool. The pre-existing `regbank` has the same hole and is left as it was.
+- **Not done.** Leaf functions still save/restore (no call graph in a single
+  pass; a caller-saved leaf area would also need `set_irq` to save it).
+  Locals in inner blocks are not promoted (register variables are top level
+  only). Long locals are faster but larger inline (xorshift +133 bytes).
 
 ## 7. Out of scope here
 
@@ -229,3 +275,22 @@ branch uses), `corpus/stackops_label_x.c`; audit plus lynxsmith seeds 1–60
 3720564 → 3309451 cycles (−11.0%), 4897 → 4778 bytes. Against llvm-mos
 `-Os`: 3.72× cycles, 1.87× bytes at `-Ors` (was 4.30× / 1.94× on master),
 3.32× / 1.85× at `-Oirs` (was 3.69× / 1.87×).
+
+## 11. G3 tests and measurements
+
+`corpus/zp_locals.c`: address-taken locals in every spelling the scan must
+see (including a macro and a string containing `&k`), a small array,
+recursion that reuses the same pool slots across a call, setjmp/longjmp
+across promoted locals (diverges at `-Ors` if `longjmp` does not restore the
+pool), more hot locals than the pool holds, and promoted/`register`/plain
+parameters together. Audit (35 files) and lynxsmith seeds 1–60 × 40
+functions clean on sim65; nearly every generated function uses the pool.
+The C parts of `lynx.lib` (built with `-Or`) and all examples build with it.
+
+`-Ors` against the G2 baseline: crc16 −53.0%, sieve −39.6%, strops −28.0%,
+xorshift −23.4%, bubble −15.5%, arraysum −10.8%, interp −9.7%, fixmul
+−8.5%, sprites −0.6%, fib unchanged. Total 3309451 → 2814636 cycles
+(−15.0%), 4778 → 4897 bytes (+2.5%: inline loads/stores of promoted longs
+and the save/restore code). Against llvm-mos `-Os`: 3.16× cycles, 1.92×
+bytes at `-Ors` (was 3.72× / 1.87×), 2.87× / 1.90× at `-Oirs` (was
+3.32× / 1.85×).

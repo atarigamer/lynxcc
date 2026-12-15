@@ -133,6 +133,7 @@ static void Usage (void)
             "  --static-locals\t\tMake local variables static\n"
             "  --target sys\t\t\tSet the target system\n"
             "  --verbose\t\t\tIncrease verbosity\n"
+            "  --zp-locals n\t\t\tZero page bytes for promoted locals (0..32, default 32)\n"
             "  --version\t\t\tPrint the compiler version number\n"
             "  --writable-strings\t\tMake string literals writable\n",
             ProgName);
@@ -538,6 +539,17 @@ static void OptRegisterSpace (const char* Opt, const char* Arg)
 
 
 
+static void OptZpLocals (const char* Opt, const char* Arg)
+/* Handle the --zp-locals option */
+{
+    /* Numeric argument expected, the runtime pool holds 32 bytes */
+    if (sscanf (Arg, "%u", &ZpLocalsSize) != 1 || ZpLocalsSize > 32) {
+        AbEnd ("Argument for option %s is invalid", Opt);
+    }
+}
+
+
+
 static void OptRegisterVars (const char* Opt attribute ((unused)),
                              const char* Arg attribute ((unused)))
 /* Handle the --register-vars option */
@@ -702,6 +714,7 @@ int main (int argc, char* argv[])
         { "--verbose",              0,      OptVerbose              },
         { "--version",              0,      OptVersion              },
         { "--writable-strings",     0,      OptWritableStrings      },
+        { "--zp-locals",            1,      OptZpLocals             },
     };
 
     unsigned I;

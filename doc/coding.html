@@ -245,7 +245,11 @@ the pointers you dereference every iteration.</p>
 <p>Zero page is a scarce 256-byte resource shared with the cc65 runtime, so spend
 it only on a handful of hot scalars and pointers, never on arrays or large
 structs. Over-allocating it is reported by <code><a href="ld65.html">ld65</a></code>
-as a <code>ZEROPAGE</code> segment overflow.</p>
+as a <code>ZEROPAGE</code> segment overflow. The top 32 bytes,
+<code>$E0</code>&ndash;<code>$FF</code>, are kept apart for the locals the
+compiler moves into zero page on its own with <code>-Or</code> (see
+<a href="cc65.html#zp-locals">cc65 &sect;9.1</a>), so plain auto variables
+in hot loops usually need no attribute at all.</p>
 <h3 id="sect-16-4">16.4. Prefer a struct of arrays to an array of structs</h3>
 <p>When you have many copies of the same record &mdash; particles, enemies, sprite
 slots &mdash; you can lay them out as an array of structs (AoS) or as a struct of

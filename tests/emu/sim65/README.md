@@ -18,7 +18,8 @@ a Lynx BIOS. See `design/LYNX_LLVMMOS_GAP_DESIGN.md` §4.
 src/         upstream cc65 sim65, vendored unmodified (zlib licence, header
              in each file) from github.com/cc65/cc65 @ 02647328e9d1
 Makefile     builds ./sim65 against this tree's compiler/common
-sim.cfg      ld65 config: sim65 header, image at $0200, C stack below $FFC0
+sim.cfg      ld65 config: sim65 header, image at $0200, C stack below $FFC0,
+             zero page split like the Lynx configs (zplocals pool at $E0-$FF)
 simcrt0.s    startup + sim65 header; replaces the Lynx crt0, exits through
              the paravirt hook, exports sim_write (paravirt write)
 sim.h        sim_write/exit prototypes and the cycle-counter registers

@@ -306,6 +306,20 @@ int ConsumeRCurly (void);
 
 
 
+void LookaheadBegin (void);
+/* Start reading preprocessed lines ahead of the scanner. The rest of the
+** current line is not returned; LookaheadNext starts with the line after it.
+** The scanner later replays the lines in order, with their own line info.
+*/
+
+const StrBuf* LookaheadNext (void);
+/* Return the next preprocessed line ahead, or NULL at end of input */
+
+void LookaheadEnd (void);
+/* Restore the current line after LookaheadBegin/LookaheadNext */
+
+
+
 /* End of scanner.h */
 
 #endif

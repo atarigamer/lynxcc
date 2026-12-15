@@ -124,8 +124,8 @@ static const char* GetLabelName (unsigned Flags, uintptr_t Label, long Offs)
             break;
 
         case CF_REGVAR:
-            /* Variable in register bank */
-            xsprintf (Buf, sizeof (Buf), "regbank+%u", (unsigned)((Label+Offs) & 0xFFFF));
+            /* Variable in register bank or the zero page locals pool */
+            xsprintf (Buf, sizeof (Buf), "%s", RegVarAddr ((int) Label, (int) Offs));
             break;
 
         default:
@@ -141,6 +141,51 @@ static const char* GetLabelName (unsigned Flags, uintptr_t Label, long Offs)
 /*****************************************************************************/
 /*                            Pre- and postamble                             */
 /*****************************************************************************/
+
+
+
+const char* RegVarAddr (int RegOffs, int Delta)
+/* Return the assembler name of byte Delta of the register variable at
+** RegOffs, "regbank+N" or "zplocals+N". The result lives in a small ring of
+** static buffers, so up to four results may be used at the same time.
+*/
+{
+    static char Bufs[4][32];
+    static unsigned Next = 0;
+    char* Buf = Bufs[Next++ & 3];
+
+    if (RegOffs >= ZPLOC_BASE) {
+        xsprintf (Buf, 32, "zplocals%+d", RegOffs - ZPLOC_BASE + Delta);
+    } else {
+        xsprintf (Buf, 32, "regbank%+d", RegOffs + Delta);
+    }
+    return Buf;
+}
+
+
+
+int RegVarPoolOffs (int RegOffs)
+/* Return the offset of a register variable inside its own pool */
+{
+    return (RegOffs >= ZPLOC_BASE)? RegOffs - ZPLOC_BASE : RegOffs;
+}
+
+
+
+static const char* RegSwapIndex (int RegOffs)
+/* Return the X operand that makes "regbank,x" address the register variable
+** at RegOffs. The zplocals pool is reached relative to regbank; zp,x wraps
+** inside the zero page.
+*/
+{
+    static char Buf[48];
+    if (RegOffs >= ZPLOC_BASE) {
+        xsprintf (Buf, sizeof (Buf), "#<(zplocals-regbank%+d)", RegOffs - ZPLOC_BASE);
+    } else {
+        xsprintf (Buf, sizeof (Buf), "#$%02X", RegOffs & 0xFF);
+    }
+    return Buf;
+}
 
 
 
@@ -177,6 +222,10 @@ void g_preamble (void)
 
     /* Import zero page variables */
     AddTextLine ("\t.importzp\tsp, sreg, regsave, regbank");
+    if (ZpLocalsSize > 0) {
+        /* Pool for promoted locals; ca65 only writes referenced imports */
+        AddTextLine ("\t.importzp\tzplocals");
+    }
     AddTextLine ("\t.importzp\ttmp1, tmp2, tmp3, tmp4, ptr1, ptr2, ptr3, ptr4");
 
     /* Define long branch macros */
@@ -500,24 +549,24 @@ void g_swap_regvars (int StackOffs, int RegOffs, unsigned Bytes)
     if (Bytes == 1) {
 
         if (IS_Get (&CodeSizeFactor) < 165) {
-            AddCodeLine ("ldx #$%02X", RegOffs & 0xFF);
+            AddCodeLine ("ldx %s", RegSwapIndex (RegOffs));
             AddCodeLine ("jsr regswap1");
         } else {
             AddCodeLine ("lda (sp),y");
-            AddCodeLine ("ldx regbank%+d", RegOffs);
-            AddCodeLine ("sta regbank%+d", RegOffs);
+            AddCodeLine ("ldx %s", RegVarAddr (RegOffs, 0));
+            AddCodeLine ("sta %s", RegVarAddr (RegOffs, 0));
             AddCodeLine ("txa");
             AddCodeLine ("sta (sp),y");
         }
 
     } else if (Bytes == 2) {
 
-        AddCodeLine ("ldx #$%02X", RegOffs & 0xFF);
+        AddCodeLine ("ldx %s", RegSwapIndex (RegOffs));
         AddCodeLine ("jsr regswap2");
 
     } else {
 
-        AddCodeLine ("ldx #$%02X", RegOffs & 0xFF);
+        AddCodeLine ("ldx %s", RegSwapIndex (RegOffs));
         AddCodeLine ("lda #$%02X", Bytes & 0xFF);
         AddCodeLine ("jsr regswap");
     }
@@ -531,13 +580,13 @@ void g_save_regvars (int RegOffs, unsigned Bytes)
     /* Don't loop for up to two bytes */
     if (Bytes == 1) {
 
-        AddCodeLine ("lda regbank%+d", RegOffs);
+        AddCodeLine ("lda %s", RegVarAddr (RegOffs, 0));
         AddCodeLine ("jsr pusha");
 
     } else if (Bytes == 2) {
 
-        AddCodeLine ("lda regbank%+d", RegOffs);
-        AddCodeLine ("ldx regbank%+d", RegOffs+1);
+        AddCodeLine ("lda %s", RegVarAddr (RegOffs, 0));
+        AddCodeLine ("ldx %s", RegVarAddr (RegOffs, 1));
         AddCodeLine ("jsr pushax");
 
     } else {
@@ -548,7 +597,7 @@ void g_save_regvars (int RegOffs, unsigned Bytes)
         AddCodeLine ("ldy #$%02X", (unsigned char) (Bytes - 1));
         AddCodeLine ("ldx #$%02X", (unsigned char) Bytes);
         g_defcodelabel (Label);
-        AddCodeLine ("lda regbank%+d,x", RegOffs-1);
+        AddCodeLine ("lda %s,x", RegVarAddr (RegOffs, -1));
         AddCodeLine ("sta (sp),y");
         AddCodeLine ("dey");
         AddCodeLine ("dex");
@@ -574,30 +623,30 @@ void g_restore_regvars (int StackOffs, int RegOffs, unsigned Bytes)
 
         AddCodeLine ("ldy #$%02X", StackOffs);
         AddCodeLine ("lda (sp),y");
-        AddCodeLine ("sta regbank%+d", RegOffs);
+        AddCodeLine ("sta %s", RegVarAddr (RegOffs, 0));
 
     } else if (Bytes == 2) {
 
         AddCodeLine ("ldy #$%02X", StackOffs);
         AddCodeLine ("lda (sp),y");
-        AddCodeLine ("sta regbank%+d", RegOffs);
+        AddCodeLine ("sta %s", RegVarAddr (RegOffs, 0));
         AddCodeLine ("iny");
         AddCodeLine ("lda (sp),y");
-        AddCodeLine ("sta regbank%+d", RegOffs+1);
+        AddCodeLine ("sta %s", RegVarAddr (RegOffs, 1));
 
     } else if (Bytes == 3 && IS_Get (&CodeSizeFactor) >= 133) {
 
         AddCodeLine ("ldy #$%02X", StackOffs);
         AddCodeLine ("lda (sp),y");
-        AddCodeLine ("sta regbank%+d", RegOffs);
+        AddCodeLine ("sta %s", RegVarAddr (RegOffs, 0));
         AddCodeLine ("iny");
         AddCodeLine ("lda (sp),y");
-        AddCodeLine ("sta regbank%+d", RegOffs+1);
+        AddCodeLine ("sta %s", RegVarAddr (RegOffs, 1));
         AddCodeLine ("iny");
         AddCodeLine ("lda (sp),y");
-        AddCodeLine ("sta regbank%+d", RegOffs+2);
+        AddCodeLine ("sta %s", RegVarAddr (RegOffs, 2));
 
-    } else if (StackOffs <= RegOffs) {
+    } else if (StackOffs <= RegVarPoolOffs (RegOffs)) {
 
         /* More bytes, but the relation between the register offset in the
         ** register bank and the stack offset allows us to generate short
@@ -607,7 +656,7 @@ void g_restore_regvars (int StackOffs, int RegOffs, unsigned Bytes)
         AddCodeLine ("ldy #$%02X", StackOffs);
         g_defcodelabel (Label);
         AddCodeLine ("lda (sp),y");
-        AddCodeLine ("sta regbank%+d,y", RegOffs - StackOffs);
+        AddCodeLine ("sta %s,y", RegVarAddr (RegOffs, -(StackOffs)));
         AddCodeLine ("iny");
         AddCodeLine ("cpy #$%02X", StackOffs + Bytes);
         AddCodeLine ("bne %s", LocalLabelName (Label));
@@ -623,7 +672,7 @@ void g_restore_regvars (int StackOffs, int RegOffs, unsigned Bytes)
         AddCodeLine ("ldx #$%02X", (unsigned char) (Bytes - 1));
         g_defcodelabel (Label);
         AddCodeLine ("lda (sp),y");
-        AddCodeLine ("sta regbank%+d,x", RegOffs);
+        AddCodeLine ("sta %s,x", RegVarAddr (RegOffs, 0));
         AddCodeLine ("dey");
         AddCodeLine ("dex");
         AddCodeLine ("bpl %s", LocalLabelName (Label));

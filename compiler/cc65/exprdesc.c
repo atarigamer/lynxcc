@@ -41,6 +41,7 @@
 #include "asmlabel.h"
 #include "datatype.h"
 #include "error.h"
+#include "codegen.h"
 #include "exprdesc.h"
 #include "stackptr.h"
 #include "symentry.h"
@@ -133,7 +134,7 @@ const char* ED_GetLabelName (const ExprDesc* Expr, long Offs)
 
         case E_LOC_REGISTER:
             /* Register variable */
-            SB_Printf (&Buf, "regbank+%u", (unsigned)((Offs + Expr->Name) & 0xFFFFU));
+            SB_Printf (&Buf, "%s", RegVarAddr ((int) Expr->Name, (int) Offs));
             break;
 
         case E_LOC_LITERAL:

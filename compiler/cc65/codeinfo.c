@@ -366,6 +366,7 @@ static const ZPInfo ZPInfoTable[] = {
     {   0, "tmp2",      REG_NONE,       REG_NONE        },
     {   0, "tmp3",      REG_NONE,       REG_NONE        },
     {   0, "tmp4",      REG_NONE,       REG_NONE        },
+    {   8, "zplocals",  REG_NONE,       REG_NONE        },
 };
 #define ZPInfoCount     (sizeof(ZPInfoTable) / sizeof(ZPInfoTable[0]))
 

@@ -104,6 +104,18 @@ stock cc65 2.19. The full design, measurements, and verification plan are in
   (<code>tosicmp</code>, about 50 cycles). Part of the llvm-mos gap work,
   <code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code> G2.</p>
 </dd>
+<dt>Hot locals and parameters in zero page</dt>
+<dd>
+<p>With <code>-Or</code>, frequently used <code>auto</code> integer and
+  pointer locals, and parameters used inside loops, are kept in a 32 byte
+  zero page pool at <code>$E0</code>&ndash;<code>$FF</code> instead of on the
+  C stack, as if they had been declared <code>register</code>. A variable whose
+  address is taken anywhere in the function stays on the stack; the compiler
+  reads each function body ahead to find out. <code>--zp-locals&nbsp;n</code>
+  limits the pool use (0 turns it off). See
+  <a href="cc65.html#zp-locals">cc65 &sect;9.1</a> and
+  <code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code> G3.</p>
+</dd>
 </dl>
 <h2 id="sect-2">2. Limitations</h2>
 <dl>

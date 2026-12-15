@@ -1095,7 +1095,7 @@ unsigned OptPtrLoad12 (CodeSeg* S)
         /* Check for the sequence */
         if (L[0]->OPC == OP65_LDA                               &&
             L[0]->AM == AM65_ZP                                 &&
-            strncmp (L[0]->Arg, "regbank+", 8) == 0             &&
+            (strncmp (L[0]->Arg, "regbank+", 8) == 0 || strncmp (L[0]->Arg, "zplocals+", 9) == 0)             &&
             (Len = strlen (L[0]->Arg)) > 0                      &&
             CS_GetEntries (S, L+1, I+1, 14)                     &&
             !CS_RangeHasLabel (S, I+1, 7)                       &&

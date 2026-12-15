@@ -8,7 +8,9 @@
         .export         __setjmp
 
         .import         return0
-        .importzp       sp, ptr1
+        .importzp       sp, ptr1, zplocals
+
+        .include        "zeropage.inc"
 
 __setjmp:
         sta     ptr1            ; Save buf
@@ -44,6 +46,17 @@ __setjmp:
         txa
         sta     (ptr1),y
         pha
+
+; Then a copy of the zero page pool for promoted locals (jmp_buf[5..])
+
+        ldy     #5
+        ldx     #0
+@L1:    lda     zplocals,x
+        sta     (ptr1),y
+        iny
+        inx
+        cpx     #zplocalssize
+        bne     @L1
 
 ; Return zero
 

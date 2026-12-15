@@ -42,8 +42,10 @@
 
 /* common */
 #include "chartype.h"
+#include "coll.h"
 #include "fp.h"
 #include "tgttrans.h"
+#include "xmalloc.h"
 
 /* cc65 */
 #include "datatype.h"
@@ -53,6 +55,7 @@
 #include "hexval.h"
 #include "ident.h"
 #include "input.h"
+#include "lineinfo.h"
 #include "litpool.h"
 #include "preproc.h"
 #include "scanner.h"
@@ -172,6 +175,129 @@ static token_t FindKey (const char* Key)
 
 
 
+/* Preprocessed lines read ahead (see LookaheadBegin) and waiting to be
+** scanned for real.
+*/
+typedef struct AheadLine AheadLine;
+struct AheadLine {
+    StrBuf      Text;           /* Preprocessed text of the line */
+    LineInfo*   LI;             /* Line info of the line */
+};
+static Collection AheadLines = STATIC_COLLECTION_INITIALIZER;
+static unsigned   AheadNext  = 0;   /* Next line to replay */
+static unsigned   AheadPeek  = 0;   /* Next line LookaheadNext returns */
+static StrBuf     AheadSave  = STATIC_STRBUF_INITIALIZER;
+static unsigned   AheadSaveIdx;
+static LineInfo*  AheadSaveLI;
+static int        AheadRead;        /* Real input was read in lookahead */
+
+
+
+static void FreeAheadLines (void)
+/* Free all replayed lines */
+{
+    unsigned I;
+    for (I = 0; I < CollCount (&AheadLines); ++I) {
+        AheadLine* L = CollAtUnchecked (&AheadLines, I);
+        SB_Done (&L->Text);
+        ReleaseLineInfo (L->LI);
+        xfree (L);
+    }
+    CollDeleteAll (&AheadLines);
+    AheadNext = 0;
+}
+
+
+
+static int ReadPPLine (void)
+/* Make the next preprocessed line current: a line read ahead if there is
+** one, otherwise a new line from the input. Return 0 at end of input.
+*/
+{
+    if (AheadNext < CollCount (&AheadLines)) {
+        AheadLine* L = CollAtUnchecked (&AheadLines, AheadNext++);
+        ClearLine ();
+        SB_Append (Line, &L->Text);
+        SB_Terminate (Line);
+        InitLine (Line);
+        SetCurLineInfo (L->LI);
+        SetReplayLineInfo (L->LI);
+        if (AheadNext == CollCount (&AheadLines)) {
+            FreeAheadLines ();
+        }
+        return 1;
+    }
+    if (NextLine () == 0) {
+        return 0;
+    }
+    Preprocess ();
+    return 1;
+}
+
+
+
+void LookaheadBegin (void)
+/* Start reading preprocessed lines ahead of the scanner. The rest of the
+** current line is not returned; LookaheadNext starts with the line after it.
+** The scanner later replays the lines in order, with their own line info.
+*/
+{
+    SB_Copy (&AheadSave, Line);
+    AheadSaveIdx = SB_GetIndex (Line);
+    AheadSaveLI  = UseLineInfo (GetCurLineInfo ());
+    AheadPeek    = AheadNext;
+    AheadRead    = 0;
+}
+
+
+
+const StrBuf* LookaheadNext (void)
+/* Return the next preprocessed line ahead, or NULL at end of input */
+{
+    AheadLine* L;
+
+    if (AheadPeek < CollCount (&AheadLines)) {
+        L = CollAtUnchecked (&AheadLines, AheadPeek++);
+        return &L->Text;
+    }
+
+    /* Read and preprocess a new line */
+    AheadRead = 1;
+    if (NextLine () == 0) {
+        return 0;
+    }
+    Preprocess ();
+
+    L = xmalloc (sizeof (AheadLine));
+    SB_Init (&L->Text);
+    SB_Append (&L->Text, Line);
+    SB_Terminate (&L->Text);
+    L->LI = UseLineInfo (GetCurLineInfo ());
+    CollAppend (&AheadLines, L);
+    AheadPeek = CollCount (&AheadLines);
+    return &L->Text;
+}
+
+
+
+void LookaheadEnd (void)
+/* Restore the current line after LookaheadBegin/LookaheadNext */
+{
+    if (AheadRead) {
+        ClearLine ();
+        SB_Append (Line, &AheadSave);
+        SB_Terminate (Line);
+        SB_SetIndex (Line, AheadSaveIdx);
+        InitLine (Line);
+        SetCurLineInfo (AheadSaveLI);
+        SetReplayLineInfo (AheadSaveLI);
+    }
+    ReleaseLineInfo (AheadSaveLI);
+    AheadSaveLI = 0;
+}
+
+
+
 static int SkipWhite (void)
 /* Skip white space in the input stream, reading and preprocessing new lines
 ** if necessary. Return 0 if end of file is reached, return 1 otherwise.
@@ -179,10 +305,9 @@ static int SkipWhite (void)
 {
     while (1) {
         while (CurC == '\0') {
-            if (NextLine () == 0) {
+            if (ReadPPLine () == 0) {
                 return 0;
             }
-            Preprocess ();
         }
         if (IsSpace (CurC)) {
             NextChar ();

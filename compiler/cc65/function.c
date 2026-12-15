@@ -51,6 +51,7 @@
 #include "stmt.h"
 #include "symtab.h"
 #include "function.h"
+#include "zplocals.h"
 
 
 
@@ -85,6 +86,7 @@ static Function* NewFunction (struct SymEntry* Sym)
     F->RetLab     = GetLocalLabel ();
     F->TopLevelSP = 0;
     F->RegOffs    = RegisterSpace;
+    F->ZpOffs     = ZpLocalsSize;
     F->Flags      = IsTypeVoid (F->ReturnType) ? FF_VOID_RETURN : FF_NONE;
 
     InitCollection (&F->LocalsBlockStack);
@@ -249,6 +251,25 @@ void F_AllocLocalSpace (Function* F)
 
 
 
+int F_AllocZpLocal (Function* F, const Type* Type)
+/* Allocate space in the zplocals zero page pool for an auto variable or
+** parameter the compiler promotes. Return its register offset (at least
+** ZPLOC_BASE), or -1 if the pool is full.
+*/
+{
+    if (GetLexicalLevel () == LEX_LEVEL_FUNCTION) {
+        unsigned Size = CheckedSizeOf (Type);
+        if (F->ZpOffs >= Size) {
+            /* Allocated from high to low like register variables */
+            F->ZpOffs -= Size;
+            return ZPLOC_BASE + (int) F->ZpOffs;
+        }
+    }
+    return -1;
+}
+
+
+
 int F_AllocRegVar (Function* F, const Type* Type)
 /* Allocate a register variable for the given variable type. If the allocation
 ** was successful, return the offset of the register variable in the register
@@ -284,7 +305,7 @@ static void F_RestoreRegVars (Function* F)
     const SymEntry* Sym;
 
     /* If we don't have register variables in this function, bail out early */
-    if (F->RegOffs == RegisterSpace) {
+    if (F->RegOffs == RegisterSpace && F->ZpOffs == ZpLocalsSize) {
         return;
     }
 
@@ -318,8 +339,9 @@ static void F_RestoreRegVars (Function* F)
                     /* We have a following register variable. Get the size */
                     int Size = CheckedSizeOf (NextSym->Type);
 
-                    /* Adjacent variable? */
-                    if (NextSym->V.R.SaveOffs + Size != Offs) {
+                    /* Adjacent variable, in the stack and in the same pool? */
+                    if (NextSym->V.R.SaveOffs + Size != Offs ||
+                        NextSym->V.R.RegOffs + Size != Sym->V.R.RegOffs) {
                         /* No */
                         break;
                     }
@@ -468,12 +490,33 @@ void NewFunc (SymEntry* Func)
     /* Setup the stack */
     StackPtr = 0;
 
+    /* Read the body ahead to find locals that may live in zero page */
+    ZpL_ScanBody ();
+
     /* Walk through the parameter list and allocate register variable space
     ** for parameters declared as register. Generate code to swap the contents
     ** of the register bank with the save area on the stack.
     */
     Param = D->SymTab->SymHead;
     while (Param && (Param->Flags & SC_PARAM) != 0) {
+
+        /* Promote an auto parameter into the zplocals pool if the body
+        ** scan allows it. It is then handled like a register parameter.
+        */
+        if ((Param->Flags & SC_AUTO) == SC_AUTO           &&
+            (D->Flags & FD_VARIADIC) == 0                 &&
+            ZpL_IsCandidate (Param->Name, Param->Type, 1)) {
+            int Reg = F_AllocZpLocal (CurrentFunc, Param->Type);
+            if (Reg >= 0) {
+                int Offs = Param->V.Offs;
+                Param->Flags = (Param->Flags & ~SC_AUTO) | SC_REGISTER;
+                Param->V.R.SaveOffs = Offs;
+                Param->V.R.RegOffs  = Reg;
+                g_swap_regvars (Offs, Reg, CheckedSizeOf (Param->Type));
+                Param = Param->NextSym;
+                continue;
+            }
+        }
 
         /* Check for a register variable */
         if (SymIsRegVar (Param)) {
@@ -529,6 +572,7 @@ void NewFunc (SymEntry* Func)
 
     /* Restore the register variables */
     F_RestoreRegVars (CurrentFunc);
+    ZpL_Done ();
 
     /* Generate the exit code */
     g_leave ();

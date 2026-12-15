@@ -917,7 +917,7 @@ unsigned OptPtrStore3 (CodeSeg* S)
                     P[1]->OPC == OP65_LDX &&
                     P[1]->AM  == AM65_ZP  &&
                     !CE_HasLabel (P[1])   &&
-                    strncmp (P[0]->Arg, "regbank+", 8) == 0) {
+                    (strncmp (P[0]->Arg, "regbank+", 8) == 0 || strncmp (P[0]->Arg, "zplocals+", 9) == 0)) {
 
                     unsigned Len = strlen (P[0]->Arg);
 

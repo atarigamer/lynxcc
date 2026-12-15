@@ -77,6 +77,14 @@ symbol as far as the assembler and linker are concerned — its address size is
 Lynx configs already map this segment (`cfg/lynx.cfg`,`lynx-bll.cfg`,
 `lynx-coll.cfg`,`lynx-uploader.cfg`: `ZEROPAGE: load = ZP, type = zp;`).
 
+**The top 32 bytes are reserved for compiler-promoted locals.** Since the
+llvm-mos gap work G3 (`design/LYNX_LLVMMOS_GAP_DESIGN.md` §6) every Lynx
+config except the multicart loader limits the `ZP` memory area to
+`$00`–`$DF` and maps `$E0`–`$FF` as a separate `ZPLOC` area for segment
+`ZPLOCALS`, which holds only the `zplocals` pool (`runtime/rt/zplocals.s`).
+`__zeropage` variables, `EXTZP`/`APPZP` and the runtime therefore share the
+lower 224 bytes; fixed-address code below `$E0` is unaffected.
+
 **The compiler never forces an address width for a static symbol.**
 `g_getstatic`/`g_putstatic` in `compiler/cc65/codegen.c` emit plain `lda _x`,
 `ldx _x+1`, etc. (`GetLabelName` just produces `_x`). ca65 then chooses zp vs

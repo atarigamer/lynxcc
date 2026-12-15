@@ -174,7 +174,8 @@ SYMBOLS {
     __DEFDIR__:           type = import;
 }
 MEMORY {
-    ZP:      file = "", define = yes, start = $0000, size = $0100;
+    ZP:      file = "", define = yes, start = $0000, size = $00E0;
+    ZPLOC:   file = "",               start = $00E0, size = $0020;   # zplocals pool (G3)
     HEADER:  file = %O,               start = $0000, size = $0040;
     BOOT:    file = %O,               start = $0200, size = __STARTOFDIRECTORY__, fill = yes;
     DIR:     file = %O,               start = $0000, size = 8;
@@ -187,6 +188,7 @@ SEGMENTS {
     ZEROPAGE:  load = ZP,      type = zp;
     EXTZP:     load = ZP,      type = zp,                optional = yes;
     APPZP:     load = ZP,      type = zp,                optional = yes;
+    ZPLOCALS:  load = ZPLOC,   type = zp,                optional = yes;
     EXEHDR:    load = HEADER,  type = ro;
     BOOTLDR:   load = BOOT,    type = ro;
     DIRECTORY: load = DIR,     type = ro;

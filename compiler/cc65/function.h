@@ -60,6 +60,7 @@ struct Function {
     unsigned            RetLab;           /* Return code label */
     int                 TopLevelSP;       /* SP at function top level */
     unsigned            RegOffs;          /* Register variable space offset */
+    unsigned            ZpOffs;           /* Free space in the zplocals pool */
     funcflags_t         Flags;            /* Function flags */
     Collection          LocalsBlockStack; /* Stack of blocks with local vars */
 };
@@ -130,6 +131,12 @@ int F_GetStackPtr (const Function* F);
 void F_AllocLocalSpace (Function* F);
 /* Allocate any local space previously reserved. The function will do
 ** nothing if there is no reserved local space.
+*/
+
+int F_AllocZpLocal (Function* F, const Type* Type);
+/* Allocate space in the zplocals zero page pool for an auto variable or
+** parameter the compiler promotes. Return its register offset (at least
+** ZPLOC_BASE), or -1 if the pool is full.
 */
 
 int F_AllocRegVar (Function* F, const Type* Type);

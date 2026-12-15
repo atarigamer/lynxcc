@@ -49,6 +49,7 @@
 #include "global.h"
 #include "loadexpr.h"
 #include "locals.h"
+#include "zplocals.h"
 #include "stackptr.h"
 #include "symtab.h"
 #include "typeconv.h"
@@ -469,6 +470,17 @@ static void ParseOneDecl (const DeclSpec* Spec)
             (Reg = F_AllocRegVar (CurrentFunc, Decl.Type)) < 0) {
             /* No space for this register variable, convert to auto */
             Decl.StorageClass = (Decl.StorageClass & ~SC_REGISTER) | SC_AUTO;
+        }
+
+        /* Promote an auto variable into the zplocals zero page pool if the
+        ** scan of the function body allows it (see zplocals.c).
+        */
+        if ((Decl.StorageClass & SC_AUTO) == SC_AUTO                    &&
+            (Decl.StorageClass & SC_REGISTER) == 0                      &&
+            !IS_Get (&StaticLocals)                                     &&
+            ZpL_IsCandidate (Decl.Ident, Decl.Type, 0)                  &&
+            (Reg = F_AllocZpLocal (CurrentFunc, Decl.Type)) >= 0) {
+            Decl.StorageClass = (Decl.StorageClass & ~SC_AUTO) | SC_REGISTER;
         }
 
         /* Check the variable type */

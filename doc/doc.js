@@ -276,6 +276,7 @@ var SEARCH_INDEX = [
   ["cc65.html","var-storage","8. Variable storage and lifetime"],
   ["cc65.html","zeropage-attr","8.1. The __zeropage specifier"],
   ["cc65.html","register-vars","9. Register variables"],
+  ["cc65.html","zp-locals","9.1. Zero page locals"],
   ["cc65.html","inline-asm","10. Inline assembler"],
   ["cc65.html","operators","11. The C language: operators"],
   ["cc65.html","operators-standard","11.1. Standard operators"],
