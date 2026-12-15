@@ -86,6 +86,14 @@ cc65 subset:
 - UB avoidance by construction: unsigned wrap where overflow possible,
   masked shift counts, guarded division, no out-of-bounds indexing
 - every function folds its results into a running CRC; determinism required
+- pointer walks (added 2026-12-16, after a `*d++ = *s++` miscompile on the
+  optimiser branch that the generator could not produce): counted and
+  terminator copies, strlen/strcmp shapes, a two-pointer reverse, backwards
+  walks, `p[i]`, 16-bit elements, a pointer stepped on one branch only,
+  over buffers that cross a page; pointers declared in inner blocks so they
+  also land in the zplocals pool. `--no-ptr` turns them off. With them a
+  40-function file set overflows the sim65 memory map at O0: run seeds in
+  chunks of 10 files (GearLynx: 6).
 
 Second oracle: the same source twin-compiled with host cc. The generator
 emits explicit casts on every operation so 16-bit cc65 semantics and host

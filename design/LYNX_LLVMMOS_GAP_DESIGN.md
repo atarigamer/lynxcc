@@ -11,7 +11,8 @@ See doc/licenses.html.
 done (§4); plan in §5; G1 done (§9); G2 done (§10); G3 done (§6, §11),
 32-byte pool at `$E0`–`$FF`; G4 done (§12); G3b (inner-block locals,
 one hardware-stack save per function, long reload removal) done (§13);
-G3 size tuning, the loop-first scan fix and a G1 miscompile fix (§14) done. Inherited miscompiles fixed on
+G3 size tuning, the loop-first scan fix and a G1 miscompile fix (§14) done. Optimiser work paused
+2026-12-16; pointer-loop tests added (§15). Inherited miscompiles fixed on
 the way (§8, §10.3, §12.3; the §10.3 fix is also on master, 2d83aee).
 
 ## 1. Goal
@@ -539,3 +540,20 @@ store).
 `do`/`(`/a nested loop, and §14.5). Audit and lynxsmith seeds on GearLynx,
 benchmark baseline regenerated (checksums unchanged).
 
+## 15. Pointer-loop tests; optimiser work paused
+
+Igor (2026-12-16): no more optimiser work for now (G5 not started), but add
+the pointer-loop tests the §14.5 bug showed were missing. Test-only changes:
+
+- **lynxsmith pointer walks** (`tests/compiler/gen/lynxsmith.py`, rules in
+  `SEMANTICS.md`; design/LYNX_COMPILER_AUDIT_DESIGN.md T2): nine shapes over
+  page-crossing buffers, pointers in inner blocks. `--no-ptr` reproduces
+  the old output. At e06cf7b (before the §14.5 fix) seeds 1–8 diverge at
+  `-Ors` in every 10-file chunk; at 12bcdc6 seeds 1–60 × 40 are clean on
+  sim65, and master (with the branch's sim65 copied in) is clean on seeds
+  1–20.
+- **`corpus/ptr_walks.c`** (t_ptr_walks): the same shapes over 300-byte
+  buffers with the pointers as plain locals, `register` variables,
+  inner-block locals and globals, used after the loop (compared, subtracted,
+  passed on). It diverges at `-O`, `-Oi` and `-Ors` at e06cf7b and passes
+  at 12bcdc6 and on master.

@@ -92,8 +92,12 @@ unless the source did. Larger runs go straight through the tools:
 
 ```bash
 python3 tests/compiler/gen/lynxsmith.py --seed 99 --funcs 40 --out /tmp/s99
-python3 tests/compiler/harness/differential.py --bisect /tmp/s99/*.c
+python3 tests/compiler/harness/differential.py --bisect /tmp/s99/fs99_{0..9}.c
 ```
+
+lynxsmith also generates pointer-walk loops over page-crossing buffers
+(`--no-ptr` turns them off). A whole 40-function seed no longer fits in one
+build at no `-O`, so pass about 10 files at a time on sim65 (6 on GearLynx).
 
 Then the **benchmarks** (`bench/`, see its README): ten small programs
 compiled at `-Ors`, run on `sim65` for cycles and bytes, with checksums
