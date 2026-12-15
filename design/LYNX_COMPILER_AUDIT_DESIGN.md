@@ -373,5 +373,27 @@ showed divergences at `-Oi`/`-Ors` for seeds 12, 14 and 17 that are
 identical with and without these fixes, so they predate them. `--bisect`
 names `OptDupLoads` for seeds 12 and 17 (seed 17 function 0 also
 `OptBoolTrans`) and `OptPrecalc` for seed 14 (a different shape from the
-`SBC #0` fix above). They are listed as open in `doc/compilerbugs.html`
-sec. 3 and not yet reduced into `corpus/known/`.
+`SBC #0` fix above). They turned out to be register-model bugs, not
+`OptDupLoads` or `OptPrecalc` bugs, and are fixed; see sec. 11.
+
+## 11. Register-model and OptStackOps findings (2026-12-15)
+
+A lynxsmith sweep (seeds 11 to 50, 8 functions each) found four wrong-code
+bugs, all inherited from the cc65 base: `CE_GenRegInfo` treated an unknown
+`tosshlax` count as >= 8 and so claimed A == 0 (seeds 12, 14, 17);
+`CS_GenRegInfo` did not merge ptr1 at labels (seed 30); `OptStackOps`
+deleted an lhs load the rhs still relied on (seed 47); and `OptStackOps`
+corrected only one path into a `jsr ldaxysp` shared by the arms of a `?:`
+(seed 45). `--bisect` blamed `OptDupLoads` (and `OptPrecalc` for seed 14),
+which only acted on what the others got wrong. All fixed the same day;
+write-up in `design/LYNX_REGINFO_FIXES_DESIGN.md`, new corpus files
+`corpus/shl_runtime_count.c`, `corpus/reginfo_ptr1_loop.c`,
+`corpus/stackops_shared_x.c` and `corpus/stackops_join_ldaxysp.c`.
+
+Two tips from this round. When `--bisect` names passes, compile with only
+those passes enabled (`--disable-opt` for every other step that
+`cc65 --list-opt-steps` lists, except the `any` pseudo-entry) and diff the
+assembly with and without the last culprit: the deleted or changed
+instruction points at the real fault. And a reduced generated function
+keeps its redundant casts, because they decide the instruction sequence
+the optimizer sees; tidying them away usually hides the bug.

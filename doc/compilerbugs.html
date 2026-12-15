@@ -227,35 +227,68 @@ inherited from the upstream cc65&nbsp;2.19 base this SDK forked from.</div><nav 
 <td><code>design/LYNX_PROMOTION_FIXES_DESIGN.md</code> sec.&nbsp;3;
   execution test <code>corpus/int_promote.c</code></td>
 </tr>
-</tbody>
-</table></div>
-<h2 id="sect-3">3. Known open bugs</h2>
-<p>When the audit confirms a new miscompile it gets an
-  expected-to-fail regression in <code>tests/compiler/corpus/known/</code>,
-  an upstream fix reference in <code>tests/compiler/upstream/FIXES.md</code>,
-  and an entry here with a workaround until it is fixed.</p>
-<div class="table-wrap"><table class="grid">
-<thead><tr><th>Found</th><th>Component</th><th>Bug</th><th>Workaround</th></tr></thead>
-<tbody>
 <tr>
-<td style="white-space:nowrap">2026-12-15</td>
-<td><code>coptind.c</code><br>(<code>OptDupLoads</code>,<br>
-  <code>OptPrecalc</code>)</td>
-<td>Generated test programs (lynxsmith seeds 12, 14 and 17) compute a
-  wrong value at <code>-Oi</code> and <code>-Ors</code>; plain
-  <code>-O</code> is correct. Disabling <code>OptDupLoads</code> removes
-  the seed 12 and 17 cases (one also involves <code>OptBoolTrans</code>);
-  disabling <code>OptPrecalc</code> removes the seed 14 case. Inherited from
-  the cc65 base: the compiler before the 2026-12-15 promotion fixes gives
-  the same wrong values. Being fixed; the source shape and a reduced
-  regression will be recorded here with the fix.</td>
-<td>Build the affected file at <code>-O</code>, or pass
-  <code>--disable-opt&nbsp;OptDupLoads</code> (or
-  <code>OptPrecalc</code>) to <code>cc65</code>.
-  <code>design/LYNX_COMPILER_AUDIT_DESIGN.md</code> sec.&nbsp;10</td>
+<td style="white-space:nowrap">2026-12-15<br><code>00b825bce</code></td>
+<td><code>codeent.c</code><br>(<code>CE_GenRegInfo</code>)</td>
+<td>After a 16-bit left shift by a <strong>runtime</strong> count
+  (<code>w&nbsp;&lt;&lt;&nbsp;(n&nbsp;&amp;&nbsp;15)</code>), the optimizer
+  believed A was 0, because its rule for counts of 8 to 15 did not check
+  that the count was known. At <code>-Oi</code>/<code>-Ors</code>,
+  <code>OptDupLoads</code> and <code>OptPrecalc</code> then dropped loads
+  and compares: <code>g1&nbsp;=&nbsp;(u8)(w&nbsp;&lt;&lt;&nbsp;n);&nbsp;g2&nbsp;=&nbsp;0;</code>
+  stored the shift result into <code>g2</code>, and
+  <code>(signed&nbsp;char)(w&nbsp;&lt;&lt;&nbsp;n)</code> sign-extended from
+  stale flags. Inherited from the cc65 base; found by lynxsmith seeds 12,
+  14 and 17.</td>
+<td><code>design/LYNX_REGINFO_FIXES_DESIGN.md</code> sec.&nbsp;2;
+  execution test <code>corpus/shl_runtime_count.c</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-15<br><code>00b825bce</code></td>
+<td><code>codeseg.c</code><br>(<code>CS_GenRegInfo</code>)</td>
+<td>Where paths join at a label, the optimizer merged what it knew about A,
+  X, Y, sreg and tmp1 but <strong>not ptr1</strong>, so after a loop whose
+  body clobbered ptr1 it still trusted the value from before the loop.
+  <code>OptDupLoads</code> then deleted a needed <code>stx&nbsp;ptr1+1</code>
+  in a 16-bit compare that <code>OptStackOps</code> had inlined through
+  ptr1, so the compare tested a stale byte. Wrong at every <code>-O</code>
+  level. Inherited from the cc65 base; found by lynxsmith seed 30.</td>
+<td><code>design/LYNX_REGINFO_FIXES_DESIGN.md</code> sec.&nbsp;3;
+  execution test <code>corpus/reginfo_ptr1_loop.c</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-15<br><code>00b825bce</code></td>
+<td><code>coptstop.c</code><br>(<code>OptStackOps</code>)</td>
+<td>When inlining a <code>tos*ax</code> operation, the pass deleted the
+  lhs load of X (or A) even though the code between the push and the
+  operation never reloaded that register, so the operation used it as the
+  rhs high byte. After <code>OptDupLoads</code> had dropped a rhs
+  <code>ldx&nbsp;#$00</code> as redundant, <code>a&nbsp;|&nbsp;b</code> on
+  two zero-extended chars or'ed in a stale high byte. Wrong at every
+  <code>-O</code> level. Inherited from the cc65 base; found by lynxsmith
+  seed 47.</td>
+<td><code>design/LYNX_REGINFO_FIXES_DESIGN.md</code> sec.&nbsp;4;
+  execution test <code>corpus/stackops_shared_x.c</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-15<br><code>00b825bce</code></td>
+<td><code>coptstop.c</code><br>(<code>OptStackOps</code>)</td>
+<td>Where the two arms of a <code>?:</code> load their locals through one
+  shared <code>jsr&nbsp;ldaxysp</code> (after <code>OptJumpTarget1</code>
+  merged them), removing a push corrected the stack offset on only one
+  arm, so the other arm read the wrong local. Wrong at every
+  <code>-O</code> level. Inherited from the cc65 base; found by lynxsmith
+  seed 45.</td>
+<td><code>design/LYNX_REGINFO_FIXES_DESIGN.md</code> sec.&nbsp;5;
+  execution test <code>corpus/stackops_join_ldaxysp.c</code></td>
 </tr>
 </tbody>
 </table></div>
+<h2 id="sect-3">3. Known open bugs</h2>
+<p>None currently. When the audit confirms a new miscompile it gets an
+  expected-to-fail regression in <code>tests/compiler/corpus/known/</code>,
+  an upstream fix reference in <code>tests/compiler/upstream/FIXES.md</code>,
+  and an entry here with a workaround until it is fixed.</p>
 </article></main><site-foot></site-foot>
 <script src="doc.js"></script>
 </body></html>

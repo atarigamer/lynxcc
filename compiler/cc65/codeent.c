@@ -871,7 +871,12 @@ void CE_GenRegInfo (CodeEntry* E, RegContents* InputRegs)
                     Out->RegX = 0xFF;
                 }
             } else if (strcmp (E->Arg, "tosshlax") == 0) {
-                if ((In->RegA & 0x0F) >= 8) {
+                /* The shift count must be known: UNKNOWN_REGVAL is -1, so
+                ** without this check (-1 & 0x0F) == 15 claimed A == 0 after
+                ** every runtime-count shift, and OptDupLoads/OptPrecalc then
+                ** used that wrong A. See design/LYNX_REGINFO_FIXES_DESIGN.md.
+                */
+                if (RegValIsKnown (In->RegA) && (In->RegA & 0x0F) >= 8) {
                     Out->RegA = 0;
                 }
             } else if (FindBoolCmpCond (E->Arg) != CMP_INV ||
