@@ -98,3 +98,6 @@ templates/*/src/*.o
 templates/*/src/*.s
 examples/multicart/multicart.lyx
 examples/multicart/multicart.mak
+
+# Local VS Code workspace
+lynxcc.code-workspace
