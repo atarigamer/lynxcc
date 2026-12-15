@@ -121,6 +121,22 @@ struct ExprDesc {
     /* Start and end of generated code */
     CodeMark            Start;
     CodeMark            End;
+
+    /* Unsigned-char index form (design/LYNX_LLVMMOS_GAP_DESIGN.md G1).
+    ** Set by parseadd/parsesub when this rvalue in the primary is exactly
+    ** (int) v + IdxOffs, where v is an unsigned char lvalue at a static,
+    ** register or stack location (IdxFlags/IdxName/IdxIVal/IdxSym), and its
+    ** code runs from IdxStart to IdxEnd. ArrayRef only trusts it while the
+    ** output position still equals IdxEnd, so any later code invalidates it.
+    */
+    unsigned            IdxValid;
+    unsigned            IdxFlags;
+    uintptr_t           IdxName;
+    long                IdxIVal;
+    struct SymEntry*    IdxSym;
+    long                IdxOffs;
+    CodeMark            IdxStart;
+    CodeMark            IdxEnd;
 };
 
 

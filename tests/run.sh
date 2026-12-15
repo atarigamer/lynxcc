@@ -43,6 +43,7 @@ python3 "$HERE/compiler/member_addr_cast.py"
 python3 "$HERE/compiler/signed_indexed.py"
 python3 "$HERE/compiler/promotion_fixes.py"
 python3 "$HERE/compiler/forkdiff_t5.py"
+python3 "$HERE/compiler/uchar_index_offset.py"
 
 echo
 echo "== compiler audit =="

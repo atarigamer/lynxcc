@@ -80,6 +80,19 @@ stock cc65 2.19. The full design, measurements, and verification plan are in
   practice and is purely an internal optimization; see the design document,
   section 2.7.</p>
 </dd>
+<dt>Byte arrays indexed by <code>unsigned&nbsp;char</code> plus a constant</dt>
+<dd>
+<p><code>arr[j&nbsp;+&nbsp;1]</code> or <code>arr[j&nbsp;-&nbsp;2]</code>, where
+  <code>arr</code> is a byte array and <code>j</code> an
+  <code>unsigned&nbsp;char</code> variable, compiles to a single indexed access
+  (<code>ldy&nbsp;j</code> / <code>lda&nbsp;_arr+1,y</code>), the same shape as
+  <code>arr[j]</code>. Previously the index was computed as a 16-bit
+  <code>int</code> into a zero-page pointer. The result is exact for every
+  value of <code>j</code>, so nothing is assumed about its range; a
+  <code>signed&nbsp;char</code> index or an explicit
+  <code>(unsigned&nbsp;char)</code> cast of the sum keeps the general code. Part
+  of the llvm-mos gap work, <code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code> G1.</p>
+</dd>
 </dl>
 <h2 id="sect-2">2. Limitations</h2>
 <dl>

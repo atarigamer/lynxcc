@@ -98,6 +98,9 @@ typedef enum {
     OP_LHS_LOAD_DIRECT  = 0x0C,         /* Must have direct load insn for LHS */
     OP_RHS_LOAD         = 0x10,         /* Must have load insns for RHS */
     OP_RHS_LOAD_DIRECT  = 0x30,         /* Must have direct load insn for RHS */
+    OP_RHS_KEPT         = 0x40,         /* Rhs code is left as is (no rhs
+                                        ** load is folded or removed), so
+                                        ** duplicate rhs loads are harmless */
 } OP_FLAGS;
 
 /* Structure forward decl */
@@ -1702,8 +1705,8 @@ static unsigned Opt_tosxorax (StackOpData* D)
 
 static const OptFuncDesc FuncTable[] = {
     { "__bzero",    Opt___bzero,   REG_NONE, OP_X_ZERO | OP_A_KNOWN     },
-    { "staspidx",   Opt_staspidx,  REG_NONE, OP_NONE                    },
-    { "staxspidx",  Opt_staxspidx, REG_AX,   OP_NONE                    },
+    { "staspidx",   Opt_staspidx,  REG_NONE, OP_RHS_KEPT                },
+    { "staxspidx",  Opt_staxspidx, REG_AX,   OP_RHS_KEPT                },
     { "tosaddax",   Opt_tosaddax,  REG_NONE, OP_NONE                    },
     { "tosandax",   Opt_tosandax,  REG_NONE, OP_NONE                    },
     { "tosaslax",   Opt_tosaslax,  REG_NONE, OP_NONE                    },
@@ -1873,7 +1876,14 @@ static int PreCondOk (StackOpData* D)
             }
         }
     }
-    if ((D->Rhs.A.Flags | D->Rhs.X.Flags) & LI_DUP_LOAD) {
+    /* A duplicate rhs load only matters to subfunctions that fold or delete
+    ** the (last) recorded rhs load via AddOpLow/AddOpHigh. The store
+    ** subfunctions keep the rhs code untouched, so they may proceed; this
+    ** lets arr[i] = arr[j + 1] keep its pointer in zero page instead of
+    ** going through pushax/staspidx (design/LYNX_LLVMMOS_GAP_DESIGN.md G1).
+    */
+    if (((D->Rhs.A.Flags | D->Rhs.X.Flags) & LI_DUP_LOAD) != 0 &&
+        (D->OptFunc->Flags & OP_RHS_KEPT) == 0) {
         /* Cannot optimize */
         return 0;
     }

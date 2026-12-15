@@ -11,8 +11,8 @@
     },
     "bubble": {
       "lynxcc": {
-        "bytes": 553,
-        "cycles": 949656,
+        "bytes": 507,
+        "cycles": 868643,
         "result": "aca56e2e"
       }
     },
@@ -60,8 +60,8 @@
     },
     "strops": {
       "lynxcc": {
-        "bytes": 930,
-        "cycles": 266006,
+        "bytes": 920,
+        "cycles": 244110,
         "result": "bb49c3fc"
       }
     },

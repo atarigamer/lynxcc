@@ -8,7 +8,8 @@ See doc/licenses.html.
 # Design: closing the code-quality gap with llvm-mos
 
 **Branch:** `experimental/llvm-mos-opts`. **Status:** measurement infrastructure
-done (§4); plan in §5; first item (G1) in progress.
+done (§4); plan in §5; G1 done (§9); one inherited miscompile fixed on the
+way (§8).
 
 ## 1. Goal
 
@@ -147,3 +148,30 @@ constant base, byte elements, subscript a variable) was found to add a
 signed-char subscripts off that path; the generic path has already
 sign-extended them into AX. Regression: `tests/compiler/corpus/schar_subscript.c`
 (fails before the fix, host oracle), listed on `doc/compilerbugs.html`.
+
+## 9. G1 as built: `arr[uchar ± const]`
+
+- **Front end** (`expr.c`). `parseadd`/`parsesub` record on the result
+  `ExprDesc` (`Idx*` fields, `exprdesc.h`) that it is exactly
+  `(int) v + c` for an unsigned char lvalue `v` at a static, register or
+  stack location (not volatile, not a bit-field), plus the code range that
+  computed it. `ArrayRef`, for a constant-base byte array, trusts the record
+  only if the output position is still the recorded end (any later code, or
+  a cast that changes the type, invalidates it); it then deletes just the
+  load-and-add, adds `c` to the base offset and indexes by `v` alone, which
+  the existing peepholes turn into `lda/sta _arr+c,y`. Exact for every `v`:
+  absolute,Y spans `arr+c .. arr+c+255`, matching 16-bit `int` arithmetic.
+  Signed char indices are not candidates (§8).
+- **OptStackOps** (`coptstop.c`). The store subfunctions (`staspidx`,
+  `staxspidx`) never fold or delete rhs loads, so a duplicate rhs load no
+  longer stops them (`OP_RHS_KEPT`). Without this, `a[j] = a[j + 1]` lost
+  its zero-page pointer and became `pushax ... staspidx`, which made
+  bubble 4.5% slower than before G1.
+- **Tests.** `tests/compiler/uchar_index_offset.py` (asm shapes, including
+  the non-candidates), `corpus/schar_subscript.c` (execution), the audit
+  and 10 lynxsmith seeds × 40 functions clean on sim65.
+- **Measured** (`-Ors`, sim65): bubble −81013 cycles (−8.5%), −46 bytes;
+  strops −21896 cycles (−8.2%), −10 bytes; others unchanged. Total
+  3823473 → 3720564 cycles (−2.7%), 4953 → 4897 bytes; 4.18× / 1.92× of
+  llvm-mos `-Os`. Most of what is left in bubble is G2 (`tosicmp`) and G3
+  (stack locals).

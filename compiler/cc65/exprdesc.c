@@ -65,6 +65,7 @@ ExprDesc* ED_Init (ExprDesc* Expr)
     Expr->LVal      = 0;
     Expr->BitOffs   = 0;
     Expr->BitWidth  = 0;
+    Expr->IdxValid  = 0;
     return Expr;
 }
 
