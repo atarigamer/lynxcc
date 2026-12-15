@@ -148,10 +148,9 @@ three digits each &mdash; e.g. <code>-i016016</code> is width 16, height 16.</p>
   <code>packed</code>.</p>
 <p>Since upstream 2.5 the packer chooses that split with a shortest-path
   dynamic program over the line, so the token sequence is bit-minimal for the
-  Suzy format by construction. The older <code>-O0</code> switch, which turned
-  the previous heuristic optimiser off, no longer exists &mdash; there is
-  nothing left to disable, and packing is always at least as small as it was
-  before.</p>
+  Suzy format by construction, and packing is always at least as small as it
+  was before. The old <code>-O0</code> switch is gone &mdash; see the
+  <a href="#sect-2-1">note in 2.1</a>.</p>
 </dd>
 <dt><code>-c</code>, <code>-z</code>, <code>-e&lt;pen&gt;</code></dt>
 <dd>
