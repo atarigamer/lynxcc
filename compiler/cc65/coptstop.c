@@ -100,6 +100,9 @@ typedef enum {
     OP_RHS_LOAD_DIRECT  = 0x30,         /* Must have direct load insn for RHS */
 } OP_FLAGS;
 
+/* Marker bit in OptStackOps' UsedAfterLabel (outside REG_AX) */
+#define REG_LABEL_SEEN  0x8000U
+
 /* Structure forward decl */
 typedef struct StackOpData StackOpData;
 
@@ -1916,6 +1919,8 @@ unsigned OptStackOps (CodeSeg* S)
     int                 OldEntryCount;  /* Old number of entries */
     unsigned            UsedRegs = 0;   /* Registers used */
     unsigned            ChangedRegs = 0;/* Registers changed */
+    unsigned            UsedAfterLabel; /* A/X used after a label inside the
+                                        ** push..op range (see FoundOp) */
 
 
     enum {
@@ -1955,7 +1960,7 @@ unsigned OptStackOps (CodeSeg* S)
 
             case Initialize:
                 ResetStackOpData (&Data);
-                UsedRegs = ChangedRegs = REG_NONE;
+                UsedRegs = ChangedRegs = UsedAfterLabel = REG_NONE;
                 State = Search;
                 /* FALLTHROUGH */
 
@@ -1984,6 +1989,15 @@ unsigned OptStackOps (CodeSeg* S)
                 if (CE_HasLabel (E)) {
                     /* Currently we don't track across branches */
                     ClearLoadInfo (&Data.Rhs);
+                    /* A label inside the range is reached by a branch from
+                    ** inside it (CS_IsBasicBlock), so from here on a "use
+                    ** after change" in linear order may still see the
+                    ** register as it was at the push on the branch path.
+                    */
+                    UsedAfterLabel |= REG_LABEL_SEEN;
+                }
+                if ((UsedAfterLabel & REG_LABEL_SEEN) != 0) {
+                    UsedAfterLabel |= (E->Use & REG_AX);
                 }
                 if (E->OPC == OP65_JSR) {
 
@@ -2087,10 +2101,16 @@ unsigned OptStackOps (CodeSeg* S)
                 ** data. Keep such a load. See
                 ** design/LYNX_REGINFO_FIXES_DESIGN.md sec. 4.
                 */
-                if ((ChangedRegs & REG_A) == 0) {
+                /* The same holds for a register the rhs reads after a
+                ** label inside the range: on the path that branched there,
+                ** an earlier change in linear order may not have happened,
+                ** e.g. "asl a / bcc L / ldx #$01 / L: txa" relies on X still
+                ** being the lhs' ldx #$00 (see doc/compilerbugs.html).
+                */
+                if ((ChangedRegs & REG_A) == 0 || (UsedAfterLabel & REG_A) != 0) {
                     Data.Lhs.A.Flags |= LI_DONT_REMOVE;
                 }
-                if ((ChangedRegs & REG_X) == 0) {
+                if ((ChangedRegs & REG_X) == 0 || (UsedAfterLabel & REG_X) != 0) {
                     Data.Lhs.X.Flags |= LI_DONT_REMOVE;
                 }
 

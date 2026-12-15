@@ -282,6 +282,23 @@ inherited from the upstream cc65&nbsp;2.19 base this SDK forked from.</div><nav 
 <td><code>design/LYNX_REGINFO_FIXES_DESIGN.md</code> sec.&nbsp;5;
   execution test <code>corpus/stackops_join_ldaxysp.c</code></td>
 </tr>
+<tr>
+<td style="white-space:nowrap">2026-12-15</td>
+<td><code>coptstop.c</code><br>(OptStackOps)</td>
+<td>When the right operand of an inlined stack operation <strong>branched
+  internally</strong>, for example a word-array index
+  <code>(w&nbsp;&amp;&nbsp;7)&nbsp;*&nbsp;2</code> emitted as
+  <code>asl&nbsp;a&nbsp;/&nbsp;bcc&nbsp;L&nbsp;/&nbsp;ldx&nbsp;#$01&nbsp;/&nbsp;L:&nbsp;&hellip;&nbsp;txa</code>,
+  the optimizer deleted the left operand&rsquo;s <code>ldx&nbsp;#$00</code>
+  that the branch path still relied on, so the index used a stale X. It
+  appears at <code>-O</code> and above as an occasional wrong value in
+  <code>|=</code>, <code>&amp;=</code>, <code>+</code>, compares and similar
+  operations. Inherited from cc65&nbsp;2.19; found by the random-program
+  audit (lynxsmith seeds 12, 19 and 28). Reads of A or X after a label
+  inside the push&hellip;operation range now keep the left operand&rsquo;s
+  load.</td>
+<td>execution test <code>corpus/stackops_label_x.c</code></td>
+</tr>
 </tbody>
 </table></div>
 <h2 id="sect-3">3. Known open bugs</h2>
