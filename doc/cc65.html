@@ -1125,8 +1125,8 @@ bloated code and a slowdown.</p>
 <li>the function contains no inline assembler, which might address the C
   stack directly;</li>
 <li>it is used often enough to pay for saving the pool bytes: a local at least
-  twice besides its declaration, a parameter inside a loop or eight times
-  in straight-line code.</li>
+  twice besides its declaration or once inside a loop, a parameter inside a
+  loop or eight times in straight-line code.</li>
 </ul>
 <p>Promoted variables behave exactly like register variables: the function
   saves the pool bytes it uses on the C stack and restores them before

@@ -24,6 +24,7 @@ tests/
 │   ├── promotion_fixes.py    # asm-shape-pinned uchar promotion + ?: fixes
 │   ├── uchar_index_offset.py # asm-shape-pinned arr[uchar ± const] fold
 │   ├── byte_compare.py       # asm-shape-pinned inline 8-bit byte compares
+│   ├── byte_int_compare.py   # asm-shape-pinned inline byte-vs-int compares
 │   ├── audit.py              # CI stage: corpus + fixed-seed generator
 │   ├── corpus/               # directed execution-checked test functions
 │   │   └── known/            # repros for known, not-yet-fixed miscompiles
@@ -64,7 +65,9 @@ the chained-ternary stack-offset fix reported from the Return to Sender game
 pinning the direct indexed form for byte arrays indexed by an unsigned char
 plus or minus a constant (`design/LYNX_LLVMMOS_GAP_DESIGN.md` G1), and
 `byte_compare.py`, pinning inline 8-bit compares of two zero-extended bytes
-(same design, G2).
+(same design, G2), and `byte_int_compare.py`, pinning inline compares of a
+zero-extended byte against a computed int and add/and/or/xor inlined past
+an rhs store (same design, G4).
 
 Then comes the **compiler audit** (`design/LYNX_COMPILER_AUDIT_DESIGN.md`):
 `audit.py` builds batch carts of self-checking test functions — the directed

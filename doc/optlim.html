@@ -116,6 +116,19 @@ stock cc65 2.19. The full design, measurements, and verification plan are in
   <a href="cc65.html#zp-locals">cc65 &sect;9.1</a> and
   <code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code> G3.</p>
 </dd>
+<dt>Inline compares of a byte against a computed <code>int</code></dt>
+<dd>
+<p>A relational compare whose left side is an <code>unsigned&nbsp;char</code>
+  and whose right side is a computed <code>int</code> or
+  <code>unsigned</code>, such as <code>j&nbsp;&lt;&nbsp;63&nbsp;-&nbsp;i</code>,
+  is done inline: the right side&rsquo;s high byte is tested first (a
+  non-zero high byte decides the compare), otherwise one 8-bit
+  <code>cmp</code>. It used to go through the runtime compare routine.
+  <code>x&nbsp;^=&nbsp;(unsigned)&nbsp;*p++&nbsp;&lt;&lt;&nbsp;8</code> and
+  similar add/and/or/xor whose right side stores to another variable are
+  inlined too. Part of the llvm-mos gap work,
+  <code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code> G4.</p>
+</dd>
 </dl>
 <h2 id="sect-2">2. Limitations</h2>
 <dl>

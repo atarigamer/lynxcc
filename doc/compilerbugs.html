@@ -314,6 +314,19 @@ inherited from the upstream cc65&nbsp;2.19 base this SDK forked from.</div><nav 
 <td><code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code> &sect;10.3;
   execution test <code>corpus/stackops_label_x.c</code></td>
 </tr>
+<tr>
+<td style="white-space:nowrap">2026-12-15<br>branch <code>experimental/llvm-mos-opts</code></td>
+<td><code>coptind.c</code><br>(OptCondBranches2)</td>
+<td>The step that turns <code>rol&nbsp;a</code> followed by
+  <code>beq</code>/<code>bne</code> into a carry branch did not check whether
+  the branch <strong>carries a label</strong>. When another path jumps to that
+  label (a join after two ways of computing a boolean), that path&rsquo;s
+  zero flag was then read as a carry, giving the wrong branch. Inherited from
+  cc65&nbsp;2.19; no trigger is known in code generated before the G4 inline
+  compares, which create such joins.</td>
+<td><code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code> &sect;12.3;
+  execution test <code>corpus/byte_int_compare.c</code></td>
+</tr>
 </tbody>
 </table></div>
 <h2 id="sect-3">3. Known open bugs</h2>

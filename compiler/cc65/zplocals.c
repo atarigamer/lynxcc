@@ -440,12 +440,16 @@ int ZpL_IsCandidate (const char* Name, const Type* T, int IsParam)
     }
 
     /* A local needs a stack slot anyway; keeping it in the pool adds only a
-    ** cheap restore, so two uses besides the declaration pay for it. Moving
+    ** cheap restore, so two uses besides the declaration, or one inside a
+    ** loop, pay for it. Moving
     ** a parameter into the pool costs a swap through regswap plus the
     ** restore, so it needs a use inside a loop or many plain uses.
     */
     if (IsParam) {
         return N->Weight >= LOOP_WEIGHT;
     }
-    return N->Count >= 3;
+    /* A local used once besides its declaration still pays off when that
+    ** use is inside a loop (G4 tuning).
+    */
+    return N->Count >= 3 || N->Weight >= 1 + LOOP_WEIGHT;
 }

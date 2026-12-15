@@ -4,22 +4,22 @@
   "progs": {
     "arraysum": {
       "lynxcc": {
-        "bytes": 399,
-        "cycles": 62361,
+        "bytes": 387,
+        "cycles": 62015,
         "result": "00003492"
       }
     },
     "bubble": {
       "lynxcc": {
-        "bytes": 513,
-        "cycles": 543166,
+        "bytes": 526,
+        "cycles": 374802,
         "result": "aca56e2e"
       }
     },
     "crc16": {
       "lynxcc": {
-        "bytes": 329,
-        "cycles": 207836,
+        "bytes": 307,
+        "cycles": 180707,
         "result": "0000fdad"
       }
     },
@@ -53,8 +53,8 @@
     },
     "sprites": {
       "lynxcc": {
-        "bytes": 806,
-        "cycles": 1029850,
+        "bytes": 798,
+        "cycles": 1029679,
         "result": "00029c7e"
       }
     },

@@ -134,7 +134,9 @@ struct StackOpData {
     unsigned            ZPUsage;
 
     /* Set by PreCondOk: do the compare as an 8-bit compare of the lhs low
-    ** byte stored to ZPLo against the rhs in A (see Opt_ByteCmp).
+    ** byte stored to ZPLo against the rhs in A (see Opt_ByteCmp). 1: both
+    ** high bytes are zero; 2: only the lhs high byte is (G4), the rhs high
+    ** byte in X is tested at run time.
     */
     int                 ByteCmp;
 
@@ -1334,11 +1336,24 @@ static unsigned Opt_toseqax (StackOpData* D)
 
 
 
-static unsigned Opt_ByteCmp (StackOpData* D, const char* BoolFunc)
-/* 8-bit compare for an op whose lhs and rhs high bytes are both zero (see
-** PreCondOk). The lhs low byte goes to zero page instead of the stack, the
-** rhs code is left as is, and "cmp zp" leaves the flags of rhs - lhs, so
-** BoolFunc is the mirrored unsigned helper (lhs < rhs is rhs > lhs, ...).
+/* Result of Opt_ByteCmp's compare when the rhs high byte is not zero */
+enum {
+    BC_HI_FALSE,                /* unsigned: rhs >= 256 > lhs, result 0 */
+    BC_HI_TRUE,                 /* unsigned: result 1 */
+    BC_HI_IF_NEG,               /* signed: 1 if rhs < 0 (X bit 7 set) */
+    BC_HI_IF_POS                /* signed: 1 if rhs >= 256 (X bit 7 clear) */
+};
+
+
+
+static unsigned Opt_ByteCmp (StackOpData* D, const char* BoolFunc, int HiResult)
+/* 8-bit compare for an op whose lhs high byte is zero (see PreCondOk). The
+** lhs low byte goes to zero page instead of the stack, the rhs code is left
+** as is, and "cmp zp" leaves the flags of rhs - lhs, so BoolFunc is the
+** mirrored unsigned helper (lhs < rhs is rhs > lhs, ...). If the rhs high
+** byte is not known to be zero (ByteCmp == 2, G4), it is tested first: a
+** non-zero high byte puts the rhs outside 0..255, which decides the compare
+** by itself (HiResult). Exact for every operand value.
 */
 {
     CodeEntry* X;
@@ -1346,12 +1361,63 @@ static unsigned Opt_ByteCmp (StackOpData* D, const char* BoolFunc)
     /* Store the lhs low byte instead of pushing it */
     AddStoreA (D);
 
-    /* cmp zp; jsr BoolFunc */
     D->IP = D->OpIndex+1;
-    X = NewCodeEntry (OP65_CMP, AM65_ZP, D->ZPLo, 0, D->OpEntry->LI);
-    InsertEntry (D, X, D->IP++);
-    X = NewCodeEntry (OP65_JSR, AM65_ABS, BoolFunc, 0, D->OpEntry->LI);
-    InsertEntry (D, X, D->IP++);
+    if (D->ByteCmp == 2) {
+
+        CodeLabel* Done = CS_GenLabel (D->Code, D->NextEntry);
+        CodeEntry* Hi;
+        CodeLabel* HiL;
+
+        /* The high byte path, inserted first so its label exists:
+        **      cpx #$80 / ldx #$00 / lda #$00 / rol a [/ eor #$01]  (signed)
+        **      ldx #$00 / lda #$0n                                  (unsigned)
+        */
+        int HiIP = D->OpIndex+1;
+        if (HiResult == BC_HI_IF_NEG || HiResult == BC_HI_IF_POS) {
+            Hi = NewCodeEntry (OP65_CPX, AM65_IMM, "$80", 0, D->OpEntry->LI);
+            InsertEntry (D, Hi, HiIP++);
+            X = NewCodeEntry (OP65_LDX, AM65_IMM, "$00", 0, D->OpEntry->LI);
+            InsertEntry (D, X, HiIP++);
+            X = NewCodeEntry (OP65_LDA, AM65_IMM, "$00", 0, D->OpEntry->LI);
+            InsertEntry (D, X, HiIP++);
+            X = NewCodeEntry (OP65_ROL, AM65_ACC, "a", 0, D->OpEntry->LI);
+            InsertEntry (D, X, HiIP++);
+            if (HiResult == BC_HI_IF_POS) {
+                X = NewCodeEntry (OP65_EOR, AM65_IMM, "$01", 0, D->OpEntry->LI);
+                InsertEntry (D, X, HiIP++);
+            }
+        } else {
+            Hi = NewCodeEntry (OP65_LDX, AM65_IMM, "$00", 0, D->OpEntry->LI);
+            InsertEntry (D, Hi, HiIP++);
+            X = NewCodeEntry (OP65_LDA, AM65_IMM,
+                              (HiResult == BC_HI_TRUE)? "$01" : "$00",
+                              0, D->OpEntry->LI);
+            InsertEntry (D, X, HiIP++);
+        }
+        HiL = CS_GenLabel (D->Code, Hi);
+
+        /* The test and the low byte path, in front of it:
+        **      cpx #$00 / bne HiL / cmp zp / jsr BoolFunc / jmp Done
+        */
+        X = NewCodeEntry (OP65_CPX, AM65_IMM, "$00", 0, D->OpEntry->LI);
+        InsertEntry (D, X, D->IP++);
+        X = NewCodeEntry (OP65_BNE, AM65_BRA, HiL->Name, HiL, D->OpEntry->LI);
+        InsertEntry (D, X, D->IP++);
+        X = NewCodeEntry (OP65_CMP, AM65_ZP, D->ZPLo, 0, D->OpEntry->LI);
+        InsertEntry (D, X, D->IP++);
+        X = NewCodeEntry (OP65_JSR, AM65_ABS, BoolFunc, 0, D->OpEntry->LI);
+        InsertEntry (D, X, D->IP++);
+        X = NewCodeEntry (OP65_JMP, AM65_ABS, Done->Name, Done, D->OpEntry->LI);
+        InsertEntry (D, X, D->IP++);
+
+    } else {
+
+        /* cmp zp; jsr BoolFunc */
+        X = NewCodeEntry (OP65_CMP, AM65_ZP, D->ZPLo, 0, D->OpEntry->LI);
+        InsertEntry (D, X, D->IP++);
+        X = NewCodeEntry (OP65_JSR, AM65_ABS, BoolFunc, 0, D->OpEntry->LI);
+        InsertEntry (D, X, D->IP++);
+    }
 
     /* Remove the push and the call to the operator function. No load is
     ** marked for removal, so all of the lhs and rhs code stays.
@@ -1372,7 +1438,7 @@ static unsigned Opt_tosgeax (StackOpData* D)
 
     /* Both high bytes zero, rhs not a direct load (G2) */
     if (D->ByteCmp) {
-        return Opt_ByteCmp (D, "boolule");
+        return Opt_ByteCmp (D, "boolule", BC_HI_IF_NEG);
     }
 
     /* Inline the sbc */
@@ -1430,7 +1496,7 @@ static unsigned Opt_tosltax (StackOpData* D)
 
     /* Both high bytes zero, rhs not a direct load (G2) */
     if (D->ByteCmp) {
-        return Opt_ByteCmp (D, "boolugt");
+        return Opt_ByteCmp (D, "boolugt", BC_HI_IF_POS);
     }
 
 
@@ -1565,7 +1631,7 @@ static unsigned Opt_tosugeax (StackOpData* D)
 
     /* Both high bytes zero, rhs not a direct load (G2) */
     if (D->ByteCmp) {
-        return Opt_ByteCmp (D, "boolule");
+        return Opt_ByteCmp (D, "boolule", BC_HI_FALSE);
     }
 
 
@@ -1609,7 +1675,7 @@ static unsigned Opt_tosugtax (StackOpData* D)
 
     /* Both high bytes zero, rhs not a direct load (G2) */
     if (D->ByteCmp) {
-        return Opt_ByteCmp (D, "boolult");
+        return Opt_ByteCmp (D, "boolult", BC_HI_FALSE);
     }
 
 
@@ -1657,7 +1723,7 @@ static unsigned Opt_tosuleax (StackOpData* D)
 
     /* Both high bytes zero, rhs not a direct load (G2) */
     if (D->ByteCmp) {
-        return Opt_ByteCmp (D, "booluge");
+        return Opt_ByteCmp (D, "booluge", BC_HI_TRUE);
     }
 
 
@@ -1705,7 +1771,7 @@ static unsigned Opt_tosultax (StackOpData* D)
 
     /* Both high bytes zero, rhs not a direct load (G2) */
     if (D->ByteCmp) {
-        return Opt_ByteCmp (D, "boolugt");
+        return Opt_ByteCmp (D, "boolugt", BC_HI_TRUE);
     }
 
 
@@ -1778,15 +1844,15 @@ static const OptFuncDesc FuncTable[] = {
     { "__bzero",    Opt___bzero,   REG_NONE, OP_X_ZERO | OP_A_KNOWN     },
     { "staspidx",   Opt_staspidx,  REG_NONE, OP_RHS_KEPT                },
     { "staxspidx",  Opt_staxspidx, REG_AX,   OP_RHS_KEPT                },
-    { "tosaddax",   Opt_tosaddax,  REG_NONE, OP_NONE                    },
-    { "tosandax",   Opt_tosandax,  REG_NONE, OP_NONE                    },
+    { "tosaddax",   Opt_tosaddax,  REG_NONE, OP_RHS_KEPT                },
+    { "tosandax",   Opt_tosandax,  REG_NONE, OP_RHS_KEPT                },
     { "tosaslax",   Opt_tosaslax,  REG_NONE, OP_NONE                    },
     { "tosasrax",   Opt_tosasrax,  REG_NONE, OP_NONE                    },
     { "toseqax",    Opt_toseqax,   REG_NONE, OP_NONE                    },
     { "tosgeax",    Opt_tosgeax,   REG_NONE, OP_RHS_LOAD_DIRECT | OP_BYTE_CMP },
     { "tosltax",    Opt_tosltax,   REG_NONE, OP_RHS_LOAD_DIRECT | OP_BYTE_CMP },
     { "tosneax",    Opt_tosneax,   REG_NONE, OP_NONE                    },
-    { "tosorax",    Opt_tosorax,   REG_NONE, OP_NONE                    },
+    { "tosorax",    Opt_tosorax,   REG_NONE, OP_RHS_KEPT                },
     { "tosshlax",   Opt_tosshlax,  REG_NONE, OP_NONE                    },
     { "tosshrax",   Opt_tosshrax,  REG_NONE, OP_NONE                    },
     { "tossubax",   Opt_tossubax,  REG_NONE, OP_RHS_LOAD_DIRECT         },
@@ -1794,7 +1860,7 @@ static const OptFuncDesc FuncTable[] = {
     { "tosugtax",   Opt_tosugtax,  REG_NONE, OP_RHS_LOAD_DIRECT | OP_BYTE_CMP },
     { "tosuleax",   Opt_tosuleax,  REG_NONE, OP_RHS_LOAD_DIRECT | OP_BYTE_CMP },
     { "tosultax",   Opt_tosultax,  REG_NONE, OP_RHS_LOAD_DIRECT | OP_BYTE_CMP },
-    { "tosxorax",   Opt_tosxorax,  REG_NONE, OP_NONE                    },
+    { "tosxorax",   Opt_tosxorax,  REG_NONE, OP_RHS_KEPT                },
 };
 #define FUNC_COUNT (sizeof(FuncTable) / sizeof(FuncTable[0]))
 
@@ -1902,6 +1968,105 @@ static void ResetStackOpData (StackOpData* Data)
 
 
 
+static void SplitSymOffs (const char* Arg, char* Base, unsigned Size, long* Offs, int* Known)
+/* Split "sym+1+2" / "sym-3" into the base symbol and a numeric offset */
+{
+    unsigned I = 0;
+    *Offs  = 0;
+    *Known = 1;
+    while (Arg[I] != '\0' && Arg[I] != '+' && Arg[I] != '-' && I + 1 < Size) {
+        Base[I] = Arg[I];
+        ++I;
+    }
+    Base[I] = '\0';
+    while (Arg[I] == '+' || Arg[I] == '-') {
+        int Neg = (Arg[I] == '-');
+        char* End;
+        long V;
+        if (Arg[I+1] == '$') {
+            V = strtol (Arg + I + 2, &End, 16);
+        } else {
+            V = strtol (Arg + I + 1, &End, 10);
+        }
+        if (End == Arg + I + 1 || (End == Arg + I + 2 && Arg[I+1] == '$')) {
+            *Known = 0;
+            return;
+        }
+        *Offs += Neg? -V : V;
+        I = (unsigned) (End - Arg);
+    }
+    if (Arg[I] != '\0') {
+        *Known = 0;
+    }
+}
+
+
+
+static int StoreMayHitLoad (const CodeEntry* Store, const CodeEntry* Load)
+/* Return true if the store may change the memory read by the load */
+{
+    char SB[64], LB[64];
+    long SO, LO;
+    int SK, LK;
+
+    if (Load == 0) {
+        return 0;
+    }
+    switch (Load->AM) {
+        case AM65_IMM: case AM65_IMP: case AM65_ACC:
+            /* Not a memory read */
+            return 0;
+        case AM65_ZP: case AM65_ABS: case AM65_ZPX: case AM65_ABSX:
+        case AM65_ABSY:
+            break;
+        default:
+            /* Indirect or stack: anything may alias */
+            return 1;
+    }
+    SplitSymOffs (Store->Arg, SB, sizeof (SB), &SO, &SK);
+    SplitSymOffs (Load->Arg, LB, sizeof (LB), &LO, &LK);
+    if (SB[0] == '$' || LB[0] == '$' || SB[0] == '\0' || LB[0] == '\0') {
+        /* Numeric addresses: don't try to prove anything */
+        return 1;
+    }
+    if (strcmp (SB, LB) != 0) {
+        /* Distinct symbols are distinct objects */
+        return 0;
+    }
+    if (Store->AM == AM65_ZP || Store->AM == AM65_ABS) {
+        if (Load->AM == AM65_ZP || Load->AM == AM65_ABS) {
+            /* Same symbol: only distinct known byte offsets are safe */
+            return !(SK && LK && SO != LO);
+        }
+    }
+    return 1;
+}
+
+
+
+static int StoreIsHarmless (CodeSeg* S, const LoadInfo* Lhs, const CodeEntry* E)
+/* A store inside the push..op range is harmless if it is a plain store to a
+** named location that none of the lhs loads read: the inlined op may move
+** those loads behind the rhs code (G4, design/LYNX_LLVMMOS_GAP_DESIGN.md).
+*/
+{
+    if (E->AM != AM65_ZP && E->AM != AM65_ABS &&
+        E->AM != AM65_ABSX && E->AM != AM65_ABSY && E->AM != AM65_ZPX) {
+        return 0;
+    }
+    if (Lhs->A.LoadIndex >= 0 &&
+        StoreMayHitLoad (E, CS_GetEntry (S, Lhs->A.LoadIndex))) {
+        return 0;
+    }
+    if (Lhs->X.LoadIndex >= 0 &&
+        StoreMayHitLoad (E, CS_GetEntry (S, Lhs->X.LoadIndex))) {
+        return 0;
+    }
+    return 1;
+}
+
+
+
 static int PreCondOk (StackOpData* D)
 /* Check if the preconditions for a call to the optimizer subfunction are
 ** satisfied. As a side effect, this function will also choose the zero page
@@ -1953,6 +2118,12 @@ static int PreCondOk (StackOpData* D)
             if ((D->OptFunc->Flags & OP_BYTE_CMP) != 0 &&
                 Push->RI->In.RegX == 0 && D->OpEntry->RI->In.RegX == 0) {
                 D->ByteCmp = 1;
+            } else if ((D->OptFunc->Flags & OP_BYTE_CMP) != 0 &&
+                       Push->RI->In.RegX == 0) {
+                /* Only the lhs is a zero-extended byte: test the rhs high
+                ** byte at run time (G4).
+                */
+                D->ByteCmp = 2;
             } else {
                 /* Cannot optimize */
                 return 0;
@@ -1964,6 +2135,8 @@ static int PreCondOk (StackOpData* D)
     ** subfunctions keep the rhs code untouched, so they may proceed; this
     ** lets arr[i] = arr[j + 1] keep its pointer in zero page instead of
     ** going through pushax/staspidx (design/LYNX_LLVMMOS_GAP_DESIGN.md G1).
+    ** The same holds for add/and/or/xor, which only fold the lhs: e.g.
+    ** crc ^= *p++ << 8, whose rhs loads A several times (G4).
     */
     if (((D->Rhs.A.Flags | D->Rhs.X.Flags) & LI_DUP_LOAD) != 0 &&
         (D->OptFunc->Flags & OP_RHS_KEPT) == 0 && !D->ByteCmp) {
@@ -2130,7 +2303,8 @@ unsigned OptStackOps (CodeSeg* S)
                         TrackLoads (&Data.Rhs, E, I);
                     }
 
-                } else if (E->Info & OF_STORE && (E->Chg & REG_ZP) == 0) {
+                } else if (E->Info & OF_STORE && (E->Chg & REG_ZP) == 0 &&
+                           !StoreIsHarmless (S, &Data.Lhs, E)) {
 
                     /* Too dangerous - there may be a change of a variable
                     ** within the sequence.

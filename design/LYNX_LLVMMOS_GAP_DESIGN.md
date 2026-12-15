@@ -9,8 +9,8 @@ See doc/licenses.html.
 
 **Branch:** `experimental/llvm-mos-opts`. **Status:** measurement infrastructure
 done (§4); plan in §5; G1 done (§9); G2 done (§10); G3 done (§6, §11),
-32-byte pool at `$E0`–`$FF`. Two inherited miscompiles fixed on the way
-(§8, §10.3; the §10.3 fix is also on master, 2d83aee). G4 next.
+32-byte pool at `$E0`–`$FF`; G4 done (§12). Inherited miscompiles fixed on
+the way (§8, §10.3, §12.3; the §10.3 fix is also on master, 2d83aee).
 
 ## 1. Goal
 
@@ -99,7 +99,7 @@ benchmark checksums unchanged, and the cycle/byte deltas recorded here.
 | G1 | `arr[uchar ± const]` → `arr±const,y` | 3.2 | high on array code | low | exact for all index values; codegen + peephole |
 | G2 | 8-bit compare of two zero-extended bytes | 3.3 | high in loops | low | exact; no runtime call |
 | G3 | Zero-page locals ("imaginary registers") | 3.1 | highest, broad | medium | see §6 |
-| G4 | Value-range narrowing of int arithmetic on byte loop counters | 3.3 | medium | medium | must be provably exact |
+| G4 | Value-range narrowing of int arithmetic on byte loop counters | 3.3 | medium | medium | must be provably exact; done as §12 |
 | G5 | Pointer walks via `(zp),y` + `iny` | 3.4 | medium (strops, crc16) | medium | |
 | G6 | Static frames for non-recursive functions | 3.1 | high | high | needs a call graph across modules (ld65) |
 | G7 | Arguments in zero page | 3.5 | high on call-heavy code | high | ABI change: runtime, libraries, user asm |
@@ -158,7 +158,7 @@ below `$E0` keeps working.
   are excluded explicitly: `IsClassPtr` is true for them); not `volatile`;
   `--static-locals` off. Heuristic (`ZpL_IsCandidate`): a local needs a stack
   slot anyway and pays only a cheap restore, so it is promoted with at least
-  3 occurrences (declaration included). A parameter costs a `regswap` plus
+  3 occurrences (declaration included), or one use inside a loop (§12.4). A parameter costs a `regswap` plus
   the restore, so it needs a loop-weighted count of 8: one use inside a
   `for`/`while`/`do` (header or body), or eight plain uses. Without the loop
   rule recursive `fib(n)` got 45% slower. Allocation is first come, first
@@ -294,3 +294,77 @@ xorshift −23.4%, bubble −15.5%, arraysum −10.8%, interp −9.7%, fixmul
 and the save/restore code). Against llvm-mos `-Os`: 3.16× cycles, 1.92×
 bytes at `-Ors` (was 3.72× / 1.87×), 2.87× / 1.90× at `-Oirs` (was
 3.32× / 1.85×).
+
+## 12. G4 as built: narrowing byte-vs-int work
+
+Reading the `-Ors` output after G3, the remaining 16-bit work on 8-bit
+values in hot loops came from two OptStackOps limits rather than from
+missing range analysis, so G4 fixes those and stays exact for every value
+(no range assumptions, no loop-condition reasoning).
+
+### 12.1 Compares of a zero-extended byte against a computed int
+
+bubble's `j < 63 - i` (u8 `j`, `i`) was `pusha0 / … / tosicmp` (~80 cycles
+per inner iteration). G2 inlined such compares only when *both* high bytes
+are known zero. Now, when only the lhs high byte is zero (`ByteCmp = 2` in
+PreCondOk) and the rhs is any computed int, `Opt_ByteCmp` emits:
+
+    cpx #$00 / bne H / cmp zp / jsr <mirrored unsigned bool> / jmp D
+    H: (signed)   cpx #$80 / ldx #$00 / lda #$00 / rol a [/ eor #$01]
+       (unsigned) ldx #$00 / lda #$00 or #$01
+    D:
+
+A non-zero rhs high byte puts the rhs outside 0..255, which decides the
+compare: signed `<` is true iff the rhs is positive (≥ 256), `>=` iff it is
+negative; unsigned `<`/`<=` true, `>`/`>=` false. The result is the same
+0/1 value with Z flag as the runtime helper.
+
+### 12.2 add/and/or/xor past rhs stores and repeated rhs loads
+
+`crc ^= (u16) *p++ << 8` stayed `pushax / … / tosxorax`: (a) the rhs loads A
+more than once, which OptStackOps refuses (LI_DUP_LOAD) because folding the
+*rhs* load could pick the wrong one; (b) `p++` stores to `p` inside the
+range, which it refuses because an inlined op may move a direct lhs load
+behind the rhs. Add/and/or/xor only fold the *lhs*, so they now carry
+`OP_RHS_KEPT` like the stores (G1), and a store is accepted when it is a
+plain store to a named location that none of the lhs loads read
+(`StoreIsHarmless`: distinct symbols, or the same symbol at a different
+known byte offset; indexed lhs loads, numeric addresses and indirect
+stores still refuse). Distinct symbols are assumed not to overlap, which
+only fails for out-of-bounds access or asm aliases (`_a := _b`).
+
+### 12.3 OptCondBranches2 and labelled branches (bug, fixed)
+
+The 12.1 high-byte path ends in `rol a` right before the join label, and
+OptCondBranches2 turned `rol a / L: jeq` into `L: jcc` even though the
+other path into `L` (after `jsr boolXX`) has no `rol`, so its Z result was
+read as a carry. It now requires the branch to have no label. Inherited
+from cc65; no trigger was found in master's own code shapes, but it is a
+latent miscompile for any join after `rol a`. Covered by
+`corpus/byte_int_compare.c` (diverged at `-O` before the fix).
+
+### 12.4 Tuning G3
+
+A local used once besides its declaration is now promoted when that use is
+inside a loop (`Weight >= 1 + LOOP_WEIGHT`).
+
+### 12.5 Tests and measurements
+
+`tests/compiler/byte_int_compare.py` (asm shapes), `corpus/byte_int_compare.c`
+(all six operators signed/unsigned over rhs values around 0, 255/256 and the
+sign boundary, value and branch uses, a `?:` join, xor/or/and/add with
+`*p++` in the rhs). Audit (36 files) and lynxsmith seeds 1–60 × 40 clean on
+sim65.
+
+`-Ors` against the G3 baseline: bubble −31.0%, crc16 −13.1% (−22 bytes),
+arraysum −0.6%, others unchanged. Total 2814636 → 2618626 cycles (−7.0%),
+4897 → 4868 bytes. Against llvm-mos `-Os`: 2.94× cycles, 1.90× bytes at
+`-Ors` (was 3.16× / 1.92×), 2.58× / 1.88× at `-Oirs`. Since master: 4.30× →
+2.94× at `-Ors`.
+
+What is left, by program: sprites (4.9×) keeps its hot `struct obj* o` on
+the C stack because it is declared in an inner block (G3 promotes top-level
+locals only); arraysum (6.3×) multiplies `k * i` every iteration where
+llvm-mos strength-reduces it to an add; bubble (4.6×) and strops (3.4×)
+are now dominated by pointer/array addressing (G5) and call overhead
+(G7); xorshift (3.4×) by long shifts through runtime helpers.

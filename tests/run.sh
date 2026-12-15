@@ -45,6 +45,7 @@ python3 "$HERE/compiler/promotion_fixes.py"
 python3 "$HERE/compiler/forkdiff_t5.py"
 python3 "$HERE/compiler/uchar_index_offset.py"
 python3 "$HERE/compiler/byte_compare.py"
+python3 "$HERE/compiler/byte_int_compare.py"
 
 echo
 echo "== compiler audit =="
