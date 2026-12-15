@@ -93,6 +93,17 @@ stock cc65 2.19. The full design, measurements, and verification plan are in
   <code>(unsigned&nbsp;char)</code> cast of the sum keeps the general code. Part
   of the llvm-mos gap work, <code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code> G1.</p>
 </dd>
+<dt>Inline compares of two <code>unsigned&nbsp;char</code> values</dt>
+<dd>
+<p>A relational compare such as <code>a[i]&nbsp;&lt;&nbsp;a[j]</code> or
+  <code>*p&nbsp;&gt;=&nbsp;*q</code>, where both sides are
+  <code>unsigned&nbsp;char</code>, is done as a single 8-bit
+  <code>cmp</code> against a zero-page copy of the left side, even when the
+  right side is an indexed or pointer read. Previously only simple right
+  sides (a constant, a variable) avoided the runtime compare routine
+  (<code>tosicmp</code>, about 50 cycles). Part of the llvm-mos gap work,
+  <code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code> G2.</p>
+</dd>
 </dl>
 <h2 id="sect-2">2. Limitations</h2>
 <dl>

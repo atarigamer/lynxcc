@@ -98,10 +98,16 @@ typedef enum {
     OP_LHS_LOAD_DIRECT  = 0x0C,         /* Must have direct load insn for LHS */
     OP_RHS_LOAD         = 0x10,         /* Must have load insns for RHS */
     OP_RHS_LOAD_DIRECT  = 0x30,         /* Must have direct load insn for RHS */
+    OP_BYTE_CMP         = 0x80,         /* Compare: with a non-direct rhs,
+                                        ** may still be done as an 8-bit
+                                        ** compare if both high bytes are 0 */
     OP_RHS_KEPT         = 0x40,         /* Rhs code is left as is (no rhs
                                         ** load is folded or removed), so
                                         ** duplicate rhs loads are harmless */
 } OP_FLAGS;
+
+/* Marker bit in OptStackOps' UsedAfterLabel (outside REG_AX) */
+#define REG_LABEL_SEEN  0x8000U
 
 /* Structure forward decl */
 typedef struct StackOpData StackOpData;
@@ -126,6 +132,11 @@ struct StackOpData {
 
     /* ZP register usage inside the sequence */
     unsigned            ZPUsage;
+
+    /* Set by PreCondOk: do the compare as an 8-bit compare of the lhs low
+    ** byte stored to ZPLo against the rhs in A (see Opt_ByteCmp).
+    */
+    int                 ByteCmp;
 
     /* Register load information for lhs and rhs */
     LoadInfo            Lhs;
@@ -1323,11 +1334,46 @@ static unsigned Opt_toseqax (StackOpData* D)
 
 
 
+static unsigned Opt_ByteCmp (StackOpData* D, const char* BoolFunc)
+/* 8-bit compare for an op whose lhs and rhs high bytes are both zero (see
+** PreCondOk). The lhs low byte goes to zero page instead of the stack, the
+** rhs code is left as is, and "cmp zp" leaves the flags of rhs - lhs, so
+** BoolFunc is the mirrored unsigned helper (lhs < rhs is rhs > lhs, ...).
+*/
+{
+    CodeEntry* X;
+
+    /* Store the lhs low byte instead of pushing it */
+    AddStoreA (D);
+
+    /* cmp zp; jsr BoolFunc */
+    D->IP = D->OpIndex+1;
+    X = NewCodeEntry (OP65_CMP, AM65_ZP, D->ZPLo, 0, D->OpEntry->LI);
+    InsertEntry (D, X, D->IP++);
+    X = NewCodeEntry (OP65_JSR, AM65_ABS, BoolFunc, 0, D->OpEntry->LI);
+    InsertEntry (D, X, D->IP++);
+
+    /* Remove the push and the call to the operator function. No load is
+    ** marked for removal, so all of the lhs and rhs code stays.
+    */
+    RemoveRemainders (D);
+
+    /* We changed the sequence */
+    return 1;
+}
+
+
+
 static unsigned Opt_tosgeax (StackOpData* D)
 /* Optimize the tosgeax sequence */
 {
     CodeEntry*  X;
     CodeLabel* L;
+
+    /* Both high bytes zero, rhs not a direct load (G2) */
+    if (D->ByteCmp) {
+        return Opt_ByteCmp (D, "boolule");
+    }
 
     /* Inline the sbc */
     D->IP = D->OpIndex+1;
@@ -1381,6 +1427,11 @@ static unsigned Opt_tosltax (StackOpData* D)
 {
     CodeEntry*  X;
     CodeLabel* L;
+
+    /* Both high bytes zero, rhs not a direct load (G2) */
+    if (D->ByteCmp) {
+        return Opt_ByteCmp (D, "boolugt");
+    }
 
 
     /* Inline the compare */
@@ -1512,6 +1563,11 @@ static unsigned Opt_tosugeax (StackOpData* D)
 {
     CodeEntry*  X;
 
+    /* Both high bytes zero, rhs not a direct load (G2) */
+    if (D->ByteCmp) {
+        return Opt_ByteCmp (D, "boolule");
+    }
+
 
     /* Inline the sbc */
     D->IP = D->OpIndex+1;
@@ -1550,6 +1606,11 @@ static unsigned Opt_tosugtax (StackOpData* D)
 /* Optimize the tosugtax sequence */
 {
     CodeEntry*  X;
+
+    /* Both high bytes zero, rhs not a direct load (G2) */
+    if (D->ByteCmp) {
+        return Opt_ByteCmp (D, "boolult");
+    }
 
 
     /* Inline the sbc */
@@ -1594,6 +1655,11 @@ static unsigned Opt_tosuleax (StackOpData* D)
 {
     CodeEntry*  X;
 
+    /* Both high bytes zero, rhs not a direct load (G2) */
+    if (D->ByteCmp) {
+        return Opt_ByteCmp (D, "booluge");
+    }
+
 
     /* Inline the sbc */
     D->IP = D->OpIndex+1;
@@ -1636,6 +1702,11 @@ static unsigned Opt_tosultax (StackOpData* D)
 /* Optimize the tosultax sequence */
 {
     CodeEntry*  X;
+
+    /* Both high bytes zero, rhs not a direct load (G2) */
+    if (D->ByteCmp) {
+        return Opt_ByteCmp (D, "boolugt");
+    }
 
 
     /* Inline the sbc */
@@ -1712,17 +1783,17 @@ static const OptFuncDesc FuncTable[] = {
     { "tosaslax",   Opt_tosaslax,  REG_NONE, OP_NONE                    },
     { "tosasrax",   Opt_tosasrax,  REG_NONE, OP_NONE                    },
     { "toseqax",    Opt_toseqax,   REG_NONE, OP_NONE                    },
-    { "tosgeax",    Opt_tosgeax,   REG_NONE, OP_RHS_LOAD_DIRECT         },
-    { "tosltax",    Opt_tosltax,   REG_NONE, OP_RHS_LOAD_DIRECT         },
+    { "tosgeax",    Opt_tosgeax,   REG_NONE, OP_RHS_LOAD_DIRECT | OP_BYTE_CMP },
+    { "tosltax",    Opt_tosltax,   REG_NONE, OP_RHS_LOAD_DIRECT | OP_BYTE_CMP },
     { "tosneax",    Opt_tosneax,   REG_NONE, OP_NONE                    },
     { "tosorax",    Opt_tosorax,   REG_NONE, OP_NONE                    },
     { "tosshlax",   Opt_tosshlax,  REG_NONE, OP_NONE                    },
     { "tosshrax",   Opt_tosshrax,  REG_NONE, OP_NONE                    },
     { "tossubax",   Opt_tossubax,  REG_NONE, OP_RHS_LOAD_DIRECT         },
-    { "tosugeax",   Opt_tosugeax,  REG_NONE, OP_RHS_LOAD_DIRECT         },
-    { "tosugtax",   Opt_tosugtax,  REG_NONE, OP_RHS_LOAD_DIRECT         },
-    { "tosuleax",   Opt_tosuleax,  REG_NONE, OP_RHS_LOAD_DIRECT         },
-    { "tosultax",   Opt_tosultax,  REG_NONE, OP_RHS_LOAD_DIRECT         },
+    { "tosugeax",   Opt_tosugeax,  REG_NONE, OP_RHS_LOAD_DIRECT | OP_BYTE_CMP },
+    { "tosugtax",   Opt_tosugtax,  REG_NONE, OP_RHS_LOAD_DIRECT | OP_BYTE_CMP },
+    { "tosuleax",   Opt_tosuleax,  REG_NONE, OP_RHS_LOAD_DIRECT | OP_BYTE_CMP },
+    { "tosultax",   Opt_tosultax,  REG_NONE, OP_RHS_LOAD_DIRECT | OP_BYTE_CMP },
     { "tosxorax",   Opt_tosxorax,  REG_NONE, OP_NONE                    },
 };
 #define FUNC_COUNT (sizeof(FuncTable) / sizeof(FuncTable[0]))
@@ -1865,12 +1936,24 @@ static int PreCondOk (StackOpData* D)
             }
         }
     }
+    D->ByteCmp = 0;
     if ((D->OptFunc->Flags & OP_RHS_LOAD) != 0) {
-        if (D->Rhs.A.LoadIndex < 0 || D->Rhs.X.LoadIndex < 0) {
-            /* Cannot optimize */
-            return 0;
-        } else if ((D->OptFunc->Flags & OP_RHS_LOAD_DIRECT) != 0) {
-            if ((D->Rhs.A.Flags & D->Rhs.X.Flags & LI_DIRECT) == 0) {
+        int Direct = D->Rhs.A.LoadIndex >= 0 && D->Rhs.X.LoadIndex >= 0;
+        if (Direct && (D->OptFunc->Flags & OP_RHS_LOAD_DIRECT) != 0) {
+            Direct = (D->Rhs.A.Flags & D->Rhs.X.Flags & LI_DIRECT) != 0;
+        }
+        if (!Direct) {
+            /* An rhs that is not a direct load can't become the operand of
+            ** an inline compare. But if both high bytes are known zero, the
+            ** operands are 0..255, so the 16-bit compare (signed or not) is
+            ** an 8-bit unsigned one: keep the rhs code, compare A against
+            ** the stored lhs byte (design/LYNX_LLVMMOS_GAP_DESIGN.md G2).
+            */
+            CodeEntry* Push = CS_GetEntry (D->Code, D->PushIndex);
+            if ((D->OptFunc->Flags & OP_BYTE_CMP) != 0 &&
+                Push->RI->In.RegX == 0 && D->OpEntry->RI->In.RegX == 0) {
+                D->ByteCmp = 1;
+            } else {
                 /* Cannot optimize */
                 return 0;
             }
@@ -1883,7 +1966,7 @@ static int PreCondOk (StackOpData* D)
     ** going through pushax/staspidx (design/LYNX_LLVMMOS_GAP_DESIGN.md G1).
     */
     if (((D->Rhs.A.Flags | D->Rhs.X.Flags) & LI_DUP_LOAD) != 0 &&
-        (D->OptFunc->Flags & OP_RHS_KEPT) == 0) {
+        (D->OptFunc->Flags & OP_RHS_KEPT) == 0 && !D->ByteCmp) {
         /* Cannot optimize */
         return 0;
     }
@@ -1926,6 +2009,8 @@ unsigned OptStackOps (CodeSeg* S)
     int                 OldEntryCount;  /* Old number of entries */
     unsigned            UsedRegs = 0;   /* Registers used */
     unsigned            ChangedRegs = 0;/* Registers changed */
+    unsigned            UsedAfterLabel; /* A/X used after a label inside the
+                                        ** push..op range (see FoundOp) */
 
 
     enum {
@@ -1965,7 +2050,7 @@ unsigned OptStackOps (CodeSeg* S)
 
             case Initialize:
                 ResetStackOpData (&Data);
-                UsedRegs = ChangedRegs = REG_NONE;
+                UsedRegs = ChangedRegs = UsedAfterLabel = REG_NONE;
                 State = Search;
                 /* FALLTHROUGH */
 
@@ -1994,6 +2079,15 @@ unsigned OptStackOps (CodeSeg* S)
                 if (CE_HasLabel (E)) {
                     /* Currently we don't track across branches */
                     ClearLoadInfo (&Data.Rhs);
+                    /* A label inside the range is reached by a branch from
+                    ** inside it (CS_IsBasicBlock), so from here on a "use
+                    ** after change" in linear order may still see the
+                    ** register as it was at the push on the branch path.
+                    */
+                    UsedAfterLabel |= REG_LABEL_SEEN;
+                }
+                if ((UsedAfterLabel & REG_LABEL_SEEN) != 0) {
+                    UsedAfterLabel |= (E->Use & REG_AX);
                 }
                 if (E->OPC == OP65_JSR) {
 
@@ -2097,10 +2191,17 @@ unsigned OptStackOps (CodeSeg* S)
                 ** data. Keep such a load. See
                 ** design/LYNX_REGINFO_FIXES_DESIGN.md sec. 4.
                 */
-                if ((ChangedRegs & REG_A) == 0) {
+                /* The same holds for a register the rhs reads after a
+                ** label inside the range: on the path that branched there,
+                ** an earlier change in linear order may not have happened,
+                ** e.g. "asl a / bcc L / ldx #$01 / L: txa" relies on X still
+                ** being the lhs' ldx #$00 (found by the llvm-mos gap work,
+                ** design/LYNX_LLVMMOS_GAP_DESIGN.md sec. 10).
+                */
+                if ((ChangedRegs & REG_A) == 0 || (UsedAfterLabel & REG_A) != 0) {
                     Data.Lhs.A.Flags |= LI_DONT_REMOVE;
                 }
-                if ((ChangedRegs & REG_X) == 0) {
+                if ((ChangedRegs & REG_X) == 0 || (UsedAfterLabel & REG_X) != 0) {
                     Data.Lhs.X.Flags |= LI_DONT_REMOVE;
                 }
 

@@ -11,8 +11,8 @@
     },
     "bubble": {
       "lynxcc": {
-        "bytes": 507,
-        "cycles": 868643,
+        "bytes": 503,
+        "cycles": 642439,
         "result": "aca56e2e"
       }
     },
@@ -32,29 +32,29 @@
     },
     "fixmul": {
       "lynxcc": {
-        "bytes": 498,
-        "cycles": 45369,
+        "bytes": 494,
+        "cycles": 45379,
         "result": "0000fb1a"
       }
     },
     "interp": {
       "lynxcc": {
-        "bytes": 731,
-        "cycles": 306310,
+        "bytes": 740,
+        "cycles": 297742,
         "result": "00005ab4"
       }
     },
     "sieve": {
       "lynxcc": {
-        "bytes": 243,
-        "cycles": 86820,
+        "bytes": 191,
+        "cycles": 60162,
         "result": "00000035"
       }
     },
     "sprites": {
       "lynxcc": {
-        "bytes": 861,
-        "cycles": 1185975,
+        "bytes": 793,
+        "cycles": 1036282,
         "result": "00029c7e"
       }
     },

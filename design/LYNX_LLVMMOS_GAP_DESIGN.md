@@ -8,8 +8,9 @@ See doc/licenses.html.
 # Design: closing the code-quality gap with llvm-mos
 
 **Branch:** `experimental/llvm-mos-opts`. **Status:** measurement infrastructure
-done (§4); plan in §5; G1 done (§9); one inherited miscompile fixed on the
-way (§8).
+done (§4); plan in §5; G1 done (§9); G2 done (§10); G3 next, with a
+32-byte default zero-page budget (decided 2026-12-15). Two inherited
+miscompiles fixed on the way (§8, §10.3).
 
 ## 1. Goal
 
@@ -175,3 +176,56 @@ sign-extended them into AX. Regression: `tests/compiler/corpus/schar_subscript.c
   3823473 → 3720564 cycles (−2.7%), 4953 → 4897 bytes; 4.18× / 1.92× of
   llvm-mos `-Os`. Most of what is left in bubble is G2 (`tosicmp`) and G3
   (stack locals).
+
+## 10. G2 as built: byte compares, and what it uncovered
+
+### 10.1 8-bit compare of zero-extended bytes (`coptstop.c`)
+
+OptStackOps inlines `tosultax`/`tosuleax`/`tosugtax`/`tosugeax`/`tosltax`/
+`tosgeax` only when the rhs is a direct load. A new fallback (`OP_BYTE_CMP`,
+`Opt_ByteCmp`) applies when the rhs is anything else but the high byte is
+known zero both at the push and at the op: the operands are 0..255, so the
+16-bit compare, signed or unsigned, is an 8-bit unsigned one. The lhs byte
+is stored to a free zero-page register instead of pushed, the rhs code is
+kept unchanged, and `cmp zp` plus the mirrored unsigned boolean helper
+(`lhs < rhs` is `rhs > lhs`: `boolugt`, and so on) replaces the call.
+Duplicate rhs loads do not block it (the rhs code is not touched).
+
+### 10.2 `axlong`/`axulong` register info (`codeinfo.c`)
+
+The runtime sign/zero-extension helpers `axlong`/`axulong` were missing from
+the optimizer's function table, so every call counted as using and
+changing every register and zero-page location. Any code converting a value
+to `long` after a stack op (passing a compare or a byte to a `long`
+parameter, for example) therefore blocked OptStackOps, which needs a free
+zero-page register. Entered as: `axlong` uses X, changes Y and sreg;
+`axulong` uses nothing, changes Y and sreg (A and X are preserved).
+
+### 10.3 OptStackOps: register reads after an internal label (bug, fixed)
+
+With 10.2 in place, lynxsmith seed 18 diverged at `-O`/`-Ors`. Cause, in
+stock OptStackOps: a rhs that branches inside the push..op range, e.g. the
+word-array index `(w & 7) * 2` as `asl a / bcc L / ldx #$01 / L: … txa`,
+reads X on the branch path while X still holds the lhs' `ldx #$00`. The
+REGINFO §4 guard keeps such an lhs load only if the rhs never changes the
+register, and the linear scan saw `ldx #$01` first, so the inlined op
+deleted the `ldx #$00`. Fix: after a label inside the range, any read of A
+or X also keeps the corresponding lhs load (`LI_DONT_REMOVE`).
+
+This bug is older than this branch: master 7903923 diverges on lynxsmith
+seeds 12, 19 and 28 (`--funcs 40`), and the same fix applied to master alone
+makes all three pass. Minimal repro `corpus/stackops_label_x.c` fails on
+master at `-Ors`; listed on `doc/compilerbugs.html`.
+
+### 10.4 Tests and measurements
+
+`tests/compiler/byte_compare.py` (asm shapes, including the long-conversion
+case), `corpus/ubyte_compare.c` (all operators, boundary values, value and
+branch uses), `corpus/stackops_label_x.c`; audit plus lynxsmith seeds 1–60
+× 40 functions clean on sim65.
+
+`-Ors` against the G1 baseline: sieve −30.7% cycles (−52 bytes), bubble
+−26.0%, sprites −12.6% (−68 bytes), interp −2.8%; others unchanged. Total
+3720564 → 3309451 cycles (−11.0%), 4897 → 4778 bytes. Against llvm-mos
+`-Os`: 3.72× cycles, 1.87× bytes at `-Ors` (was 4.30× / 1.94× on master),
+3.32× / 1.85× at `-Oirs` (was 3.69× / 1.87×).

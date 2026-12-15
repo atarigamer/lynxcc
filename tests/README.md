@@ -23,6 +23,7 @@ tests/
 │   ├── signed_indexed.py     # asm-shape-pinned signed indexed folds
 │   ├── promotion_fixes.py    # asm-shape-pinned uchar promotion + ?: fixes
 │   ├── uchar_index_offset.py # asm-shape-pinned arr[uchar ± const] fold
+│   ├── byte_compare.py       # asm-shape-pinned inline 8-bit byte compares
 │   ├── audit.py              # CI stage: corpus + fixed-seed generator
 │   ├── corpus/               # directed execution-checked test functions
 │   │   └── known/            # repros for known, not-yet-fixed miscompiles
@@ -61,7 +62,9 @@ unsigned path always had (`design/LYNX_SIGNED_INDEXED_FOLD_DESIGN.md`), and
 the chained-ternary stack-offset fix reported from the Return to Sender game
 (`design/LYNX_PROMOTION_FIXES_DESIGN.md`), and `uchar_index_offset.py`,
 pinning the direct indexed form for byte arrays indexed by an unsigned char
-plus or minus a constant (`design/LYNX_LLVMMOS_GAP_DESIGN.md` G1).
+plus or minus a constant (`design/LYNX_LLVMMOS_GAP_DESIGN.md` G1), and
+`byte_compare.py`, pinning inline 8-bit compares of two zero-extended bytes
+(same design, G2).
 
 Then comes the **compiler audit** (`design/LYNX_COMPILER_AUDIT_DESIGN.md`):
 `audit.py` builds batch carts of self-checking test functions — the directed
