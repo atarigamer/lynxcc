@@ -446,6 +446,13 @@ stack is about <code>__STACKSIZE__&nbsp;&minus;&nbsp;256</code> bytes:</p>
 </svg>
 <figcaption style="color:var(--ink-faint);font-size:.85rem;margin-top:.4em">Stack-overflow checking reserves a 256-byte safety zone at the bottom of the C stack and 12 bytes of the hardware stack — heights not to scale.</figcaption>
 </figure>
+<p>The hardware stack holds return addresses, and with <code>-Or</code> also the
+old contents of the zero page bytes a function uses for its promoted locals:
+up to 16 bytes per active call, pushed just after the <code>stkchk</code> check
+(see <a href="cc65.html#zp-locals">cc65 &sect;9.1</a>). A function that calls
+itself directly does not use it for that, but a deep chain of other calls can
+need more than the 12 byte margin; <code>--zp-locals&nbsp;0</code> turns the
+promotion off.</p>
 <p>If either check trips, the routine resets <code>sp</code> to its initial value
 and calls <code>_exit(4)</code>, so the program aborts. The Lynx has no console,
 so there is no diagnostic message &mdash; the program simply stops &mdash; which

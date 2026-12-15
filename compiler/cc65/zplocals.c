@@ -26,9 +26,11 @@
 ** and therefore conservative: a name that is address-taken in any scope is
 ** never promoted.
 **
-** Promoted variables are handled exactly like register variables (callee
-** saved, see locals.c and function.c), only their register offset is
-** ZPLOC_BASE + the offset in the pool.
+** Promoted variables are handled like register variables (callee saved,
+** see locals.c and function.c), only their register offset is
+** ZPLOC_BASE + the offset in the pool. Locals, also those of inner blocks,
+** are saved together on the hardware stack (F_AllocZpLocal, F_SaveZpHw);
+** see design section 13.
 */
 
 
@@ -413,6 +415,14 @@ void ZpL_Done (void)
 
 
 
+int ZpL_UsesName (const char* Name)
+/* Return true if Name occurs in the scanned body */
+{
+    return FindName (Name, strlen (Name), 0) != 0;
+}
+
+
+
 int ZpL_IsCandidate (const char* Name, const Type* T, int IsParam)
 /* Return true if the auto variable or parameter Name of type T should be
 ** promoted into the zero page pool.
@@ -431,6 +441,14 @@ int ZpL_IsCandidate (const char* Name, const Type* T, int IsParam)
     }
     Size = CheckedSizeOf (T);
     if (Size != 1 && Size != 2 && Size != 4) {
+        return 0;
+    }
+
+    /* A long in zero page is read and written inline (about 12 bytes per
+    ** access instead of 5 for a helper call on the C stack): faster, but
+    ** larger. Keep longs on the C stack when code size is preferred.
+    */
+    if (Size == 4 && IS_Get (&CodeSizeFactor) < 100) {
         return 0;
     }
 

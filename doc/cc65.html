@@ -1115,10 +1115,12 @@ bloated code and a slowdown.</p>
   (default 32, 0 turns it off).</p>
 <p>A variable is promoted when all of these hold:</p>
 <ul>
-<li>it is declared at the top level of the function body (or is a parameter
-  of a function without <code>...</code>);</li>
+<li>it is a local of the function body or of a block inside it, or a
+  parameter of a function without <code>...</code>;</li>
 <li>it is an integer or pointer of 1, 2 or 4 bytes (no arrays, structs,
-  floats or <code>volatile</code> objects);</li>
+  floats or <code>volatile</code> objects; 4-byte <code>long</code>s only when
+  <code>--codesize</code> is 100 or more, since a long in zero page is
+  faster but larger);</li>
 <li>its address is never taken: before compiling a function the compiler
   reads its whole body ahead and keeps every name that follows a unary
   <code>&amp;</code> anywhere in it on the C stack;</li>
@@ -1128,9 +1130,15 @@ bloated code and a slowdown.</p>
   twice besides its declaration or once inside a loop, a parameter inside a
   loop or eight times in straight-line code.</li>
 </ul>
-<p>Promoted variables behave exactly like register variables: the function
-  saves the pool bytes it uses on the C stack and restores them before
-  returning, so recursion and C interrupt handlers see consistent values.
+<p>Promoted variables behave like register variables: the function saves the
+  pool bytes it uses and restores them before returning, so recursion and C
+  interrupt handlers see consistent values. The bytes used by locals are
+  saved together on the 6502 hardware stack at function entry, at most 16
+  bytes per call; more, and parameters, are saved on the C stack. A function
+  that calls itself directly saves on the C stack only, so deep recursion
+  does not fill the 256 byte hardware stack. Locals of inner blocks are
+  promoted only while they fit in the hardware stack save; blocks that
+  follow each other share bytes.
   <code>setjmp</code> saves a copy of the pool in the <code>jmp_buf</code>
   (now 37 bytes) and <code>longjmp</code> restores it. Assembler code called
   from C must not change <code>zplocals</code>, the same rule as for

@@ -9,7 +9,8 @@ See doc/licenses.html.
 
 **Branch:** `experimental/llvm-mos-opts`. **Status:** measurement infrastructure
 done (§4); plan in §5; G1 done (§9); G2 done (§10); G3 done (§6, §11),
-32-byte pool at `$E0`–`$FF`; G4 done (§12). Inherited miscompiles fixed on
+32-byte pool at `$E0`–`$FF`; G4 done (§12); G3b (inner-block locals,
+one hardware-stack save per function, long reload removal) done (§13). Inherited miscompiles fixed on
 the way (§8, §10.3, §12.3; the §10.3 fix is also on master, 2d83aee).
 
 ## 1. Goal
@@ -164,7 +165,8 @@ below `$E0` keeps working.
   rule recursive `fib(n)` got 45% slower. Allocation is first come, first
   served, high to low, until the budget is used.
 - **Interrupts and recursion.** Callee-saved like `regbank`: every function
-  restores the bytes it used before returning, so a C interrupt handler
+  restores the bytes it used before returning (how they are saved changed in
+  G3b, §13), so a C interrupt handler
   (`set_irq`) and recursion see consistent values; `zpsavespace` is
   unchanged.
 - **setjmp/longjmp.** A `longjmp` skips the restores of the functions it
@@ -175,8 +177,7 @@ below `$E0` keeps working.
   pool. The pre-existing `regbank` has the same hole and is left as it was.
 - **Not done.** Leaf functions still save/restore (no call graph in a single
   pass; a caller-saved leaf area would also need `set_irq` to save it).
-  Locals in inner blocks are not promoted (register variables are top level
-  only). Long locals are faster but larger inline (xorshift +133 bytes).
+  Inner-block locals and the code size of G3 are handled in §13.
 
 ## 7. Out of scope here
 
@@ -368,3 +369,77 @@ locals only); arraysum (6.3×) multiplies `k * i` every iteration where
 llvm-mos strength-reduces it to an add; bubble (4.6×) and strops (3.4×)
 are now dominated by pointer/array addressing (G5) and call overhead
 (G7); xorshift (3.4×) by long shifts through runtime helpers.
+
+## 13. G3b as built: inner-block locals and G3 code size
+
+Igor (2026-12-15) chose "lynxcc first" for closing the rest of the gap, and
+asked why code size grew with G3 (+119 bytes over the benchmarks, almost all
+in xorshift). Three causes: each promoted local was saved on the C stack at
+its own declaration (`jsr pusha`/`pushax`/a copy loop each, plus a restore
+loop), a long in zero page is read and written inline (about 12 bytes
+against 5 for `ldy #n / jsr ldeaxysp`), and a long that was just stored was
+often loaded straight back.
+
+### 13.1 One hardware-stack save for the function's locals
+
+`NewFunc` takes a code mark at the start of the body, before the top-level
+declarations. Locals promoted from then on (top level and inner blocks, not
+parameters) are allocated by `F_AllocZpLocal` from one contiguous range
+`ZpHwLow..ZpHwTop` with no save at the declaration (`F->ZpLastHw`,
+checked by `ParseRegisterDecl`). At the exit, after `F_RestoreRegVars`,
+`F_SaveZpHw` emits the restore (`pla / sta` unrolled up to 4 bytes, else a
+loop; A and X are kept through `tay`/`tya` or `tmp1`/`tmp2`, `sreg` is not
+touched), then generates the save (`lda / pha`, or a `lda zplocals,x / pha`
+loop) and moves it to the mark with `MoveCode`. The 6502 hardware stack is
+used because it leaves the C stack layout, which all code between the mark
+and the exit already relies on, unchanged; a C-stack save of a size known
+only at the end could not be inserted there.
+
+- **Limit.** At most `ZPLOCALS_HW_MAX` (16, codegen.h) bytes per active call
+  go to the hardware stack. Past it a top-level local is saved on the C
+  stack as before, and the hardware range is closed (it must stay
+  contiguous), so later inner-block locals stay on the C stack.
+- **Recursion.** A function whose own name occurs in its body
+  (`ZpL_UsesName`) saves nothing on the hardware stack: direct recursion
+  would otherwise use up to 18 hardware-stack bytes per level. Indirect
+  recursion is not detected; 16 bytes per call is the bound.
+- **Inner blocks.** `CompoundStatement` (stmt.c) gives the block's pool
+  bytes back at its end, so sibling blocks share them; the save covers the
+  lowest offset any block reached. Leaving a block by `break`, `continue`,
+  `goto` or `return` needs nothing, because nothing is restored per block.
+  `F_RestoreRegVars` skips symbols in the hardware range
+  (`IsStackSavedRegVar`) and bails out early unless parameters or C-stack
+  saved locals use the pool (`F_HasStackSavedZp`).
+- **longjmp** is unchanged: the pool copy in `jmp_buf` covers these bytes,
+  and `longjmp` resets the hardware stack pointer.
+
+### 13.2 Long reload after a store (`OptStore6`, coptstore.c)
+
+`sta xx / stx xx+1 / ldy sreg / sty xx+2 / ldy sreg+1 / sty xx+3` followed by
+`lda xx+3 / sta sreg+1 / lda xx+2 / sta sreg / ldx xx+1 / lda xx`: the load
+is removed (the last `lda` stays if the next insn uses its flags). For any
+zero page or absolute `xx`, not only the pool. Runs in optimizer group 3.
+
+### 13.3 Longs and `--codesize`
+
+With `--codesize` below 100 (size preferred) 4-byte locals are not promoted:
+inline access is faster but larger. At the default (100) they are.
+
+### 13.4 Tests and measurements
+
+`corpus/zp_inner_locals.c` (t_zp_inner_locals): the sprites shape with
+`continue`, returns from inner blocks with 8/16/32-bit values, `break` and
+`goto` out of nested and sibling blocks, more than four inner bytes (loop
+save/restore), direct recursion through inner locals, an address-taken
+inner local. Audit (37 files) and lynxsmith seeds 1–60 × 40 clean on sim65.
+
+`-Ors` against the G4 baseline: sprites −60.5% cycles (−130 bytes), interp
+−11.8% (−68), fixmul −7.3% (−64), strops −5.0% (−36), xorshift −5.0% (−61),
+bubble −30 bytes; sieve +1.8% cycles (5-byte save loop) for −14 bytes. Total
+2618626 → 1947203 cycles (−25.6%), 4868 → 4455 bytes (−8.5%; master was
+4953). Against llvm-mos `-Os`: 2.19× cycles, 1.74× bytes at `-Ors` (was
+2.94× / 1.90×), 2.08× / 1.69× at `-Oirs`.
+
+What is left: arraysum (6.3×, strength reduction of `k * i`), bubble (4.5×)
+and strops (3.2×, pointer/array addressing G5, call overhead G7), xorshift
+(3.3×, long shifts through runtime helpers).

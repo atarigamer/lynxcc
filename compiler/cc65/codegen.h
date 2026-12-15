@@ -99,6 +99,11 @@
 */
 #define ZPLOC_BASE      0x100
 
+/* At most this many bytes of a function's zplocals are saved on the 6502
+** hardware stack (see F_AllocZpLocal); the rest go to the C stack.
+*/
+#define ZPLOCALS_HW_MAX 16
+
 
 
 /* Forward */

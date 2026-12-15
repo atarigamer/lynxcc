@@ -61,6 +61,10 @@ struct Function {
     int                 TopLevelSP;       /* SP at function top level */
     unsigned            RegOffs;          /* Register variable space offset */
     unsigned            ZpOffs;           /* Free space in the zplocals pool */
+    unsigned            ZpHwTop;          /* ZpOffs before the first local */
+    unsigned            ZpHwLow;          /* Lowest ZpOffs saved on the hw stack */
+    int                 ZpHwOpen;         /* Locals may still be hw stack saved */
+    int                 ZpLastHw;         /* Last F_AllocZpLocal was hw saved */
     funcflags_t         Flags;            /* Function flags */
     Collection          LocalsBlockStack; /* Stack of blocks with local vars */
 };

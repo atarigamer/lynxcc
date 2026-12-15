@@ -106,6 +106,12 @@ unsigned OptStore5 (CodeSeg* S);
 
 
 
+unsigned OptStore6 (CodeSeg* S);
+/* Remove the reload of a long that was just stored (sta/stx/sty xx..xx+3
+** followed by lda xx+3/sta sreg+1/lda xx+2/sta sreg/ldx xx+1/lda xx).
+*/
+
+
 /* End of coptstore.h */
 
 #endif

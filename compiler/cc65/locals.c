@@ -109,9 +109,14 @@ static void ParseRegisterDecl (Declaration* Decl, int Reg)
     /* Get the size of the variable */
     unsigned Size = SizeOf (Decl->Type);
 
-    /* Save the current contents of the register variable on stack */
-    F_AllocLocalSpace (CurrentFunc);
-    g_save_regvars (Reg, Size);
+    /* Save the current contents of the register variable on stack. Most
+    ** zplocals are saved once for the whole function instead (see
+    ** F_AllocZpLocal).
+    */
+    if (Reg < ZPLOC_BASE || !CurrentFunc->ZpLastHw) {
+        F_AllocLocalSpace (CurrentFunc);
+        g_save_regvars (Reg, Size);
+    }
 
     /* Add the symbol to the symbol table. We do that now, because for register
     ** variables the current stack pointer is implicitly used as location for

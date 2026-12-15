@@ -27,6 +27,9 @@ void ZpL_ScanBody (void);
 void ZpL_Done (void);
 /* Forget the scan results of the current function */
 
+int ZpL_UsesName (const char* Name);
+/* Return true if Name occurs in the scanned body */
+
 int ZpL_IsCandidate (const char* Name, const Type* T, int IsParam);
 /* Return true if the auto variable or parameter Name of type T should be
 ** promoted into the zero page pool.

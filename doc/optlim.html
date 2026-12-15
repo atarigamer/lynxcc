@@ -107,7 +107,7 @@ stock cc65 2.19. The full design, measurements, and verification plan are in
 <dt>Hot locals and parameters in zero page</dt>
 <dd>
 <p>With <code>-Or</code>, frequently used <code>auto</code> integer and
-  pointer locals, and parameters used inside loops, are kept in a 32 byte
+  pointer locals (also in inner blocks), and parameters used inside loops, are kept in a 32 byte
   zero page pool at <code>$E0</code>&ndash;<code>$FF</code> instead of on the
   C stack, as if they had been declared <code>register</code>. A variable whose
   address is taken anywhere in the function stays on the stack; the compiler
