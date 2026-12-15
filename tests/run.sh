@@ -15,7 +15,11 @@
 #   2. compiler/    codegen regressions: compile repro C with the built
 #                   bin/cc65 and pattern-check the emitted asm. SKIPS (exit 0)
 #                   if bin/cc65 is not built.
-#   3. integration/ boot the built examples on headless GearLynx and diff a
+#   3. compiler audit: differential -O testing, executed on GearLynx when
+#                   present, else on the vendored sim65 (tests/emu/sim65).
+#   4. bench/       code-quality benchmarks on sim65: cycles + bytes per
+#                   program, checksums pinned against the committed baseline.
+#   5. integration/ boot the built examples on headless GearLynx and diff a
 #                   screenshot against tests/golden/. SKIPS itself (still exit 0)
 #                   when the emulator or BIOS is absent, so CI without GearLynx
 #                   stays green on the unit gate alone.
@@ -45,8 +49,19 @@ echo "== compiler audit =="
 # Differential-optimization audit: directed corpus + fixed-seed lynxsmith
 # batch, executed per -O level on headless GearLynx (skips execution when
 # the emulator is absent). See design/LYNX_COMPILER_AUDIT_DESIGN.md and
-# tests/compiler/harness/.
+# tests/compiler/harness/. Without GearLynx it executes on sim65, built here
+# from the vendored upstream source once the toolchain (wrk/common) exists.
+if [ -f "$HERE/../wrk/common/common.a" ]; then
+    make -s -C "$HERE/emu/sim65"
+fi
 python3 "$HERE/compiler/audit.py"
+
+echo
+echo "== benchmarks =="
+# Cycles/bytes per program at -Ors on sim65 (design/LYNX_LLVMMOS_GAP_DESIGN.md).
+# Deltas against the committed baseline are informational; a changed
+# checksum is a miscompile and fails the stage.
+python3 "$HERE/bench/bench.py" --flags=-Ors --baseline "$HERE/bench/baseline-Ors.json"
 
 echo
 echo "== integration =="

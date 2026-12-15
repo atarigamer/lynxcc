@@ -54,6 +54,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cartbuild
 import emurun
 import hostrun
+import simrun
 
 ROOT = cartbuild.ROOT
 
@@ -67,14 +68,33 @@ def list_opt_steps():
     return [s for s in steps if s.isidentifier()]
 
 
-def build_all(sources, levels, builddir, tag, extra=None):
+def runner_for(backend):
+    return simrun.run_cart if backend == "sim" else emurun.run_cart
+
+
+def pick_backend(choice):
+    """auto: GearLynx when its binary + BIOS are present, else sim65."""
+    if choice == "emu":
+        return "emu" if emurun.emulator_available() else None
+    if choice == "sim":
+        return "sim" if simrun.sim_available() else None
+    if emurun.emulator_available():
+        return "emu"
+    if simrun.sim_available():
+        return "sim"
+    return None
+
+
+def build_all(sources, levels, builddir, tag, extra=None, backend="emu"):
     builds, scan_hits = {}, []
     for lv in levels:
         d = os.path.join(builddir, tag, lv)
         if os.path.isdir(d):
             shutil.rmtree(d)
         builds[lv] = cartbuild.build(sources, lv, d, extra_cflags=extra,
-                                     quiet=True)
+                                     quiet=True,
+                                     backend="sim" if backend == "sim"
+                                     else "lnx")
         for s in builds[lv]["asm"]:
             for no, line in cartbuild.scan_asm(s):
                 scan_hits.append((lv, os.path.basename(s), no, line))
@@ -85,7 +105,7 @@ def diverging(base, other, names):
     return [n for n, a, b in zip(names, base, other) if a != b]
 
 
-def bisect_passes(source, level, builddir, max_frames):
+def bisect_passes(source, level, builddir, max_frames, backend="emu"):
     """Minimise the set of optimizer passes that must stay ENABLED for the
     single-function cart to diverge from O0. Returns (culprits, base_codegen)."""
     steps = list_opt_steps()
@@ -99,8 +119,9 @@ def bisect_passes(source, level, builddir, max_frames):
         extra = []
         for s in disabled:
             extra += ["--disable-opt", s]
-        b = cartbuild.build([source], level, d, extra_cflags=extra, quiet=True)
-        return emurun.run_cart(b, max_frames=max_frames)[0]
+        b = cartbuild.build([source], level, d, extra_cflags=extra, quiet=True,
+                            backend="sim" if backend == "sim" else "lnx")
+        return runner_for(backend)(b, max_frames=max_frames)[0]
 
     oracle = crc_with_disabled(steps, "all-off")   # everything disabled
     bad = crc_with_disabled([], "all-on")
@@ -158,6 +179,10 @@ def main(argv):
     ap.add_argument("--tag", default="batch")
     ap.add_argument("--max-frames", type=int, default=3600)
     ap.add_argument("--no-emu", action="store_true")
+    ap.add_argument("--backend", choices=("auto", "emu", "sim"),
+                    default="auto",
+                    help="executor: GearLynx (emu), sim65 (sim), or auto "
+                         "(GearLynx if present, else sim65)")
     ap.add_argument("--no-host", action="store_true")
     ap.add_argument("--bisect", action="store_true")
     ap.add_argument("--asm-diff", action="store_true")
@@ -172,7 +197,18 @@ def main(argv):
     if "O0" not in levels:
         levels.insert(0, "O0")
 
-    builds, scan_hits = build_all(sources, levels, args.builddir, args.tag)
+    backend = None if args.no_emu else pick_backend(args.backend)
+    if backend == "sim":
+        suzy = [s for s in sources if cartbuild.needs_suzy(s)]
+        for s in suzy:
+            print("SKIP-SIM %s (Suzy operators need GearLynx)"
+                  % os.path.basename(s))
+        sources = [s for s in sources if s not in suzy]
+        if not sources:
+            return 0
+
+    builds, scan_hits = build_all(sources, levels, args.builddir, args.tag,
+                                  backend=backend or "emu")
     names = builds["O0"]["names"]
     print("built %d function(s) at %s" % (len(names), ",".join(levels)))
 
@@ -194,13 +230,16 @@ def main(argv):
                 print("host oracle: SKIP (no host cc)")
 
     # --- execution ---------------------------------------------------------
-    if args.no_emu or not emurun.emulator_available():
+    if backend is None:
         if not args.no_emu:
-            print("SKIP execution: GearLynx emulator/BIOS not present "
-                  "(tests/emu/gearlynx)")
+            print("SKIP execution: neither GearLynx (tests/emu/gearlynx) "
+                  "nor sim65 (tests/emu/sim65) is available")
         return 1 if failures else 0
+    if backend == "sim":
+        print("executor: sim65")
 
-    crcs = {lv: emurun.run_cart(builds[lv], max_frames=args.max_frames)
+    run_cart = runner_for(backend)
+    crcs = {lv: run_cart(builds[lv], max_frames=args.max_frames)
             for lv in levels}
 
     known = set(cartbuild.func_name(s) for s in sources
@@ -243,7 +282,7 @@ def main(argv):
                 src = [s for s in sources
                        if cartbuild.func_name(s) == n][0]
                 culprits, _ = bisect_passes(src, lv, args.builddir,
-                                            args.max_frames)
+                                            args.max_frames, backend)
                 if culprits:
                     print("  culprit pass(es): %s" % ", ".join(culprits))
                 else:

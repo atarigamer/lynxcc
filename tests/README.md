@@ -29,8 +29,10 @@ tests/
 │   ├── harness/              # batch-cart builder, GearLynx runner, oracles
 │   └── upstream/             # post-2.19 upstream fix mining (T6)
 ├── integration/    # boot examples on GearLynx, diff screenshot vs golden
+├── bench/          # code-quality benchmarks (cycles/bytes, vs llvm-mos)
 ├── golden/         # committed reference screenshot hashes
-└── emu/gearlynx/   # the headless emulator + MCP harness (NOT shipped)
+├── emu/gearlynx/   # the headless emulator + MCP harness (NOT shipped)
+└── emu/sim65/      # vendored upstream sim65: CPU-only executor (NOT shipped)
 ```
 
 ## Running
@@ -62,7 +64,10 @@ Then comes the **compiler audit** (`design/LYNX_COMPILER_AUDIT_DESIGN.md`):
 `audit.py` builds batch carts of self-checking test functions — the directed
 corpus in `compiler/corpus/` plus a fixed-seed batch from the `lynxsmith`
 generator — at every optimization level (no `-O`, `-O`, `-Oi`, `-Ors`), runs
-each build on headless GearLynx, and compares the per-function CRC tables.
+each build on headless GearLynx — or, when GearLynx or its BIOS is absent
+(CI, cloud sessions), on the vendored upstream `sim65` in `emu/sim65/`
+(Suzy-operator files are skipped there) — and compares the per-function CRC
+tables.
 The unoptimized build is the oracle; a host-compiled twin of the same sources
 is the second oracle. Any level diverging from the oracle is a compiler bug.
 Repros for known, not-yet-fixed miscompiles live in `corpus/known/` with a
@@ -76,6 +81,12 @@ unless the source did. Larger runs go straight through the tools:
 python3 tests/compiler/gen/lynxsmith.py --seed 99 --funcs 40 --out /tmp/s99
 python3 tests/compiler/harness/differential.py --bisect /tmp/s99/*.c
 ```
+
+Then the **benchmarks** (`bench/`, see its README): ten small programs
+compiled at `-Ors`, run on `sim65` for cycles and bytes, with checksums
+pinned against `bench/baseline-Ors.json` (a changed checksum fails; cycle
+and byte deltas are informational). They are the yardstick for the optimiser
+work in `design/LYNX_LLVMMOS_GAP_DESIGN.md`.
 
 Last are the **integration** tests, which boot each built example `.lnx` on
 the headless GearLynx emulator, step a fixed number of frames with no input,

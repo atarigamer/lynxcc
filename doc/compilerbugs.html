@@ -23,7 +23,8 @@ inherited from the upstream cc65&nbsp;2.19 base this SDK forked from.</div><nav 
   (<code>design/LYNX_COMPILER_AUDIT_DESIGN.md</code>): every test function is
   compiled at all four optimization levels (no&nbsp;<code>-O</code>,
   <code>-O</code>, <code>-Oi</code>, <code>-Ors</code>), executed on the
-  headless GearLynx emulator, and its results are compared across levels
+  headless GearLynx emulator (or, where it is absent, on the vendored
+  <code>sim65</code> 65C02 simulator in <code>tests/emu/sim65/</code>), and its results are compared across levels
   <em>and</em> against the same source compiled with a host C compiler. Any
   disagreement is a compiler bug. The audit combines a directed test corpus
   (<code>tests/compiler/corpus/</code>), a random-program generator

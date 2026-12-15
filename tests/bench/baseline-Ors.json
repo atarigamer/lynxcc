@@ -1,0 +1,76 @@
+{
+  "flags": "-Ors",
+  "mos_flags": null,
+  "progs": {
+    "arraysum": {
+      "lynxcc": {
+        "bytes": 370,
+        "cycles": 69935,
+        "result": "00003492"
+      }
+    },
+    "bubble": {
+      "lynxcc": {
+        "bytes": 553,
+        "cycles": 949656,
+        "result": "aca56e2e"
+      }
+    },
+    "crc16": {
+      "lynxcc": {
+        "bytes": 374,
+        "cycles": 442597,
+        "result": "0000fdad"
+      }
+    },
+    "fib": {
+      "lynxcc": {
+        "bytes": 94,
+        "cycles": 376803,
+        "result": "000003db"
+      }
+    },
+    "fixmul": {
+      "lynxcc": {
+        "bytes": 498,
+        "cycles": 45369,
+        "result": "0000fb1a"
+      }
+    },
+    "interp": {
+      "lynxcc": {
+        "bytes": 731,
+        "cycles": 306310,
+        "result": "00005ab4"
+      }
+    },
+    "sieve": {
+      "lynxcc": {
+        "bytes": 243,
+        "cycles": 86820,
+        "result": "00000035"
+      }
+    },
+    "sprites": {
+      "lynxcc": {
+        "bytes": 861,
+        "cycles": 1185975,
+        "result": "00029c7e"
+      }
+    },
+    "strops": {
+      "lynxcc": {
+        "bytes": 930,
+        "cycles": 266006,
+        "result": "bb49c3fc"
+      }
+    },
+    "xorshift": {
+      "lynxcc": {
+        "bytes": 299,
+        "cycles": 94002,
+        "result": "54382421"
+      }
+    }
+  }
+}
