@@ -1978,6 +1978,21 @@ unsigned OptStackOps (CodeSeg* S)
                         Data.OpEntry = E;
                         State = FoundOp;
                         break;
+                    } else if (CE_IsCallTo (E, "ldaxysp")             &&
+                               (RegValIsUnknown (E->RI->In.RegY)    ||
+                                E->RI->In.RegY < 3)) {
+                        /* ldaxysp is a stack access (it reads Y-1 and Y)
+                        ** that AdjustStackOffset must correct. With an
+                        ** unknown Y, typically where the arms of a ?: join
+                        ** at a shared ldaxysp with different offsets, only
+                        ** the ldy on one path could be corrected; with
+                        ** Y < 3 it would read the pushed value. Start over
+                        ** after the push. See
+                        ** design/LYNX_REGINFO_FIXES_DESIGN.md sec. 5.
+                        */
+                        I = Data.PushIndex;
+                        State = Initialize;
+                        break;
                     } else if (!HarmlessCall (E->Arg)) {
                         /* A call to an unkown subroutine: We need to start
                         ** over after the last pushax. Note: This will also
@@ -2043,6 +2058,22 @@ unsigned OptStackOps (CodeSeg* S)
                 /* Finalize the load info */
                 FinalizeLoadInfo (&Data.Lhs, S);
                 FinalizeLoadInfo (&Data.Rhs, S);
+
+                /* A register the rhs code never changes still holds the
+                ** lhs value at the op, so the op reads that lhs load as
+                ** (part of) its rhs operand: e.g. after OptDupLoads dropped
+                ** the rhs `ldx #$00` because the lhs had just done it. The
+                ** inlined op may replace the lhs load by a direct operand
+                ** and delete it, which would leave X (or A) holding stale
+                ** data. Keep such a load. See
+                ** design/LYNX_REGINFO_FIXES_DESIGN.md sec. 4.
+                */
+                if ((ChangedRegs & REG_A) == 0) {
+                    Data.Lhs.A.Flags |= LI_DONT_REMOVE;
+                }
+                if ((ChangedRegs & REG_X) == 0) {
+                    Data.Lhs.X.Flags |= LI_DONT_REMOVE;
+                }
 
                 /* Check if the lhs loads from zeropage. If this is true, these
                 ** zero page locations have to be added to ZPUsage, because

@@ -1610,6 +1610,18 @@ void CS_GenRegInfo (CodeSeg* S)
                     if (J->RI->Out2.SRegHi != Regs.SRegHi) {
                         Regs.SRegHi = UNKNOWN_REGVAL;
                     }
+                    /* ptr1 must be merged like every other tracked
+                    ** location: without this, a loop whose body clobbers
+                    ** ptr1 (ldeaxidx, ...) kept the value ptr1 had on the
+                    ** fall-through path, and OptDupLoads deleted a needed
+                    ** `stx ptr1+1`. See design/LYNX_REGINFO_FIXES_DESIGN.md.
+                    */
+                    if (J->RI->Out2.Ptr1Lo != Regs.Ptr1Lo) {
+                        Regs.Ptr1Lo = UNKNOWN_REGVAL;
+                    }
+                    if (J->RI->Out2.Ptr1Hi != Regs.Ptr1Hi) {
+                        Regs.Ptr1Hi = UNKNOWN_REGVAL;
+                    }
                     if (J->RI->Out2.Tmp1 != Regs.Tmp1) {
                         Regs.Tmp1 = UNKNOWN_REGVAL;
                     }
