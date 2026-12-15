@@ -1119,8 +1119,11 @@ bloated code and a slowdown.</p>
   parameter of a function without <code>...</code>;</li>
 <li>it is an integer or pointer of 1, 2 or 4 bytes (no arrays, structs,
   floats or <code>volatile</code> objects; 4-byte <code>long</code>s only when
-  <code>--codesize</code> is 100 or more, since a long in zero page is
-  faster but larger);</li>
+  <code>--codesize</code> is 100 or more and the long is used inside a loop,
+  since every access to a long in zero page is faster but about 7 bytes
+  larger: a long used only outside loops, such as a timer reading taken
+  before and after a loop, would make the function larger for almost no
+  speed);</li>
 <li>its address is never taken: before compiling a function the compiler
   reads its whole body ahead and keeps every name that follows a unary
   <code>&amp;</code> anywhere in it on the C stack;</li>

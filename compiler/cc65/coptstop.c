@@ -34,6 +34,7 @@
 
 
 #include <stdlib.h>
+#include <string.h>
 
 /* common */
 #include "chartype.h"
@@ -749,6 +750,63 @@ static void RemoveRemainders (StackOpData* D)
 
 
 
+static int SameZpBase (const char* A, const char* B)
+/* Return true if the zero page names A and B ("sym", "sym+3") share the
+** symbol before any '+'.
+*/
+{
+    size_t LA = strcspn (A, "+");
+    size_t LB = strcspn (B, "+");
+    return LA == LB && strncmp (A, B, LA) == 0;
+}
+
+
+
+static int ZpWrittenInRange (StackOpData* D, const char* Lo, const char* Hi)
+/* Return true if code between the push and the op may change the zero page
+** bytes Lo or Hi.
+*/
+{
+    const ZPInfo* ZLo = GetZPInfo (Lo);
+    const ZPInfo* ZHi = GetZPInfo (Hi);
+    int I;
+
+    for (I = D->PushIndex + 1; I < D->OpIndex; ++I) {
+        const CodeEntry* E = CS_GetEntry (D->Code, I);
+        int Writes = (E->Info & OF_STORE) != 0;
+
+        /* Tracked zero page registers, also changed by subroutine calls */
+        if ((ZLo && (E->Chg & ZLo->ByteUse) != 0) ||
+            (ZHi && (E->Chg & ZHi->ByteUse) != 0)) {
+            return 1;
+        }
+
+        /* Read-modify-write instructions on memory */
+        switch (E->OPC) {
+            case OP65_INC: case OP65_DEC: case OP65_ASL: case OP65_LSR:
+            case OP65_ROL: case OP65_ROR: case OP65_TSB: case OP65_TRB:
+                Writes = (E->AM != AM65_ACC && E->AM != AM65_IMP);
+                break;
+            default:
+                break;
+        }
+        if (!Writes || E->Arg == 0) {
+            continue;
+        }
+        if (E->AM == AM65_ZP || E->AM == AM65_ABS) {
+            if (strcmp (E->Arg, Lo) == 0 || strcmp (E->Arg, Hi) == 0) {
+                return 1;
+            }
+        } else if (SameZpBase (E->Arg, Lo) || SameZpBase (E->Arg, Hi)) {
+            /* Indexed or indirect: may hit any byte of the symbol */
+            return 1;
+        }
+    }
+    return 0;
+}
+
+
+
 static int IsRegVar (StackOpData* D)
 /* If the value pushed is that of a zeropage variable, replace ZPLo and ZPHi
 ** in the given StackOpData struct by the variable and return true. Otherwise
@@ -773,6 +831,17 @@ static int IsRegVar (StackOpData* D)
     Len = strlen (LoadA->Arg);
     if (strncmp (LoadA->Arg, LoadX->Arg, Len) != 0      ||
         strcmp (LoadX->Arg + Len, "+1") != 0) {
+        return 0;
+    }
+
+    /* The variable is read where the op was, after the rhs code: it must
+    ** not change in between. Since staspidx/staxspidx proceed despite
+    ** duplicate rhs loads (G1), the rhs may reuse it: in *d++ = *s++ with
+    ** both pointers in zero page, the push of d's old value comes from
+    ** regsave, which s++ overwrites (design/LYNX_LLVMMOS_GAP_DESIGN.md
+    ** sec. 14.5).
+    */
+    if (ZpWrittenInRange (D, LoadA->Arg, LoadX->Arg)) {
         return 0;
     }
 

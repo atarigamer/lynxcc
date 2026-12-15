@@ -380,13 +380,20 @@ void ZpL_ScanBody (void)
     AmpPending = 0;
     NoPromote  = 0;
 
-    /* The scanner has already read the token after the brace */
+    /* The scanner has already read the token after the brace. A body that
+    ** starts with a loop must see its keyword here, or nothing in that
+    ** loop counts as used inside a loop (scopy: "{ while ((*d++ = *s++))").
+    */
     switch (NextTok.Tok) {
         case TOK_LCURLY:    ++Depth;                        break;
         case TOK_RCURLY:    --Depth;                        break;
+        case TOK_LPAREN:    ++Paren;                        break;
         case TOK_AND:       Amp (1);                        break;
         case TOK_ASM:       NoPromote = 1;                  break;
         case TOK_IDENT:     Ident (NextTok.Ident, strlen (NextTok.Ident)); break;
+        case TOK_WHILE:     Ident ("while", 5);             break;
+        case TOK_FOR:       Ident ("for", 3);               break;
+        case TOK_DO:        Ident ("do", 2);                break;
         default:                                            break;
     }
 
@@ -454,6 +461,16 @@ int ZpL_IsCandidate (const char* Name, const Type* T, int IsParam)
 
     N = FindName (Name, strlen (Name), 0);
     if (N == 0 || N->AddrTaken) {
+        return 0;
+    }
+
+    /* Each access to a long in the pool is about 7 bytes larger than on the
+    ** C stack. That pays only where it saves cycles repeatedly: the long
+    ** must be used inside a loop (Weight exceeds Count only then). Longs
+    ** used outside loops only, such as timer readings around a loop, stay
+    ** on the C stack (design section 14).
+    */
+    if (Size == 4 && N->Weight == N->Count) {
         return 0;
     }
 

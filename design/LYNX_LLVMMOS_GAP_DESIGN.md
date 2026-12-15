@@ -10,7 +10,8 @@ See doc/licenses.html.
 **Branch:** `experimental/llvm-mos-opts`. **Status:** measurement infrastructure
 done (§4); plan in §5; G1 done (§9); G2 done (§10); G3 done (§6, §11),
 32-byte pool at `$E0`–`$FF`; G4 done (§12); G3b (inner-block locals,
-one hardware-stack save per function, long reload removal) done (§13). Inherited miscompiles fixed on
+one hardware-stack save per function, long reload removal) done (§13);
+G3 size tuning, the loop-first scan fix and a G1 miscompile fix (§14) done. Inherited miscompiles fixed on
 the way (§8, §10.3, §12.3; the §10.3 fix is also on master, 2d83aee).
 
 ## 1. Goal
@@ -423,7 +424,8 @@ zero page or absolute `xx`, not only the pool. Runs in optimizer group 3.
 ### 13.3 Longs and `--codesize`
 
 With `--codesize` below 100 (size preferred) 4-byte locals are not promoted:
-inline access is faster but larger. At the default (100) they are.
+inline access is faster but larger. At the default (100) they are, if used
+inside a loop (§14).
 
 ### 13.4 Tests and measurements
 
@@ -443,3 +445,97 @@ bubble −30 bytes; sieve +1.8% cycles (5-byte save loop) for −14 bytes. Total
 What is left: arraysum (6.3×, strength reduction of `k * i`), bubble (4.5×)
 and strops (3.2×, pointer/array addressing G5, call overhead G7), xorshift
 (3.3×, long shifts through runtime helpers).
+
+## 14. G3 size tuning and two fixes it turned up
+
+Igor (2026-12-15) asked why code size grows with these optimisations, then
+for the cheap wins. Over the benchmarks and the examples as a whole it does
+not (examples' CODE: master 160746 bytes, G3b 158663), but single functions
+grow, worst in `examples/suzy/suzybench.c` (+737 bytes against master).
+Its ~36 timing functions each read a timer into a long before and after a
+loop; G3b put both longs in the pool, where each access is inline (about 12
+bytes) instead of `ldy #n / jsr ldeaxysp`/`steaxysp` (5), and each function
+also had to save four more pool bytes. The cycles saved happen once per
+call.
+
+### 14.1 Rule (`ZpL_IsCandidate`, zplocals.c)
+
+A 4-byte local or parameter is promoted only if it is used inside a loop
+(the scan's `Weight` exceeds its `Count` only then). Other sizes are
+unchanged: a 1- or 2-byte access is smaller in zero page than on the C
+stack, so they pay for themselves outside loops too.
+
+### 14.2 Measurements
+
+`-Ors` benchmarks: unchanged (no benchmark has a long used only outside
+loops). Examples' CODE: 158663 → 157623 bytes (master 160746): suzybench
++737 → −105 against master, suzyasyncbench +114 → −66, raycaster −395,
+heaptest −303. `tests/compiler/zp_locals_tuning.py` pins the shapes.
+
+### 14.3 Tried and rejected: out-of-line save/restore helpers
+
+The inline hardware-stack save and restore of §13.1 cost 8–26 bytes per
+function. Runtime helpers `zpsave`/`zprest` (`ldy #Low / jsr`, 10 bytes
+per function; the range runs to the top of the pool so promoted parameters
+are covered too, restored before `F_RestoreRegVars`) were built and passed
+the audit on GearLynx, used only below `--codesize 100`. They do not pay:
+they cost about 100 cycles per call and 53 bytes of runtime code, `jsr
+zprest / rts` must never become a tail `jmp` (the saved bytes sit under
+the helper's return address), and the calls save only about 5 bytes per
+function after the optimizer, so with `--codesize 50` 16 of the 18 example
+programs that would use them got 24–68 bytes larger; only suzybench (−561)
+and suzyasyncbench (−88) gained. Not added. The bigger lever for these
+costs is G6 (static frames, no save at all).
+
+### 14.4 Bodies that start with a loop (`ZpL_ScanBody`, zplocals.c)
+
+The read-ahead scan starts after the token the scanner has already read past
+the opening brace (`NextTok`). That token was handled for `{`, `}`, `&`,
+`asm` and identifiers only, so in a body that starts with a loop (`{ while
+((*d++ = *s++)) ;`, `{ for (; n; --n)`, `{ do`) the loop keyword was lost
+and nothing in that loop counted as used inside a loop. Parameters need a
+loop use to be promoted, so `strcpy`/`strcmp`-shaped functions kept their
+pointers on the C stack. `while`, `for`, `do` and `(` are now fed to the
+scan as well.
+
+strops: 166979 → 88171 cycles (−47.2%), 934 → 838 bytes. Other benchmarks
+unchanged. Examples' CODE 157623 → 157673: `ReadBytes`/`WriteBytes` in
+`libraries/sdcard-gd` (`{ while (size--)`) now keep both parameters in the
+pool, +23 bytes each for a faster per-byte loop, as the G3 parameter rule
+intends (sdcardls +50). Against llvm-mos `-Os`: strops 1.71× (was 3.2×),
+total 2.10× cycles / 1.70× bytes at `-Ors` (was 2.19× / 1.74×).
+
+### 14.5 OptStackOps: zero-page lhs changed by the rhs (G1 bug, fixed)
+
+Promoting `scopy`'s parameters exposed a miscompile that G1 introduced and
+that `register` pointers already hit (master is not affected):
+
+```
+void rcopy (register char* d, register const char* s)
+{ while ((*d++ = *s++) != 0) ; }
+```
+
+`*d++` pushes d's old value from `regsave`, then `*s++` reuses `regsave`
+for s's old value, then `staspidx` stores. G1 lets `staspidx`/`staxspidx`
+proceed despite duplicate rhs loads (`OP_RHS_KEPT`); upstream bails out on
+them, so it never reached the next step. `IsRegVar` then saw the pushed
+value come from a zero-page pair and used it directly as the pointer,
+after the rhs code had overwritten it: the byte was stored through `s`.
+`IsRegVar` now refuses when any entry between the push and the op may
+write either byte (`ZpWrittenInRange`: stores and read-modify-write
+instructions to the same name, indexed writes to the same symbol, and
+tracked registers a call changes), and the value is copied to `ptr1` at
+the push instead.
+
+Regression: `corpus/zp_loop_first.c` (`zlf_rcopy` diverges at `-Ors` on
+e06cf7b; `zlf_copy` with the §14.4 scan fix). The lynxsmith batches did not
+generate the shape (post-increment through two zero-page pointers in one
+store).
+
+### 14.6 Tests
+
+`tests/compiler/zp_locals_tuning.py` (asm shapes, §14.1 and §14.4),
+`corpus/zp_loop_first.c` (execution: bodies starting with `while`/`for`/
+`do`/`(`/a nested loop, and §14.5). Audit and lynxsmith seeds on GearLynx,
+benchmark baseline regenerated (checksums unchanged).
+

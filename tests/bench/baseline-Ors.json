@@ -60,8 +60,8 @@
     },
     "strops": {
       "lynxcc": {
-        "bytes": 934,
-        "cycles": 166979,
+        "bytes": 838,
+        "cycles": 88171,
         "result": "bb49c3fc"
       }
     },
