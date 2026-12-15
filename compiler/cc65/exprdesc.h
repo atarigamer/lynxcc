@@ -88,6 +88,16 @@ enum {
 
     E_HAVE_MARKS        = 0x1000,       /* Code marks are valid */
 
+    /* Range hint (lynxcc): the int rvalue in the primary is known to be
+    ** >= 0, though its type is signed int. Set by hie_internal for &, |, ^,
+    ** / and % of operands known to be non-negative (unsigned char & 0x0F is
+    ** int, but never negative), so later /, %, >> and compares can still pick
+    ** the cheaper unsigned code. Only honoured on int-sized types; cleared by
+    ** ED_MakeRValExpr and ED_MakeLValExpr. See
+    ** design/LYNX_PROMOTION_FIXES_DESIGN.md.
+    */
+    E_NONNEG            = 0x2000,
+
 };
 
 /* Forward */

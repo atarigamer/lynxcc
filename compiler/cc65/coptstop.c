@@ -459,14 +459,33 @@ static void AdjustStackOffset (StackOpData* D, unsigned Offs)
             ** value.
             */
             CodeEntry* P = CS_GetPrevEntry (D->Code, I);
-            if (P && P->OPC == OP65_LDY && CE_IsConstImm (P)) {
-                /* The Y load is just before the stack access, adjust it */
+            if (P && P->OPC == OP65_LDY && CE_IsConstImm (P) &&
+                !CE_HasLabel (E)) {
+                /* The Y load is just before the stack access, adjust it.
+                ** Only when the access has no label: a jump to that label
+                ** bypasses P, so adjusting P would fix only the
+                ** fall-through path.
+                */
                 CE_SetNumArg (P, P->Num - Offs);
             } else {
-                /* Insert a new load instruction before the stack access */
-                const char* Arg = MakeHexArg (E->RI->In.RegY - Offs);
-                CodeEntry* X = NewCodeEntry (OP65_LDY, AM65_IMM, Arg, 0, E->LI);
-                InsertEntry (D, X, I++);
+                /* Insert a new load instruction before the stack access.
+                ** If the access is a jump target, the new load must take
+                ** over its labels: inserted in front of a labelled entry it
+                ** would otherwise sit before the label, run only on the
+                ** fall-through path (often dead code after a JMP, removed
+                ** later), and every jump to the label would read the stack
+                ** at the stale offset. This is how a chained ?: at -O read
+                ** the wrong byte (Return to Sender compiler note 2, see
+                ** design/LYNX_PROMOTION_FIXES_DESIGN.md).
+                */
+                const char* Arg;
+                CodeEntry* X;
+                CHECK (E->RI->In.RegY >= (short) Offs);
+                Arg = MakeHexArg (E->RI->In.RegY - Offs);
+                X = NewCodeEntry (OP65_LDY, AM65_IMM, Arg, 0, E->LI);
+                InsertEntry (D, X, I);
+                CS_MoveLabels (D->Code, E, X);
+                ++I;
             }
 
             /* If we need the value of Y later, be sure to reload it */

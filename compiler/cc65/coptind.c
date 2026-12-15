@@ -2026,6 +2026,9 @@ unsigned OptPrecalc (CodeSeg* S)
         const char* Arg = 0;
         opc_t OPC = OP65_LDA;
 
+        /* The entry after E (ADC/SBC #0 removal) */
+        CodeEntry* N;
+
         /* Handle the different instructions */
         switch (E->OPC) {
 
@@ -2061,19 +2064,29 @@ unsigned OptPrecalc (CodeSeg* S)
 
             case OP65_ADC:
             case OP65_SBC:
-                /* If this is an operation with an immediate operand of zero,
-                ** and the register is zero, the operation won't give us any
-                ** results we don't already have (including the flags), so
-                ** remove it. Something like this is generated as a result of
-                ** a compare where parts of the values are known to be zero.
-                ** The only situation where we need to leave things as they are
-                ** is when V flag is being tested in the next instruction,
-                ** because ADC/SBC #0 always clears it.
+                /* An ADC/SBC #0 on A = 0 leaves the carry as it found it, so
+                ** it can go when only the carry is consumed. Something like
+                ** this is generated as the high byte of a compare where that
+                ** byte of both values is known to be zero.
+                ** It is NOT a no-op for anything else: with the carry clear,
+                ** SBC #0 gives $FF (ADC #0 with it set gives 1), N and Z
+                ** follow that result, and V is cleared. So remove it only
+                ** when A is not used afterwards and the next instruction
+                ** either branches on the carry or loads a register (LDA,
+                ** LDX, LDY, PLA, TXA, TYA: they set N and Z again and keep
+                ** the carry). The old test (next is not BVC/BVS)
+                ** also removed the high-byte SBC of an unsigned char minus
+                ** unsigned char, so (a - b < 0) read a high byte of 0 at -Oi
+                ** (design/LYNX_PROMOTION_FIXES_DESIGN.md).
                 */
                 if (In->RegA == 0 && CE_IsKnownImm (E, 0x00) &&
-                    (E = CS_GetEntry (S, I + 1))             &&
-                    E->OPC != OP65_BVC                       &&
-                    E->OPC != OP65_BVS ) {
+                    (N = CS_GetEntry (S, I + 1)) != 0        &&
+                    (N->OPC == OP65_BCC || N->OPC == OP65_BCS ||
+                     N->OPC == OP65_JCC || N->OPC == OP65_JCS ||
+                     N->OPC == OP65_LDA || N->OPC == OP65_LDX ||
+                     N->OPC == OP65_LDY || N->OPC == OP65_PLA ||
+                     N->OPC == OP65_TXA || N->OPC == OP65_TYA) &&
+                    !RegAUsed (S, I + 1)) {
                     /* 0-0 or 0+0 -> remove */
                     CS_DelEntry (S, I);
                     ++Changes;

@@ -160,13 +160,24 @@ void MarkedExprWithCheck (void (*Func) (ExprDesc*), ExprDesc* Expr)
 static Type* promoteint (Type* lhst, Type* rhst)
 /* In an expression with two ints, return the type of the result */
 {
-    /* Rules for integer types:
-    **   - If one of the values is a long, the result is long.
-    **   - If one of the values is unsigned, the result is also unsigned.
-    **   - Otherwise the result is an int.
+    /* Rules for integer types (the usual arithmetic conversions; this must
+    ** agree with g_typeadjust in codegen.c, which picks the code):
+    **   - Chars are integer-promoted first: an int can hold every value of
+    **     either char type, so both become (signed) int.
+    **   - If one of the values is a long, the result is long. It is
+    **     unsigned only if an unsigned long takes part: a 32-bit long can
+    **     represent every value of the smaller unsigned types.
+    **   - Otherwise the result is an int, unsigned only if an unsigned int
+    **     takes part.
+    ** Typing int + unsigned char as unsigned int made `sy + h > 93` compare
+    ** unsigned and `c ? s : -s` truncate -s to a byte (Return to Sender
+    ** compiler notes 1 and 3, design/LYNX_PROMOTION_FIXES_DESIGN.md).
     */
+    lhst = IntPromotion (lhst);
+    rhst = IntPromotion (rhst);
     if (IsTypeLong (lhst) || IsTypeLong (rhst)) {
-        if (IsSignUnsigned (lhst) || IsSignUnsigned (rhst)) {
+        if ((IsTypeLong (lhst) && IsSignUnsigned (lhst)) ||
+            (IsTypeLong (rhst) && IsSignUnsigned (rhst))) {
             return type_ulong;
         } else {
             return type_long;
@@ -178,6 +189,76 @@ static Type* promoteint (Type* lhst, Type* rhst)
             return type_int;
         }
     }
+}
+
+
+
+static int ExprIsNonNeg (const ExprDesc* E)
+/* Return true if the value of the integer expression E is known to be
+** non-negative after the integer promotions: it has an unsigned type (an
+** unsigned char promotes to an int in 0..255), it is a constant >= 0, or it
+** is an int result that hie_internal marked E_NONNEG.
+*/
+{
+    if (!IsClassInt (E->Type)) {
+        return 0;
+    }
+    if (IsSignUnsigned (E->Type)) {
+        return 1;
+    }
+    if ((E->Flags & E_NONNEG) != 0 && SizeOf (E->Type) == SIZEOF_INT) {
+        return 1;
+    }
+    return ED_IsConstAbs (E) && E->IVal >= 0;
+}
+
+
+
+static int ResultIsNonNeg (token_t Tok, int LeftNonNeg, int RightNonNeg)
+/* Return true if the int result of Tok is known to be >= 0, given which of
+** its operands are. A & with one non-negative operand is non-negative; |, ^,
+** *, / and % of two non-negative operands are too (parseadd does the same
+** for +). A product or sum of non-negative ints is mathematically
+** non-negative; if it does not fit in a 16-bit int the signed overflow is
+** undefined behaviour, and reading it as unsigned gives the true value
+** whenever it fits in 16 bits. That keeps the common
+** (unsigned char * unsigned char) >> 8 a logical shift, as it was when
+** cc65 typed the product unsigned int.
+*/
+{
+    switch (Tok) {
+        case TOK_AND:
+            return LeftNonNeg || RightNonNeg;
+        case TOK_OR:
+        case TOK_XOR:
+        case TOK_STAR:
+        case TOK_DIV:
+        case TOK_MOD:
+            return LeftNonNeg && RightNonNeg;
+        default:
+            return 0;
+    }
+}
+
+
+
+static unsigned NonNegAdjust (unsigned Flags, const ExprDesc* L,
+                              const ExprDesc* R)
+/* Flags are the code generator flags g_typeadjust returned for an operation
+** on L and R. An int operation on an unsigned char and a signed int is signed
+** (the char promotes to int), so g_typeadjust no longer marks it unsigned.
+** When both operands are known non-negative, though, signed and unsigned
+** code give the same result for every operator, and the unsigned code is
+** the cheaper one (c % 4 is AND #3, compares need no sign fix-up), so ask
+** for it. Only the code changes: the C type of the result (promoteint) stays
+** int. See design/LYNX_PROMOTION_FIXES_DESIGN.md.
+*/
+{
+    if ((Flags & CF_TYPEMASK) == CF_INT && (Flags & CF_UNSIGNED) == 0 &&
+        ExprIsNonNeg (L) && ExprIsNonNeg (R)) {
+        Flags |= CF_UNSIGNED;
+    }
+    return Flags;
 }
 
 
@@ -212,7 +293,7 @@ static unsigned typeadjust (ExprDesc* lhs, ExprDesc* rhs, int NoPush)
     if (ED_IsLocAbs (rhs)) {
         rtype |= CF_CONST;
     }
-    flags = g_typeadjust (ltype, rtype);
+    flags = NonNegAdjust (g_typeadjust (ltype, rtype), lhs, rhs);
 
     /* Set the type of the result */
     lhs->Type = promoteint (lhst, rhst);
@@ -1763,6 +1844,8 @@ static void UnaryOp (ExprDesc* Expr)
             case TOK_COMP:  Expr->IVal = ~Expr->IVal;   break;
             default:        Internal ("Unexpected token: %d", Tok);
         }
+        /* The operand is integer-promoted: -c and ~c of a char are int */
+        Expr->Type = IntPromotion (Expr->Type);
     } else {
         /* Value is not constant */
         LoadExpr (CF_NONE, Expr);
@@ -1778,8 +1861,15 @@ static void UnaryOp (ExprDesc* Expr)
             default:        Internal ("Unexpected token: %d", Tok);
         }
 
-        /* The result is a rvalue in the primary */
+        /* The result is a rvalue in the primary. The operand was
+        ** integer-promoted, so -c and ~c of a char are int (the primary
+        ** already holds the full 16-bit result: g_neg and g_com only work
+        ** on the byte with CF_FORCECHAR). Keeping the char type made
+        ** `up ? s : -s` truncate -6 to 250 (Return to Sender compiler
+        ** note 1, design/LYNX_PROMOTION_FIXES_DESIGN.md).
+        */
         ED_MakeRValExpr (Expr);
+        Expr->Type = IntPromotion (Expr->Type);
     }
 }
 
@@ -1935,6 +2025,8 @@ static void hie_internal (const GenDesc* Ops,   /* List of generators */
     unsigned ltype, type;
     int lconst;                         /* Left operand is a constant */
     int rconst;                         /* Right operand is a constant */
+    int LeftNonNeg;                     /* Left operand known >= 0 */
+    int RightNonNeg;                    /* Right operand known >= 0 */
 
 
     ExprWithCheck (hienext, Expr);
@@ -1979,6 +2071,9 @@ static void hie_internal (const GenDesc* Ops,   /* List of generators */
         Tok = CurTok.Tok;
         NextToken ();
 
+        /* Remember if the lhs is known non-negative before it is loaded */
+        LeftNonNeg = ExprIsNonNeg (Expr);
+
         /* Get the lhs on stack */
         GetCodePos (&Mark1);
         ltype = TypeOf (Expr->Type);
@@ -2013,6 +2108,7 @@ static void hie_internal (const GenDesc* Ops,   /* List of generators */
         if (!IsClassInt (Expr2.Type)) {
             Error ("Integer expression expected");
         }
+        RightNonNeg = ExprIsNonNeg (&Expr2);
 
         /* Fork extension: fuse 'a !* b !/ c' into a single Suzy multiply whose
         ** full 32-bit product is divided in place. This keeps the intermediate
@@ -2062,16 +2158,22 @@ static void hie_internal (const GenDesc* Ops,   /* List of generators */
             }
             LoadExpr (CF_NONE, &Expr3);
 
-            /* Usual arithmetic conversions on 16-bit ints: the result is
-            ** unsigned iff any operand is unsigned.
+            /* Usual arithmetic conversions on 16-bit ints: chars promote to
+            ** (signed) int, so the result is unsigned iff an unsigned int
+            ** takes part. When every operand is known non-negative the
+            ** unsigned code gives the same result and is used regardless
+            ** (see NonNegAdjust).
             */
-            if (IsSignUnsigned (Expr->Type) ||
-                IsSignUnsigned (Expr2.Type) ||
-                IsSignUnsigned (Expr3.Type)) {
+            if (IsSignUnsigned (IntPromotion (Expr->Type)) ||
+                IsSignUnsigned (IntPromotion (Expr2.Type)) ||
+                IsSignUnsigned (IntPromotion (Expr3.Type))) {
                 mdflags = CF_INT | CF_UNSIGNED;
                 Expr->Type = type_uint;
             } else {
                 mdflags = CF_INT;
+                if (LeftNonNeg && RightNonNeg && ExprIsNonNeg (&Expr3)) {
+                    mdflags |= CF_UNSIGNED;
+                }
                 Expr->Type = type_int;
             }
 
@@ -2184,7 +2286,7 @@ static void hie_internal (const GenDesc* Ops,   /* List of generators */
             }
 
             /* Determine the type of the operation result. */
-            type |= g_typeadjust (ltype, rtype);
+            type |= NonNegAdjust (g_typeadjust (ltype, rtype), Expr, &Expr2);
             Expr->Type = promoteint (Expr->Type, Expr2.Type);
 
             /* Generate code */
@@ -2217,7 +2319,7 @@ static void hie_internal (const GenDesc* Ops,   /* List of generators */
             }
 
             /* Determine the type of the operation result. */
-            type |= g_typeadjust (ltype, rtype);
+            type |= NonNegAdjust (g_typeadjust (ltype, rtype), Expr, &Expr2);
             Expr->Type = promoteint (Expr->Type, Expr2.Type);
 
             /* Generate code */
@@ -2225,6 +2327,12 @@ static void hie_internal (const GenDesc* Ops,   /* List of generators */
 
             /* We have a rvalue in the primary now */
             ED_MakeRValExpr (Expr);
+        }
+
+        /* Record a known non-negative int result (see ExprIsNonNeg) */
+        if (!ED_IsConstAbs (Expr) && SizeOf (Expr->Type) == SIZEOF_INT &&
+            ResultIsNonNeg (Tok, LeftNonNeg, RightNonNeg)) {
+            Expr->Flags |= E_NONNEG;
         }
     }
 }
@@ -2500,7 +2608,8 @@ static void hie_compare (const GenDesc* Ops,    /* List of generators */
                 }
             } else {
                 unsigned rtype = TypeOf (Expr2.Type) | (flags & CF_CONST);
-                flags |= g_typeadjust (ltype, rtype);
+                flags |= NonNegAdjust (g_typeadjust (ltype, rtype),
+                                       Expr, &Expr2);
             }
 
             /* If the comparison is made as unsigned types and the right is a
@@ -2603,9 +2712,13 @@ static void parseadd (ExprDesc* Expr)
     CodeMark Mark;              /* Remember code position */
     Type* lhst;                 /* Type of left hand side */
     Type* rhst;                 /* Type of right hand side */
+    int LeftNonNeg;             /* lhs known >= 0 (see ExprIsNonNeg) */
 
     /* Skip the PLUS token */
     NextToken ();
+
+    /* Remember if the lhs is known non-negative before it is loaded */
+    LeftNonNeg = ExprIsNonNeg (Expr);
 
     /* Get the left hand side type, initialize operation flags */
     lhst = Expr->Type;
@@ -2816,6 +2929,13 @@ static void parseadd (ExprDesc* Expr)
 
         /* Result is a rvalue in primary register */
         ED_MakeRValExpr (Expr);
+    }
+
+    /* A sum of non-negative ints is non-negative (see ResultIsNonNeg) */
+    if (!ED_IsConstAbs (Expr) && IsClassInt (Expr->Type) &&
+        SizeOf (Expr->Type) == SIZEOF_INT &&
+        LeftNonNeg && ExprIsNonNeg (&Expr2)) {
+        Expr->Flags |= E_NONNEG;
     }
 
     /* Condition codes not set */
@@ -3515,7 +3635,8 @@ static void opeq (const GenDesc* Gen, ExprDesc* Expr, const char* Op)
         }
 
         /* Adjust the types of the operands if needed */
-        Gen->Func (g_typeadjust (flags, TypeOf (Expr2.Type)), 0);
+        Gen->Func (NonNegAdjust (g_typeadjust (flags, TypeOf (Expr2.Type)),
+                                 Expr, &Expr2), 0);
     }
     Store (Expr, 0);
     ED_MakeRValExpr (Expr);

@@ -55,6 +55,17 @@ standard library and the core platform, built through <code>cl65</code>, may nee
 <code>!/</code> and <code>!%</code> are <strong>lynxcc</strong> extensions. Source using them is
 <em>rejected</em> by stock cc65, so the move is one-way — nothing to do when
 porting <em>into</em> <strong>lynxcc</strong>; relevant only if you ever port back out.</p>
+<p><strong>Integer promotion of <code>unsigned&nbsp;char</code>.</strong> An
+<code>int</code> operation with an <code>unsigned&nbsp;char</code> operand is
+signed <code>int</code>, as ISO C requires; the cc65 base this fork started
+from typed it <code>unsigned&nbsp;int</code>. Code that relied on the old
+typing changes behaviour: with <code>int&nbsp;x&nbsp;=&nbsp;-5</code> and
+<code>unsigned&nbsp;char&nbsp;c</code>, <code>x&nbsp;+&nbsp;c&nbsp;&gt;&nbsp;93</code>
+is now false and <code>c&nbsp;-&nbsp;1&nbsp;&lt;&nbsp;0</code> is true for
+<code>c&nbsp;==&nbsp;0</code>. Where a product or sum is meant to be read as an
+unsigned 16-bit value, make an operand unsigned, for example
+<code>((256u&nbsp;-&nbsp;c)&nbsp;!*&nbsp;d)&nbsp;&gt;&gt;&nbsp;8</code>. See the
+<a href="compilerbugs.html">Compiler bugs</a> page.</p>
 <p><strong>Removed and trimmed APIs.</strong> Several headers and library areas are
 gone or reduced. Replace or remove these uses:</p>
 <ul>

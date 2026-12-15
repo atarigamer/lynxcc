@@ -356,3 +356,20 @@ therefore worst-cased), synthesized RMW instructions (all zeropage
 except the guarded TRB/TSB rewrite), and `__zeropage` (zp objects appear
 as `AM65_ABS` to the optimizer — a safe overestimate for branch
 distance; zero-initialization is documented as not promised).
+
+## 10. Return to Sender reports addendum (2026-12-15)
+
+Three miscompiles reported from the Return to Sender game, and a fourth
+the corpus found while verifying them, are fixed and written up in
+`design/LYNX_PROMOTION_FIXES_DESIGN.md`: unary `-`/`~` and `int` op
+`unsigned char` now follow ISO integer promotion (front end, so only the
+host oracle could see them), `OptStackOps` no longer inserts a corrected
+`ldy` before a label (chained `?:` at `-O`), and `OptPrecalc` no longer
+deletes a used `SBC #0`. New corpus files: `corpus/int_promote.c`,
+`corpus/suzy_promote.c`; asm-shape test `tests/compiler/promotion_fixes.py`.
+
+An extra lynxsmith sweep run alongside (seeds 11 to 18, 8 functions each)
+showed divergences at `-Oi`/`-Ors` for seeds 12, 14 and 17 that are
+identical with and without these fixes, so they predate them. `--bisect`
+names `OptDupLoads` (seed 17 function 0 also `OptBoolTrans`). They are
+not yet triaged into `corpus/known/`.

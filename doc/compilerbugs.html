@@ -160,6 +160,73 @@ inherited from the upstream cc65&nbsp;2.19 base this SDK forked from.</div><nav 
   execution test <code>corpus/suzyops.c</code> (constant power-of-two
   section)</td>
 </tr>
+<tr>
+<td style="white-space:nowrap">2026-12-15</td>
+<td><code>expr.c</code><br>(<code>UnaryOp</code>)</td>
+<td>Unary <code>-</code> and <code>~</code> of an <code>unsigned&nbsp;char</code>
+  kept the <code>unsigned&nbsp;char</code> type instead of promoting to
+  <code>int</code>, so in <code>x&nbsp;+&nbsp;(up&nbsp;?&nbsp;s&nbsp;:&nbsp;-s)</code>
+  the ternary truncated <code>-s</code> back to a byte: <code>-6</code>
+  became <code>+250</code>. Inherited from the cc65 base; reported from the
+  Return to Sender game (it threw the player across the map).</td>
+<td><code>design/LYNX_PROMOTION_FIXES_DESIGN.md</code> sec.&nbsp;1;
+  asm-shape test <code>tests/compiler/promotion_fixes.py</code>;
+  execution test <code>corpus/int_promote.c</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-15</td>
+<td><code>expr.c</code><br>(<code>promoteint</code>)<br>
+  <code>codegen.c</code><br>(<code>g_typeadjust</code>)</td>
+<td>An <code>int</code> operation with an <code>unsigned&nbsp;char</code>
+  operand was typed <strong><code>unsigned&nbsp;int</code></strong>:
+  with <code>int&nbsp;sy&nbsp;=&nbsp;-5</code> and
+  <code>unsigned&nbsp;char&nbsp;h&nbsp;=&nbsp;10</code>,
+  <code>sy&nbsp;+&nbsp;h&nbsp;&gt;&nbsp;93</code> was true, and
+  <code>int&nbsp;/&nbsp;unsigned&nbsp;char</code> and <code>%</code> divided
+  unsigned. ISO promotes <code>unsigned&nbsp;char</code> to (signed)
+  <code>int</code>; only an <code>unsigned&nbsp;int</code> operand makes the
+  operation unsigned. Operations whose operands are all known non-negative
+  still get the cheaper unsigned code (<code>c&nbsp;%&nbsp;4</code> stays
+  <code>AND&nbsp;#3</code>, <code>(a&nbsp;!*&nbsp;b)&nbsp;&gt;&gt;&nbsp;8</code>
+  of two <code>unsigned&nbsp;char</code>s stays a logical shift).
+  <strong>Behaviour change:</strong> code that relied on the unsigned typing,
+  such as <code>(256&nbsp;-&nbsp;c)&nbsp;!*&nbsp;d&nbsp;&gt;&gt;&nbsp;8</code>
+  with a product over 32767, needs an <code>unsigned</code> operand
+  (<code>256u</code>). Inherited from the cc65 base; reported from the
+  Return to Sender game.</td>
+<td><code>design/LYNX_PROMOTION_FIXES_DESIGN.md</code> sec.&nbsp;1;
+  asm-shape test <code>tests/compiler/promotion_fixes.py</code>;
+  execution tests <code>corpus/int_promote.c</code>,
+  <code>corpus/suzy_promote.c</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-15</td>
+<td><code>coptstop.c</code><br>(<code>OptStackOps</code>)</td>
+<td>A chained ternary over a local read the wrong stack byte at
+  <code>-O</code>:
+  <code>out[i]&nbsp;=&nbsp;k&nbsp;==&nbsp;0&nbsp;?&nbsp;4&nbsp;:&nbsp;k&nbsp;==&nbsp;1&nbsp;?&nbsp;6&nbsp;:&nbsp;k&nbsp;==&nbsp;2&nbsp;?&nbsp;3&nbsp;:&nbsp;90</code>
+  gave 90 for <code>k&nbsp;==&nbsp;2</code>. When the pass removed a push it
+  inserted the corrected <code>ldy</code> in front of a labelled stack load,
+  that is before the label, so a branch to the label skipped it. Inherited
+  from the cc65 base; reported from the Return to Sender game.</td>
+<td><code>design/LYNX_PROMOTION_FIXES_DESIGN.md</code> sec.&nbsp;2;
+  asm-shape test <code>tests/compiler/promotion_fixes.py</code>;
+  execution test <code>corpus/int_promote.c</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-15</td>
+<td><code>coptind.c</code><br>(<code>OptPrecalc</code>)</td>
+<td>An <code>SBC&nbsp;#0</code> (or <code>ADC&nbsp;#0</code>) on a known-zero
+  A was deleted even when its result was used. That is a no-op only for the
+  carry: with the carry clear it gives <code>$FF</code>. At
+  <code>-Oi</code> the high byte of
+  <code>unsigned&nbsp;char&nbsp;-&nbsp;unsigned&nbsp;char</code> was lost, so
+  <code>a&nbsp;-&nbsp;b&nbsp;&lt;&nbsp;0</code> was always false. Inherited
+  from the cc65 base; found by the audit corpus while verifying the fixes
+  above.</td>
+<td><code>design/LYNX_PROMOTION_FIXES_DESIGN.md</code> sec.&nbsp;3;
+  execution test <code>corpus/int_promote.c</code></td>
+</tr>
 </tbody>
 </table></div>
 <h2 id="sect-3">3. Known open bugs</h2>

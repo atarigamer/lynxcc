@@ -1368,7 +1368,13 @@ unsigned g_typeadjust (unsigned lhs, unsigned rhs)
     **    smaller unsigned types, so a smaller unsigned operand converts
     **    to plain (signed) long and only an unsigned long operand makes
     **    a long result unsigned (upstream cc65 c8956ce19b).
-    **  - Otherwise the result is int sized.
+    **  - Otherwise the result is int sized. Chars go through the integer
+    **    promotions first, and an int can represent every unsigned char
+    **    value, so an unsigned char promotes to plain (signed) int: only an
+    **    unsigned int operand makes an int result unsigned. (Before this,
+    **    int + unsigned char was typed unsigned int, so `sy + h > 93` with
+    **    int sy = -5 compared unsigned; Return to Sender compiler note 3,
+    **    design/LYNX_PROMOTION_FIXES_DESIGN.md.)
     */
     result = (lhs & CF_CONST) & (rhs & CF_CONST);
     if (ltype == CF_LONG || rtype == CF_LONG) {
@@ -1378,7 +1384,10 @@ unsigned g_typeadjust (unsigned lhs, unsigned rhs)
             result |= CF_UNSIGNED;
         }
     } else {
-        result |= (lhs & CF_UNSIGNED) | (rhs & CF_UNSIGNED);
+        if ((ltype == CF_INT && (lhs & CF_UNSIGNED)) ||
+            (rtype == CF_INT && (rhs & CF_UNSIGNED))) {
+            result |= CF_UNSIGNED;
+        }
         result |= CF_INT;
     }
 

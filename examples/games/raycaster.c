@@ -1054,11 +1054,14 @@ static void cast_walls (void)
         stmp   = (unsigned char)cstepY[col];
         stepYi = (signed char)stmp;
 
-        /* first-step distances: Suzy multiply, >>8 back to step units */
+        /* first-step distances: Suzy multiply, >>8 back to step units.
+        ** 256u, not 256: (256 - fracX) is a signed int, and the product
+        ** (up to 256 * 255) overflows int, so a signed multiply would
+        ** sign-extend through the >> 8. */
         if (stepX < 0) sideX = (fracX !* ddX) >> 8;
-        else           sideX = ((256 - fracX) !* ddX) >> 8;
+        else           sideX = ((256u - fracX) !* ddX) >> 8;
         if (stepYi < 0) sideY = (fracY !* ddY) >> 8;
-        else            sideY = ((256 - fracY) !* ddY) >> 8;
+        else            sideY = ((256u - fracY) !* ddY) >> 8;
 
         /* DDA walk. No bounds tests: the worldmap border ring is solid   */
         /* wall (see the invariant at its definition), so every ray hits. */

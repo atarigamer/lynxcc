@@ -71,6 +71,7 @@ void ShiftExpr (struct ExprDesc* Expr)
     unsigned GenFlags;                  /* Generator flags */
     unsigned ltype;
     int rconst;                         /* Operand is a constant */
+    int NonNeg;                         /* lhs is an int known >= 0 */
 
 
     /* Evaluate the lhs */
@@ -93,6 +94,17 @@ void ShiftExpr (struct ExprDesc* Expr)
 
         /* Prepare the code generator flags */
         GenFlags = TypeOf (ResultType);
+
+        /* An int known to be non-negative (see E_NONNEG, set for example on
+        ** unsigned char & mask, which is int) shifts right the same either
+        ** way; the logical shift is the cheaper one, and the result stays
+        ** non-negative.
+        */
+        NonNeg = (Expr->Flags & E_NONNEG) != 0 &&
+                 SizeOf (ResultType) == SIZEOF_INT;
+        if (Tok == TOK_SHR && NonNeg) {
+            GenFlags |= CF_UNSIGNED;
+        }
 
         /* Calculate the number of bits the lhs operand has */
         ExprBits = SizeOf (ResultType) * 8;
@@ -233,5 +245,8 @@ MakeRVal:
 Next:
         /* Set the type of the result */
         Expr->Type = ResultType;
+        if (Tok == TOK_SHR && NonNeg && !ED_IsConstAbs (Expr)) {
+            Expr->Flags |= E_NONNEG;
+        }
     }
 }

@@ -37,6 +37,7 @@ echo
 echo "== compiler =="
 python3 "$HERE/compiler/member_addr_cast.py"
 python3 "$HERE/compiler/signed_indexed.py"
+python3 "$HERE/compiler/promotion_fixes.py"
 python3 "$HERE/compiler/forkdiff_t5.py"
 
 echo

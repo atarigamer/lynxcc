@@ -275,6 +275,8 @@ static const FuncInfo FuncInfoTable[] = {
     { "tosltax",        REG_AX,               REG_AXY | REG_SREG             },
     { "toslteax",       REG_EAX,              REG_AXY | REG_PTR1             },
     { "tosmod0ax",      REG_AX,               REG_ALL                        },
+    { "tosmoda0",       REG_A,                REG_ALL                        },
+    { "tosmodax",       REG_AX,               REG_ALL                        },
     { "tosmodeax",      REG_EAX,              REG_ALL                        },
     { "tosmul0ax",      REG_AX,               REG_ALL                        },
     { "tosmula0",       REG_A,                REG_ALL                        },
