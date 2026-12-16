@@ -315,6 +315,13 @@ SEGMENTS {
   (not a function that calls itself directly). Very deep call chains, or
   <code>--check-stack</code> builds near the limit, may need
   <code>--zp-locals&nbsp;0</code>; see <a href="memory.html">Memory</a>.</li>
+<li><strong>Needs more than 512 bytes of C stack.</strong> The default
+  <code>__STACKSIZE__</code> in the bundled configs went from <code>$0400</code>
+  (1&nbsp;KB) to <code>$0200</code> (512 bytes), which frees 512 bytes for code,
+  data and heap. The bundled examples use at most 77 bytes. A program with
+  large local arrays or deep recursion can get the old size back with
+  <code>-Wl&nbsp;--define,__STACKSIZE__=$0400</code> or a value in its own
+  <code>.cfg</code> (see <a href="memory.html#sect-3-1">Memory &sect;3.1</a>).</li>
 <li><strong>Times things with busy-wait loops.</strong> Generated code is up to
   about three times faster, so delays built from empty loops get shorter and
   game loops not locked to the display run more iterations per frame. Pace
