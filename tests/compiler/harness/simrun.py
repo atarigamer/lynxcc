@@ -13,8 +13,9 @@ sim65 executor for audit batches (design/LYNX_LLVMMOS_GAP_DESIGN.md sec. 4).
 The cloud/CI alternative to emurun.py: runs a batch built with
 cartbuild.build(..., backend="sim") on the vendored upstream sim65 (65C02
 mode) and parses the result table the driver writes to stdout. Executes
-everything except the Suzy hardware operators, which cartbuild.needs_suzy()
-filters out before a sim batch is built.
+everything except the Suzy hardware operators and files marked "hw-ok"
+(direct hardware register use), which cartbuild.needs_suzy() filters out
+before a sim batch is built.
 """
 
 import os

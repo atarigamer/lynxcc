@@ -419,8 +419,9 @@ when its binary and BIOS are present, else sim65). A sim batch compiles the
 same `.s` at every level and links it with `lib/lynx.lib` plus a sim crt0, so
 the code and runtime under test are the Lynx ones; only startup differs. The
 driver writes the CRC table to stdout through sim65's paravirt `write`
-hook (`harness/simrun.py` parses it). Files using the Suzy operators are
-skipped on sim (`cartbuild.needs_suzy()`), since sim65 has no Suzy; they still
-run on GearLynx. `tests/run.sh` builds sim65 before the audit stage. Built
+hook (`harness/simrun.py` parses it). Files using the Suzy operators, and
+files marked `hw-ok` (they drive hardware registers directly, such as
+`corpus/hw_store_order.c`), are skipped on sim (`cartbuild.needs_suzy()`),
+since sim65 has no Suzy or Mikey; they still run on GearLynx. `tests/run.sh` builds sim65 before the audit stage. Built
 for the optimiser work in `design/LYNX_LLVMMOS_GAP_DESIGN.md`, where every
 pass change is gated on this audit plus the benchmark checksums.

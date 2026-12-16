@@ -208,7 +208,7 @@ def main(argv):
     if backend == "sim":
         suzy = [s for s in sources if cartbuild.needs_suzy(s)]
         for s in suzy:
-            print("SKIP-SIM %s (Suzy operators need GearLynx)"
+            print("SKIP-SIM %s (Lynx hardware needs GearLynx)"
                   % os.path.basename(s))
         sources = [s for s in sources if s not in suzy]
         if not sources:

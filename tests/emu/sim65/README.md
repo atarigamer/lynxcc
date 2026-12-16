@@ -29,7 +29,8 @@ Everything except the startup comes from `lib/lynx.lib`, so the code under
 test calls exactly the runtime a Lynx build links. What sim65 cannot do:
 there is no Suzy or Mikey, so programs that use the Suzy operators
 (`!*` `!/` `!%`) or touch hardware still need GearLynx
-(`cartbuild.needs_suzy()` filters the former out of sim batches).
+(`cartbuild.needs_suzy()` filters both out of sim batches: Suzy operator
+files, and files marked `hw-ok`).
 
 ```bash
 make -C tests/emu/sim65          # tests/run.sh does this for you

@@ -70,10 +70,15 @@ def is_known_bug(path):
 
 
 def needs_suzy(path):
-    """True if the file uses the Suzy hardware operators (!* !/ !%), which
-    only the Lynx (GearLynx) backend can execute: sim65 has no Suzy."""
+    """True if the file needs Lynx hardware, which only the GearLynx backend
+    can execute (sim65 has no Suzy or Mikey): it uses the Suzy operators
+    (!* !/ !%), or it is marked "hw-ok" (drives hardware registers directly,
+    e.g. corpus/hw_store_order.c, which waits on Suzy's math-busy bit)."""
     with open(path) as f:
-        return re.search(r"[\w)\]]\s*![*/%]", f.read()) is not None
+        text = f.read()
+    if "hw-ok" in text[:2048]:
+        return True
+    return re.search(r"[\w)\]]\s*![*/%]", text) is not None
 
 
 def gen_driver(names, backend="lnx"):

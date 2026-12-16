@@ -810,7 +810,7 @@ var SEARCH_INDEX = [
   ["migrating.html","sect-tgi-deprecation-consts","6.3. Constants"],
   ["migrating.html","sect-eeprom-rename","7. EEPROM API rename"],
   ["migrating.html","sect-defpalette","8. Default palette no longer auto-loaded"],
-  ["migrating.html","sect-zplocals","9. Zero page locals (optimiser branch)"],
+  ["migrating.html","sect-zplocals","9. Zero page locals"],
   ["multicart.html","sect-1","1. What a multicart is"],
   ["multicart.html","sect-2","2. Building one"],
   ["multicart.html","sect-3","3. The cart layout"],
