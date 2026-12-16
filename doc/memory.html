@@ -46,7 +46,7 @@ by a different path than the CPU, so the buffer and the registers coexist.
 <a href="#sect-2">Section&nbsp;2</a> explains how.</p>
 <p>The same map is shown below. With the default config (<code>lynx.cfg</code>)
 the program, heap and C&nbsp;stack share the RAM below the screen buffers; the
-<code>__STACKSIZE__</code> reservation (512&nbsp;bytes by default) sits at the very top
+<code>__STACKSIZE__</code> reservation (384&nbsp;bytes by default) sits at the very top
 of that area, just under the first screen buffer:</p>
 <figure style="margin:1.2em 0;text-align:center">
 <svg viewBox="0 0 720 430" style="width:100%;height:auto;max-width:700px" role="img" aria-label="Default Atari Lynx memory map">
@@ -55,7 +55,7 @@ of that area, just under the first screen buffer:</p>
     <text x="162" y="66" dominant-baseline="middle">$FFF7</text>
     <text x="162" y="108" dominant-baseline="middle">$E017</text>
     <text x="162" y="150" dominant-baseline="middle">$C037</text>
-    <text x="162" y="206" dominant-baseline="middle">$BE38</text>
+    <text x="162" y="206" dominant-baseline="middle">$BEB8</text>
     <text x="162" y="334" dominant-baseline="middle">$0200</text>
     <text x="162" y="368" dominant-baseline="middle">$0100</text>
     <text x="162" y="402" dominant-baseline="middle">$0000</text>
@@ -90,7 +90,7 @@ of that area, just under the first screen buffer:</p>
     <text x="188" y="385" dominant-baseline="middle">Zero page</text>
   </g>
   <g font-family="-apple-system,Segoe UI,Roboto,sans-serif" fill="var(--ink-soft)" font-size="10">
-    <text x="188" y="189" dominant-baseline="middle">__STACKSIZE__ = $0200 (512 B)</text>
+    <text x="188" y="189" dominant-baseline="middle">__STACKSIZE__ = $0180 (384 B)</text>
     <text x="188" y="301" dominant-baseline="middle">STARTUP · CODE · RODATA · DATA · BSS  (MAIN segment)</text>
   </g>
 </svg>
@@ -148,7 +148,7 @@ area and the top of the C&nbsp;stack move down to <code>$A057</code>:</p>
     <text x="188" y="427" dominant-baseline="middle">Zero page</text>
   </g>
   <g font-family="-apple-system,Segoe UI,Roboto,sans-serif" fill="var(--ink-soft)" font-size="10">
-    <text x="188" y="231" dominant-baseline="middle">__STACKSIZE__ = $0200 (512 B)</text>
+    <text x="188" y="231" dominant-baseline="middle">__STACKSIZE__ = $0180 (384 B)</text>
     <text x="188" y="343" dominant-baseline="middle">STARTUP · CODE · RODATA · DATA · BSS  (MAIN segment)</text>
   </g>
 </svg>
@@ -200,10 +200,10 @@ heap floor and is reclaimed once <code>main()</code> begins allocating.</figcapt
   <code>DATA</code>, <code>BSS</code>, and the reclaimable <code>ONCE</code>
   one-shot startup code that the heap grows over), the C heap and the C stack all share the
   RAM below the screen buffers &mdash; $0200&nbsp;-&nbsp;$C037, which is $BE38
-  (48,696) bytes in total. With the default 512&nbsp;byte stack that leaves $BC38
-  (48,184) bytes for code, data and heap combined. With collision detection
+  (48,696) bytes in total. With the default 384&nbsp;byte stack that leaves $BCB8
+  (48,312) bytes for code, data and heap combined. With collision detection
   (<code>lynx-coll.cfg</code>) the shared region shrinks to
-  $0200&nbsp;-&nbsp;$A057, so code, data and heap must fit in $9C58 (40,024)
+  $0200&nbsp;-&nbsp;$A057, so code, data and heap must fit in $9CD8 (40,152)
   bytes. This is a hard ceiling: the linked program is copied into RAM at boot,
   and there is no usable RAM above the screen buffers.</p>
 <p>The <code>ONCE</code> one-shot startup code counts against this ceiling only
@@ -342,8 +342,8 @@ stack</strong> lives in page&nbsp;1 (<code>$0100&ndash;$01FF</code>, a fixed
 holds function parameters and local variables; it is addressed through the
 zero-page pointer <code>sp</code> and grows <em>downwards</em> from the top of the
 <code>MAIN</code> memory area. The amount of RAM reserved for it is the link-time
-symbol <code>__STACKSIZE__</code>, which defaults to <code>$0200</code>
-(512&nbsp;bytes). Until the zero page locals work it was <code>$0400</code>;
+symbol <code>__STACKSIZE__</code>, which defaults to <code>$0180</code>
+(384&nbsp;bytes). Until the zero page locals work it was <code>$0400</code>;
 measured on GearLynx, no bundled example uses more than 77&nbsp;bytes of C
 stack, and moving busy locals into zero page only lowers that (see
 <a href="cc65.html#zp-locals">cc65 &sect;9.1</a>).</p>
@@ -356,7 +356,7 @@ the same way. They declare a <em>weak</em> symbol and then shrink the
 <code>MAIN</code> region by exactly that amount, for example in
 <code>lynx.cfg</code>:</p>
 <pre class="verb">SYMBOLS {
-    __STACKSIZE__: type = weak, value = $0200; # 512 byte stack
+    __STACKSIZE__: type = weak, value = $0180; # 384 byte stack
 }
 MEMORY {
     MAIN: file = %O, define = yes, start = $0200, size = $BE38 - __STACKSIZE__;
@@ -398,7 +398,7 @@ the C stack as a reserved zone and aborts once <code>sp</code> descends into it,
 and <code>stkchk</code> aborts when fewer than <strong>12&nbsp;bytes</strong> of
 the hardware stack remain. So with checking on, the <em>effective</em> usable C
 stack is about <code>__STACKSIZE__&nbsp;&minus;&nbsp;256</code> bytes, which
-at the default 512&nbsp;byte stack leaves 256; a checking build of a
+at the default 384&nbsp;byte stack leaves only 128; a checking build of a
 stack-hungry program can link with <code>--define,__STACKSIZE__=$0400</code>
 for the extra room:</p>
 <figure style="margin:1.2em 0;text-align:center">
@@ -416,8 +416,8 @@ for the extra room:</p>
   <!-- left: C stack -->
   <g font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10.5" fill="var(--ink-faint)" text-anchor="end">
     <text x="142" y="60"  dominant-baseline="middle">$C037</text>
-    <text x="142" y="270" dominant-baseline="middle">$BF38</text>
-    <text x="142" y="300" dominant-baseline="middle">$BE38</text>
+    <text x="142" y="270" dominant-baseline="middle">$BFB8</text>
+    <text x="142" y="300" dominant-baseline="middle">$BEB8</text>
   </g>
   <rect x="150" y="60" width="210" height="210" fill="var(--panel)" stroke="var(--border)"/>
   <rect x="150" y="270" width="210" height="30" fill="var(--accent)" fill-opacity="0.12" stroke="var(--border)"/>
@@ -425,7 +425,7 @@ for the extra room:</p>
   <line x1="150" y1="270" x2="360" y2="270" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="5 3"/>
   <g font-family="-apple-system,Segoe UI,Roboto,sans-serif" fill="var(--ink)" font-size="12" text-anchor="middle">
     <text x="255" y="158">usable C stack</text>
-    <text x="255" y="176" font-size="10.5" fill="var(--ink-soft)">&asymp; 256 B ($100)</text>
+    <text x="255" y="176" font-size="10.5" fill="var(--ink-soft)">&asymp; 128 B ($80)</text>
     <text x="255" y="120" font-size="10.5" fill="var(--accent)" font-weight="600">SP grows ↓</text>
   </g>
   <g font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-soft)" text-anchor="start">
@@ -499,8 +499,8 @@ allocation grows the heap over the spent crt0 init and reclaims those bytes (see
 <code>design/LYNX_STARTUP_RECLAIM_DESIGN.md</code>);
 <code>_heapptr</code>, the bump pointer marking the top of the
 memory touched so far; <code>_heapend</code>, the ceiling, set once at start-up to
-<code>sp&nbsp;&minus;&nbsp;__STACKSIZE__</code> (<code>$BE38</code> with the default
-512&nbsp;byte stack); and <code>_heapfirst</code>/<code>_heaplast</code>, the two ends
+<code>sp&nbsp;&minus;&nbsp;__STACKSIZE__</code> (<code>$BEB8</code> with the default
+384&nbsp;byte stack); and <code>_heapfirst</code>/<code>_heaplast</code>, the two ends
 of a doubly-linked free list of recycled blocks. Everything between
 <code>_heaporg</code> and <code>_heapptr</code> has been handed out at least once;
 everything from <code>_heapptr</code> up to <code>_heapend</code> is still
@@ -597,7 +597,7 @@ and the C stack descending from the top of <code>MAIN</code>.</p>
   <!-- addresses / variables (left) -->
   <g font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10.5" fill="var(--ink-faint)" text-anchor="end">
     <text x="242" y="44"  dominant-baseline="middle">$C037</text>
-    <text x="242" y="96"  dominant-baseline="middle">$BE38</text>
+    <text x="242" y="96"  dominant-baseline="middle">$BEB8</text>
     <text x="242" y="160" dominant-baseline="middle">_heapptr</text>
     <text x="242" y="300" dominant-baseline="middle">_heaporg</text>
   </g>

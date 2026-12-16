@@ -128,7 +128,7 @@ Bytes in the blocks region before the fill:
 ```
 BOOTLDR  = __STARTOFDIRECTORY__          ; $CB  = 203
 DIRECTORY = 8
-MAIN     = $BE38 − __STACKSIZE__          ; = $BC38 = 48184 at the default 512 byte stack
+MAIN     = $BE38 − __STACKSIZE__          ; = $BCB8 = 48312 at the default 384 byte stack
 ```
 
 so
@@ -142,15 +142,15 @@ terms of the `SYMBOLS`‑section values (`__CARTSIZE__`, `__STACKSIZE__`,
 `__STARTOFDIRECTORY__`) means the fill self‑adjusts if the stack size or loader
 size is ever changed — no magic literal to keep in sync.
 
-For reference, at the default 512 byte stack (`MAIN` full = `$BC38` = 48184,
-overhead before fill = 48184 + 203 + 8 = 48395; the default was 1 KB until
+For reference, at the default 384 byte stack (`MAIN` full = `$BCB8` = 48312,
+overhead before fill = 48312 + 203 + 8 = 48523; the default was 1 KB until
 2026-12-16):
 
 | Config              | `__CARTSIZE__` | `__ROMFILLSIZE__`    | `%O` file size          |
 | ------------------- | -------------- | -------------------- | ----------------------- |
-| `lynx-128k.cfg`     | `$20000` (131072) | 82677  (`$142F5`) | 131136 (64 + 131072)    |
-| `lynx-256k.cfg`     | `$40000` (262144) | 213749 (`$342F5`) | 262208 (64 + 262144)    |
-| `lynx-512k.cfg`     | `$80000` (524288) | 475893 (`$742F5`) | 524352 (64 + 524288)    |
+| `lynx-128k.cfg`     | `$20000` (131072) | 82549  (`$14275`) | 131136 (64 + 131072)    |
+| `lynx-256k.cfg`     | `$40000` (262144) | 213621 (`$34275`) | 262208 (64 + 262144)    |
+| `lynx-512k.cfg`     | `$80000` (524288) | 475765 (`$74275`) | 524352 (64 + 524288)    |
 
 ## 5. Proposed configuration files
 
@@ -165,7 +165,7 @@ marked lines):
 
 ```
 SYMBOLS {
-    __STACKSIZE__:        type = weak, value = $0200; # 512 byte stack
+    __STACKSIZE__:        type = weak, value = $0180; # 384 byte stack
     __STARTOFDIRECTORY__: type = weak, value = $00CB; # start just after loader
     __BANK0BLOCKSIZE__:   type = weak, value = $0200; # 512-byte blocks  ->  *** per size ***
     __BANK1BLOCKSIZE__:   type = weak, value = $0000; # bank 1 block size
