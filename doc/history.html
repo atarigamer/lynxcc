@@ -18,7 +18,8 @@ See doc/licenses.html.
 <li class="lvl1"><a href="#sect-1">1. Contributors at a glance</a></li>
 <li class="lvl1"><a href="#sect-2">2. The cc65 toolchain</a></li>
 <li class="lvl1"><a href="#sect-3">3. Atari Lynx support</a></li>
-<li class="lvl1"><a href="#sect-4">4. Licensing</a></li>
+<li class="lvl1"><a href="#sect-4">4. Compiler optimisations inspired by llvm-mos</a></li>
+<li class="lvl1"><a href="#sect-5">5. Licensing</a></li>
 </ul></nav>
 
 <h2 id="sect-1">1. Contributors at a glance</h2>
@@ -71,7 +72,79 @@ only links when a program uses it. Programs that relied on the implicit default 
 <a href="migrating.html#sect-defpalette">Default palette no longer auto-loaded</a>
 section of the migration guide.</p>
 
-<h2 id="sect-4">4. Licensing</h2>
+<h2 id="sect-4">4. Compiler optimisations inspired by llvm-mos</h2>
+<p>In December 2026 work began on the branch <code>experimental/llvm-mos-opts</code>
+(merged into master on 16 December 2026) to narrow the gap between lynxcc's cc65-based compiler and
+<a href="https://llvm-mos.org/">llvm-mos</a>, the Clang/LLVM port to the 6502,
+which generates markedly faster and smaller code. The aim was to adopt the
+ideas behind llvm-mos's code one measurable step at a time, while keeping
+cc65's C ABI, the ca65/ld65 toolchain, the runtime and existing programs
+unchanged. Each step was measured with a set of ten small benchmark programs
+(<code>tests/bench/</code>) run on sim65 against llvm-mos <code>-Os</code>. Each
+step was also checked for correctness by the differential compiler audit,
+which compares the results of the same programs at every <code>-O</code>
+level, both on the simulator and on the GearLynx emulator.</p>
+<p>The steps, in order:</p>
+<ul>
+<li><strong>Byte-array indexing (G1).</strong> <code>arr[i&nbsp;+&nbsp;k]</code>
+  with an <code>unsigned char</code> index is a single indexed load instead of a
+  16-bit address calculation.</li>
+<li><strong>8-bit compares (G2).</strong> Two bytes are compared with one
+  <code>cmp</code> instead of being widened to 16 bits first.</li>
+<li><strong>Zero-page locals (G3).</strong> Busy local variables and loop
+  parameters live in a 32-byte zero-page pool in the top of zero page
+  (<code>$E0</code>&ndash;<code>$FF</code>, so code using fixed addresses below
+  it keeps working) instead of on the C stack. The compiler reads each
+  function body ahead to keep any variable whose address is taken on the
+  stack. This was the largest single gain; see
+  <a href="cc65.html#zp-locals">cc65 &sect;9.1</a>.</li>
+<li><strong>Byte against int (G4).</strong> Compares and
+  <code>+&nbsp;&amp;&nbsp;|&nbsp;^</code> between a byte and a computed
+  <code>int</code> are done inline instead of through runtime helpers.</li>
+<li><strong>Inner-block locals and size tuning (G3b).</strong> Locals declared
+  inside loops and <code>if</code> blocks also use the pool, saved once per
+  function on the hardware stack. Redundant reloads of <code>long</code>s were
+  removed, and <code>long</code>s used only outside loops stay on the stack so
+  code does not grow where it gains nothing.</li>
+</ul>
+<p>Results on the benchmarks at <code>-Ors</code>, the previous master against the branch:</p>
+<div class="table-wrap"><table class="grid">
+<thead><tr><th>Benchmark</th><th>Speed-up</th><th>Size change</th></tr></thead>
+<tbody>
+<tr><td>strops</td><td>3.0&times;</td><td>&minus;10%</td></tr>
+<tr><td>sprites</td><td>2.9&times;</td><td>&minus;22%</td></tr>
+<tr><td>bubble</td><td>2.5&times;</td><td>&minus;10%</td></tr>
+<tr><td>crc16</td><td>2.5&times;</td><td>&minus;19%</td></tr>
+<tr><td>sieve</td><td>2.3&times;</td><td>&minus;40%</td></tr>
+<tr><td>xorshift</td><td>1.4&times;</td><td>+24%</td></tr>
+<tr><td>fixmul</td><td>1.2&times;</td><td>&minus;16%</td></tr>
+<tr><td>interp</td><td>1.2&times;</td><td>&minus;12%</td></tr>
+<tr><td>arraysum</td><td>1.1&times;</td><td>+3%</td></tr>
+<tr><td>fib</td><td>1.0&times;</td><td>unchanged</td></tr>
+<tr><td><strong>Total</strong></td><td><strong>2.0&times;</strong> (3.82&nbsp;M &rarr; 1.90&nbsp;M cycles)</td><td><strong>&minus;12%</strong> (4953 &rarr; 4359 bytes)</td></tr>
+</tbody>
+</table></div>
+<p>Against llvm-mos, total run time went from 4.3&times; llvm-mos's to
+2.1&times;, and code size from 1.9&times; to 1.7&times;. The example programs'
+code is about 3&nbsp;KB smaller than on master, and all 37 examples were
+compared against master on GearLynx (screenshots, draw buffers and sound
+writes, with and without joypad input) with no difference in behaviour, only
+in speed.</p>
+<p>The work also found and fixed five miscompiles, listed on the
+<a href="compilerbugs.html">compiler bugs</a> page. Three were inherited from
+cc65 (one of those fixes is also on master), one was introduced by G1 and
+fixed on the branch, and one, in code shared with master, was exposed
+by the branch in the starship example. The random program generator used by
+the audit was extended with pointer loops that cross 256-byte pages after
+one of these bugs showed it could not produce them.</p>
+<p>The remaining gap to llvm-mos is mostly structural: cc65 compiles one
+function at a time with no intermediate representation, so it cannot inline
+small functions, give non-recursive functions static frames, or pass
+arguments in zero page without an ABI change. Further optimiser work was
+paused on 16.12.2026; the full design and measurements are in
+<code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code>.</p>
+
+<h2 id="sect-5">5. Licensing</h2>
 <p>This page records authorship only; it does not change any license. cc65 and its binutils are Copyright &copy; 1998&ndash;2012 Ullrich von Bassewitz and others, distributed under the usual cc65 (zlib-style) terms. The full notice for every component is collected on the consolidated <a href="licenses.html">Licenses and copyright notices</a> page.</p>
 
 </article></main><site-foot></site-foot>

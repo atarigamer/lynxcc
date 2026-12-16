@@ -23,7 +23,8 @@ inherited from the upstream cc65&nbsp;2.19 base this SDK forked from.</div><nav 
   (<code>design/LYNX_COMPILER_AUDIT_DESIGN.md</code>): every test function is
   compiled at all four optimization levels (no&nbsp;<code>-O</code>,
   <code>-O</code>, <code>-Oi</code>, <code>-Ors</code>), executed on the
-  headless GearLynx emulator, and its results are compared across levels
+  headless GearLynx emulator (or, where it is absent, on the vendored
+  <code>sim65</code> 65C02 simulator in <code>tests/emu/sim65/</code>), and its results are compared across levels
   <em>and</em> against the same source compiled with a host C compiler. Any
   disagreement is a compiler bug. The audit combines a directed test corpus
   (<code>tests/compiler/corpus/</code>), a random-program generator
@@ -284,6 +285,21 @@ inherited from the upstream cc65&nbsp;2.19 base this SDK forked from.</div><nav 
 </tr>
 <tr>
 <td style="white-space:nowrap">2026-12-15</td>
+<td><code>expr.c</code><br>(ArrayRef)</td>
+<td>A <strong>negative <code>signed&nbsp;char</code> subscript</strong> on a
+  constant-address base was added zero-extended:
+  <code>(arr&nbsp;+&nbsp;5)[s]</code> with <code>s&nbsp;==&nbsp;-1</code> read
+  <code>arr[260]</code> instead of <code>arr[4]</code>, at every
+  optimization level. Plain <code>arr[s]</code> with a negative
+  <code>s</code> is out of bounds anyway, so only offset bases
+  (<code>arr&nbsp;+&nbsp;k</code>, a string literal plus an offset, a local
+  array) were affected; pointer variables were always correct. Inherited
+  from cc65&nbsp;2.19; found while building the llvm-mos gap work.</td>
+<td><code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code> &sect;8;
+  execution test <code>corpus/schar_subscript.c</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-15</td>
 <td><code>coptstop.c</code><br>(OptStackOps)</td>
 <td>When the right operand of an inlined stack operation <strong>branched
   internally</strong>, for example a word-array index
@@ -294,10 +310,24 @@ inherited from the upstream cc65&nbsp;2.19 base this SDK forked from.</div><nav 
   appears at <code>-O</code> and above as an occasional wrong value in
   <code>|=</code>, <code>&amp;=</code>, <code>+</code>, compares and similar
   operations. Inherited from cc65&nbsp;2.19; found by the random-program
-  audit (lynxsmith seeds 12, 19 and 28). Reads of A or X after a label
+  audit (lynxsmith seeds 12, 18, 19 and 28). Reads of A or X after a label
   inside the push&hellip;operation range now keep the left operand&rsquo;s
   load.</td>
-<td>execution test <code>corpus/stackops_label_x.c</code></td>
+<td><code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code> &sect;10.3;
+  execution test <code>corpus/stackops_label_x.c</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-15</td>
+<td><code>coptind.c</code><br>(OptCondBranches2)</td>
+<td>The step that turns <code>rol&nbsp;a</code> followed by
+  <code>beq</code>/<code>bne</code> into a carry branch did not check whether
+  the branch <strong>carries a label</strong>. When another path jumps to that
+  label (a join after two ways of computing a boolean), that path&rsquo;s
+  zero flag was then read as a carry, giving the wrong branch. Inherited from
+  cc65&nbsp;2.19; no trigger is known in code generated before the G4 inline
+  compares, which create such joins.</td>
+<td><code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code> &sect;12.3;
+  execution test <code>corpus/byte_int_compare.c</code></td>
 </tr>
 <tr>
 <td style="white-space:nowrap">2026-12-16</td>
@@ -323,6 +353,22 @@ inherited from the upstream cc65&nbsp;2.19 base this SDK forked from.</div><nav 
   asm test <code>tests/compiler/hw_store_order.py</code>;
   audit asm scan <code>cartbuild.scan_hw_order</code>;
   execution test <code>corpus/hw_store_order.c</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-16</td>
+<td><code>codeseg.c</code><br>(CS_IsBasicBlock)</td>
+<td>The basic-block check returned early when it met a label kept for a
+  <code>switch</code> jump table, without clearing the <strong>marks</strong>
+  it had already set on branches. Register-use analysis treats a marked
+  instruction as already visited, so <code>OptUnusedLoads</code> then deleted
+  loads that were still needed past such a branch, for example the
+  <code>ldx&nbsp;#$00</code> of <code>&amp;arr[i&nbsp;+&nbsp;1]</code> or the
+  <code>ldx&nbsp;sp+1</code> of a local&rsquo;s address. Seen as
+  <code>examples/games/starship</code> drawing no sprites once the llvm-mos-inspired
+  optimisations were added; the
+  check is the same on master, where no trigger is known.</td>
+<td><code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code> &sect;16;
+  execution test <code>corpus/retained_label_marks.c</code></td>
 </tr>
 </tbody>
 </table></div>

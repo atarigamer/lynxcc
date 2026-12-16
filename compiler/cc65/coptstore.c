@@ -33,6 +33,8 @@
 
 
 
+#include <string.h>
+
 /* cc65 */
 #include "codeent.h"
 #include "codeinfo.h"
@@ -438,5 +440,79 @@ unsigned OptStore5 (CodeSeg* S)
     }
 
     /* Return the number of changes made */
+    return Changes;
+}
+
+
+
+static int ArgIs (const CodeEntry* E, const char* Base, const char* Suffix)
+/* Return true if the argument of E is Base followed by Suffix */
+{
+    size_t Len = strlen (Base);
+    return strncmp (E->Arg, Base, Len) == 0 && strcmp (E->Arg + Len, Suffix) == 0;
+}
+
+
+
+unsigned OptStore6 (CodeSeg* S)
+/* Search for the sequence (a long stored to zero page or memory and loaded
+** straight back, frequent with zero page locals)
+**
+**      sta     xx
+**      stx     xx+1
+**      ldy     sreg
+**      sty     xx+2
+**      ldy     sreg+1
+**      sty     xx+3
+**      lda     xx+3
+**      sta     sreg+1
+**      lda     xx+2
+**      sta     sreg
+**      ldx     xx+1
+**      lda     xx
+**
+** and remove the load: A, X and sreg already hold the value. The last lda
+** is kept if the next insn uses its flags. (lynxcc, G3 code size)
+** Not done when the long goes to a hardware register (CE_IsIOAccess): a
+** register can read back something other than what was written.
+*/
+{
+    unsigned Changes = 0;
+    unsigned I = 0;
+
+    while (I < CS_GetEntryCount (S)) {
+        CodeEntry* L[13];
+        const char* B;
+
+        L[0] = CS_GetEntry (S, I);
+
+        if (L[0]->OPC == OP65_STA                                &&
+            (L[0]->AM == AM65_ZP || L[0]->AM == AM65_ABS)        &&
+            !CE_IsIOAccess (L[0])                                &&
+            CS_GetEntries (S, L+1, I+1, 12)                      &&
+            !CS_RangeHasLabel (S, I+1, 11)                       &&
+            (B = L[0]->Arg,
+             L[1]->OPC == OP65_STX && ArgIs (L[1], B, "+1"))     &&
+            L[2]->OPC == OP65_LDY && strcmp (L[2]->Arg, "sreg") == 0     &&
+            L[3]->OPC == OP65_STY && ArgIs (L[3], B, "+2")       &&
+            L[4]->OPC == OP65_LDY && strcmp (L[4]->Arg, "sreg+1") == 0   &&
+            L[5]->OPC == OP65_STY && ArgIs (L[5], B, "+3")       &&
+            L[6]->OPC == OP65_LDA && ArgIs (L[6], B, "+3")       &&
+            L[7]->OPC == OP65_STA && strcmp (L[7]->Arg, "sreg+1") == 0   &&
+            L[8]->OPC == OP65_LDA && ArgIs (L[8], B, "+2")       &&
+            L[9]->OPC == OP65_STA && strcmp (L[9]->Arg, "sreg") == 0     &&
+            L[10]->OPC == OP65_LDX && ArgIs (L[10], B, "+1")     &&
+            L[11]->OPC == OP65_LDA && ArgIs (L[11], B, "")       &&
+            (L[1]->AM == AM65_ZP || L[1]->AM == AM65_ABS)) {
+
+            /* Keep the final load if its flags are used */
+            int KeepLast = CE_UseLoadFlags (L[12]);
+            CS_DelEntries (S, I+6, KeepLast? 5 : 6);
+            ++Changes;
+        }
+
+        ++I;
+    }
+
     return Changes;
 }

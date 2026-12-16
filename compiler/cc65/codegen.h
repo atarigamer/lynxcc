@@ -93,6 +93,19 @@
 
 
 
+/* Register variable offsets at or above ZPLOC_BASE name a byte in the
+** "zplocals" zero page pool (auto locals the compiler promoted, see
+** design/LYNX_LLVMMOS_GAP_DESIGN.md G3) instead of a byte in "regbank".
+*/
+#define ZPLOC_BASE      0x100
+
+/* At most this many bytes of a function's zplocals are saved on the 6502
+** hardware stack (see F_AllocZpLocal); the rest go to the C stack.
+*/
+#define ZPLOCALS_HW_MAX 16
+
+
+
 /* Forward */
 struct StrBuf;
 
@@ -471,6 +484,15 @@ void g_zerobytes (unsigned Count);
 /* Output Count bytes of data initialized with zero */
 
 void g_initregister (unsigned Label, unsigned Reg, unsigned Size);
+
+const char* RegVarAddr (int RegOffs, int Delta);
+/* Return the assembler name of byte Delta of the register variable at
+** RegOffs, "regbank+N" or "zplocals+N". The result lives in a small ring of
+** static buffers, so up to four results may be used at the same time.
+*/
+
+int RegVarPoolOffs (int RegOffs);
+/* Return the offset of a register variable inside its own pool */
 /* Initialize a register variable from static initialization data */
 
 void g_initauto (unsigned Label, unsigned Size);

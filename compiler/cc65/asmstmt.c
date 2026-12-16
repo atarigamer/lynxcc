@@ -232,9 +232,7 @@ static void ParseGVarArg (StrBuf* T, unsigned Arg)
         SB_AppendChar (T, '_');
         SB_AppendStr (T, Sym->Name);
     } else if (Sym->Flags & SC_REGISTER) {
-        char Buf[32];
-        xsprintf (Buf, sizeof (Buf), "regbank+%d", Sym->V.R.RegOffs);
-        SB_AppendStr (T, Buf);
+        SB_AppendStr (T, RegVarAddr (Sym->V.R.RegOffs, 0));
     } else {
         /* Static variable */
         char Buf [16];

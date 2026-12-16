@@ -983,6 +983,11 @@ static void Primary (ExprDesc* E)
 
 
 
+static int IsUCharIndexForm (const ExprDesc* Expr);
+/* Unsigned-char index form check (design/LYNX_LLVMMOS_GAP_DESIGN.md G1) */
+
+
+
 static void ArrayRef (ExprDesc* Expr)
 /* Handle an array reference. This function needs a rewrite. */
 {
@@ -1156,6 +1161,46 @@ static void ArrayRef (ExprDesc* Expr)
 
         }
 
+    } else if (ConstBaseAddr && IsClassPtr (Expr->Type) &&
+               CheckedSizeOf (ElementType) == SIZEOF_CHAR &&
+               IsUCharIndexForm (&Subscript)) {
+
+        /* Byte array with a constant base, indexed by an unsigned char
+        ** variable plus or minus a constant: arr[j + c] is exactly
+        ** (arr + c)[j] for every j in 0..255 (16-bit address arithmetic,
+        ** no range assumption), so fold c into the base and index by the
+        ** byte variable alone. The peepholes then emit lda/sta arr+c,y
+        ** instead of a 16-bit add into ptr1. Only the code that loaded the
+        ** variable and added c is dropped; anything the subscript emitted
+        ** before it (comma operands, calls) stays.
+        ** See design/LYNX_LLVMMOS_GAP_DESIGN.md G1.
+        */
+        ExprDesc Var;
+        unsigned Flags = CF_CHAR | CF_UNSIGNED;
+
+        RemoveCode (&Subscript.IdxStart);
+
+        ED_Init (&Var);
+        Var.Flags = Subscript.IdxFlags;
+        Var.Name  = Subscript.IdxName;
+        Var.IVal  = Subscript.IdxIVal;
+        Var.Sym   = Subscript.IdxSym;
+        Var.Type  = type_uchar;
+
+        Expr->IVal += Subscript.IdxOffs;
+
+        /* Get a pointer to the array into the primary, add the variable */
+        LoadExpr (CF_NONE, Expr);
+        if (ED_IsLocStack (&Var)) {
+            g_addlocal (Flags, Var.IVal);
+        } else {
+            Flags |= GlobalModeFlags (&Var);
+            g_addstatic (Flags, Var.Name, Var.IVal);
+        }
+
+        /* The result is an expression in the primary */
+        ED_MakeRValExpr (Expr);
+
     } else {
 
         /* Array subscript is not constant. Load it into the primary */
@@ -1215,8 +1260,16 @@ static void ArrayRef (ExprDesc* Expr)
             ** subscript was not scaled, that is, if this was a byte array
             ** or pointer.
             */
+            /* g_addlocal/g_addstatic add a char operand ZERO-extended, so a
+            ** signed char subscript must not take this path: (arr+5)[s]
+            ** with s == -1 addressed arr+5+255. It keeps the generic path,
+            ** where LoadExpr already sign-extended it into AX. See
+            ** design/LYNX_LLVMMOS_GAP_DESIGN.md sec. 8.
+            */
             if ((ED_IsLocConst (&Subscript) || ED_IsLocStack (&Subscript)) &&
-                CheckedSizeOf (ElementType) == SIZEOF_CHAR) {
+                CheckedSizeOf (ElementType) == SIZEOF_CHAR &&
+                (CheckedSizeOf (Subscript.Type) != SIZEOF_CHAR ||
+                 IsSignUnsigned (Subscript.Type))) {
 
                 unsigned Flags;
 
@@ -2701,6 +2754,66 @@ static void hie9 (ExprDesc *Expr)
 
 
 
+static int IsUCharIndexVar (const ExprDesc* Expr)
+/* Return true if Expr is an unsigned char lvalue at a static, register or
+** stack location whose (zero-extended) value + a constant can index a byte
+** array directly as base+const,Y (design/LYNX_LLVMMOS_GAP_DESIGN.md G1).
+*/
+{
+    unsigned Loc = Expr->Flags & E_MASK_LOC;
+    return ED_IsLVal (Expr)                                   &&
+           (Loc == E_LOC_GLOBAL || Loc == E_LOC_STATIC        ||
+            Loc == E_LOC_REGISTER || Loc == E_LOC_STACK)      &&
+           !ED_IsBitField (Expr)                              &&
+           IsClassInt (Expr->Type)                            &&
+           SizeOf (Expr->Type) == SIZEOF_CHAR                 &&
+           IsSignUnsigned (Expr->Type)                        &&
+           !IsQualVolatile (Expr->Type);
+}
+
+
+
+static void SetUCharIndexForm (ExprDesc* Expr, const ExprDesc* Var,
+                               const CodeMark* Start, long Offs)
+/* Record on Expr (now an int rvalue in the primary) that it is exactly
+** (int) Var + Offs, computed by the code from Start to the current output
+** position. See IsUCharIndexVar.
+*/
+{
+    if (ED_IsRVal (Expr) && ED_IsLocExpr (Expr) && Expr->IVal == 0 &&
+        IsClassInt (Expr->Type) && SizeOf (Expr->Type) == SIZEOF_INT) {
+        Expr->IdxValid = 1;
+        Expr->IdxFlags = Var->Flags;
+        Expr->IdxName  = Var->Name;
+        Expr->IdxIVal  = Var->IVal;
+        Expr->IdxSym   = Var->Sym;
+        Expr->IdxOffs  = Offs;
+        Expr->IdxStart = *Start;
+        GetCodePos (&Expr->IdxEnd);
+    }
+}
+
+
+
+static int IsUCharIndexForm (const ExprDesc* Expr)
+/* Return true if Expr still is the index form recorded by
+** SetUCharIndexForm: nothing was emitted since and nothing changed its
+** value or type (an unsigned char cast, for example, is rejected here).
+*/
+{
+    CodeMark Here;
+
+    if (!Expr->IdxValid || !ED_IsRVal (Expr) || !ED_IsLocExpr (Expr) ||
+        Expr->IVal != 0 || ED_IsBitField (Expr) ||
+        !IsClassInt (Expr->Type) || SizeOf (Expr->Type) != SIZEOF_INT) {
+        return 0;
+    }
+    GetCodePos (&Here);
+    return Here.Pos == Expr->IdxEnd.Pos && Here.SP == Expr->IdxEnd.SP;
+}
+
+
+
 static void parseadd (ExprDesc* Expr)
 /* Parse an expression with the binary plus operator. Expr contains the
 ** unprocessed left hand side of the expression and will contain the
@@ -2713,9 +2826,15 @@ static void parseadd (ExprDesc* Expr)
     Type* lhst;                 /* Type of left hand side */
     Type* rhst;                 /* Type of right hand side */
     int LeftNonNeg;             /* lhs known >= 0 (see ExprIsNonNeg) */
+    ExprDesc IdxVar;            /* lhs, if an unsigned char index var (G1) */
+    CodeMark IdxStart;          /* Start of the lhs load (G1) */
+    int IdxCand;                /* lhs + const may be an index form (G1) */
 
     /* Skip the PLUS token */
     NextToken ();
+
+    /* The result is a new value: drop any index form the lhs carried */
+    Expr->IdxValid = 0;
 
     /* Remember if the lhs is known non-negative before it is loaded */
     LeftNonNeg = ExprIsNonNeg (Expr);
@@ -2843,6 +2962,11 @@ static void parseadd (ExprDesc* Expr)
     } else {
 
         /* Left hand side is not constant. Get the value onto the stack. */
+        IdxCand = IsUCharIndexVar (Expr);
+        if (IdxCand) {
+            IdxVar = *Expr;
+        }
+        GetCodePos (&IdxStart);
         LoadExpr (CF_NONE, Expr);              /* --> primary register */
         GetCodePos (&Mark);
         g_push (TypeOf (Expr->Type), 0);        /* --> stack */
@@ -2882,6 +3006,14 @@ static void parseadd (ExprDesc* Expr)
 
             /* Generate code for the add */
             g_inc (flags | CF_CONST, Expr2.IVal);
+
+            /* Result is a rvalue in primary register */
+            ED_MakeRValExpr (Expr);
+
+            /* uchar var + const: remember the index form (G1) */
+            if (IdxCand && IsClassInt (rhst)) {
+                SetUCharIndexForm (Expr, &IdxVar, &IdxStart, Expr2.IVal);
+            }
 
         } else {
 
@@ -2957,7 +3089,12 @@ static void parsesub (ExprDesc* Expr)
     CodeMark Mark1;             /* Save position of output queue */
     CodeMark Mark2;             /* Another position in the queue */
     int rscale;                 /* Scale factor for the result */
+    ExprDesc IdxVar;            /* lhs, if an unsigned char index var (G1) */
+    int IdxCand;                /* lhs - const may be an index form (G1) */
 
+
+    /* The result is a new value: drop any index form the lhs carried */
+    Expr->IdxValid = 0;
 
     /* lhs cannot be function or pointer to function */
     if (IsTypeFunc (Expr->Type) || IsTypeFuncPtr (Expr->Type)) {
@@ -2974,6 +3111,10 @@ static void parsesub (ExprDesc* Expr)
     rscale = 1;                 /* Scale by 1, that is, don't scale */
 
     /* Remember the output queue position, then bring the value onto the stack */
+    IdxCand = IsUCharIndexVar (Expr);
+    if (IdxCand) {
+        IdxVar = *Expr;
+    }
     GetCodePos (&Mark1);
     LoadExpr (CF_NONE, Expr);  /* --> primary register */
     GetCodePos (&Mark2);
@@ -3070,6 +3211,11 @@ static void parsesub (ExprDesc* Expr)
             /* Result is a rvalue in the primary register */
             ED_MakeRValExpr (Expr);
             ED_MarkAsUntested (Expr);
+
+            /* uchar var - const: remember the index form (G1) */
+            if (IdxCand && IsClassInt (lhst) && IsClassInt (rhst)) {
+                SetUCharIndexForm (Expr, &IdxVar, &Mark1, -Expr2.IVal);
+            }
 
         }
 

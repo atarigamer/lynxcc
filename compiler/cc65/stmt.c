@@ -513,6 +513,7 @@ static int CompoundStatement (void)
 
     /* Remember the stack at block entry */
     int OldStack = StackPtr;
+    unsigned OldZpOffs = CurrentFunc->ZpOffs;
     unsigned OldBlockStackSize = CollCount (&CurrentFunc->LocalsBlockStack);
 
     /* Enter a new lexical level */
@@ -544,6 +545,9 @@ static int CompoundStatement (void)
     }
 
     StackPtr = OldStack;
+
+    /* Hand the block's zplocals back for use by later blocks */
+    CurrentFunc->ZpOffs = OldZpOffs;
 
     /* Emit references to imports/exports for this block */
     EmitExternals ();

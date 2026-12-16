@@ -20,8 +20,17 @@ guarded divisors, masked subscripts, no uninitialized reads. The same
 source builds with cc65 (any -O) and with a host compiler (-DAUDIT_HOST)
 — except --suzy files, which use fork-only syntax and are marked no-host.
 
+Pointer walks (default on, --no-ptr turns them off): each function also
+gets two static byte buffers (16, 40 or 260 bytes, the last always crossing
+a page) and a few pointer-loop statements over them, drawn from a separate
+random stream: *d++ = *s++ copies (counted and to a terminator), strlen
+and strcmp shapes, two pointers walking towards each other with a swap,
+backwards walks with --p, p[i] indexing, a 16-bit element walk, and a
+pointer stepped on only one branch. Pointers are declared in inner blocks.
+Every access stays inside its buffer by construction (SEMANTICS.md).
+
 Usage:
-    lynxsmith.py --seed N [--funcs M] [--out DIR] [--suzy]
+    lynxsmith.py --seed N [--funcs M] [--out DIR] [--suzy] [--no-ptr]
 
 Same seed, same files, byte for byte — a CI stage can pin a seed and any
 find is reproducible from the seed alone.
@@ -49,9 +58,11 @@ def dbits(t):
 
 
 class Fn:
-    def __init__(self, name, rng, suzy):
+    def __init__(self, name, rng, suzy, prng=None):
         self.name = name
         self.rng = rng
+        self.prng = prng        # pointer-walk stream (None: --no-ptr)
+        self.bufs = []          # (name, size)  u8 pointer-walk buffers
         self.suzy = suzy
         self.vars = []          # (name, type)  scalars
         self.arrs = []          # (name, type, size)  size is a power of two
@@ -175,6 +186,108 @@ class Fn:
         n, t = self.rng.choice(self.vars)
         return "%s%s = %s;" % (indent, n, self.typed(t, 1))
 
+    # ---- pointer walks (separate stream, see module doc) -----------------
+
+    def ptr_decl(self):
+        r = self.prng
+        for i in range(2):
+            size = r.choices([16, 40, 260], [0.45, 0.4, 0.15])[0]
+            n = "pb%d" % i
+            self.bufs.append((n, size))
+            init = ", ".join("0x%02Xu" % r.getrandbits(8) for _ in range(size))
+            self.decl.append("    static u8 %s[%d] = { %s };" % (n, size, init))
+        self.decl.append("    static u16 pw[8] = { %s };" % ", ".join(
+            "0x%04Xu" % r.getrandbits(16) for _ in range(8)))
+
+    def span(self, size):
+        """A count K >= 1 and an offset o with o + K < size."""
+        r = self.prng
+        k = r.randint(1, size - 2) if r.random() < 0.5 else \
+            r.randint(1, min(size - 2, 12))
+        o = r.randint(0, size - 1 - k)
+        return k, o
+
+    def ptr_stmt(self):
+        r = self.prng
+        (a, sa), (b, sb) = self.bufs[0], self.bufs[r.randrange(2)]
+        if r.random() < 0.5:
+            (a, sa), (b, sb) = (b, sb), (a, sa)
+        sv, st = r.choice(self.vars)
+        sval = "(u8) %s" % sv
+        dst = r.choice([v for v in self.vars])
+        dn, dt = dst
+        c = r.randrange(9)
+        if c == 0:      # counted copy, optionally with a value mixed in
+            k, od = self.span(sa)
+            _, osrc = k, r.randint(0, sb - 1 - min(k, sb - 2))
+            k = min(k, sb - 1 - osrc)
+            mix = r.choice(["*s++", "(u8) (*s++ + %s)" % sval,
+                            "(u8) (*s++ ^ %s)" % sval])
+            cnt = r.choice(["u8", "u16"]) if k < 256 else "u16"
+            return ("    { u8* d = %s + %d; const u8* s = %s + %d; %s n = %du;\n"
+                    "      while (n--) *d++ = %s; }"
+                    % (a, od, b, osrc, cnt, k, mix))
+        if c == 1:      # copy up to and including a terminator
+            k, osrc = self.span(sb)
+            od = r.randint(0, sa - 1 - min(k, sa - 1))
+            k = min(k, sa - od)
+            if a == b and od > osrc:
+                # d ahead of s in one buffer would overwrite the terminator
+                # before s reads it; d behind s only writes bytes s has read
+                od, osrc = osrc, od
+            return ("    { u8* d = %s + %d; const u8* s = %s + %d;\n"
+                    "      %s[%d] = 0; while ((*d++ = *s++) != 0) ; %s = (%s) (d - %s); }"
+                    % (a, od, b, osrc, b, osrc + k - 1, dn, dt, a))
+        if c == 2:      # strlen shape
+            k, o = self.span(sa)
+            return ("    { const u8* p = %s + %d; %s[%d] = 0;\n"
+                    "      while (*p) ++p; %s = (%s) (p - (%s + %d)); }"
+                    % (a, o, a, o + k, dn, dt, a, o))
+        if c == 3:      # strcmp shape, bounded
+            k = r.randint(1, min(sa, sb) - 2)
+            oa = r.randint(0, sa - 1 - k)
+            ob = r.randint(0, sb - 1 - k)
+            return ("    { const u8* x = %s + %d; const u8* y = %s + %d; u8 n = %du;\n"
+                    "      while (n && *x == *y) { ++x; ++y; --n; }\n"
+                    "      %s = (%s) (u16) ((u16) *x - (u16) *y); }"
+                    % (a, oa, b, ob, min(k, 255), dn, dt))
+        if c == 4:      # reverse: two pointers towards each other
+            k, o = self.span(sa)
+            return ("    { u8* s = %s + %d; u8* e = %s + %d;\n"
+                    "      while (s < e) { u8 t = *s; *s++ = *e; *e-- = t; } }"
+                    % (a, o, a, o + k))
+        if c == 5:      # backwards walk with predecrement
+            k, o = self.span(sa)
+            return ("    { u8* p = %s + %d; while (p != %s + %d) { --p; *p ^= %s; } }"
+                    % (a, o + k, a, o, sval))
+        if c == 6:      # p[i] with a byte index
+            k, o = self.span(sa)
+            k = min(k, 255)
+            return ("    { u8* p = %s + %d; u8 i; for (i = 0; i < %du; ++i) p[i] = (u8) (p[i] + i + %s); }"
+                    % (a, o, k, sval))
+        if c == 7:      # 16-bit elements
+            k = r.randint(1, 8)
+            return ("    { const u16* p = pw; u16 acc = 0; u8 n = %du;\n"
+                    "      while (n--) acc = (u16) (acc + *p++); %s = (%s) acc; }"
+                    % (k, dn, dt))
+        # c == 8: one pointer steps on only one branch
+        k = r.randint(1, min(sa, sb) - 2)
+        oa = r.randint(0, sa - 1 - k)
+        ob = r.randint(0, sb - 1 - k)
+        return ("    { u8* d = %s + %d; const u8* s = %s + %d; u8 n = %du;\n"
+                "      while (n--) { if (*s & 1u) *d++ = *s; ++s; } %s = (%s) (d - %s); }"
+                % (a, oa, b, ob, min(k, 255), dn, dt, a))
+
+    def ptr_fold(self):
+        out = []
+        for n, size in self.bufs:
+            self.tmp += 1
+            it = "it%d" % self.tmp
+            out.append("    { u16 h = 0; u16 %s; for (%s = 0; %s < %du; ++%s)\n"
+                       "        h = (u16) (h * 31u + %s[%s]); crc = crcstep (crc, (u32) h); }"
+                       % (it, it, it, size, it, n, it))
+        return out
+
     def suzy_stmts(self):
         """Suzy-operator statements next to their software-C twins."""
         r = self.rng
@@ -210,6 +323,10 @@ class Fn:
         self.fix_decl()
         n_stmt = r.randint(8, 16)
         stmts = [self.stmt() for _ in range(n_stmt)]
+        if self.prng is not None:
+            self.ptr_decl()
+            for _ in range(self.prng.randint(2, 5)):
+                stmts.insert(self.prng.randint(0, len(stmts)), self.ptr_stmt())
         fold = []
         for n, t in self.vars:
             u = "u%d" % TYPES[t][0]
@@ -221,6 +338,8 @@ class Fn:
             fold.append("    { u8 %s; for (%s = 0; %s < %du; ++%s)\n"
                         "        crc = crcstep (crc, (u32) (%s) %s[%s]); }"
                         % (it, it, it, size, it, u, n, it))
+        if self.prng is not None:
+            fold += self.ptr_fold()
         lines = []
         if self.suzy:
             lines.append("/* no-host: generated in --suzy mode "
@@ -250,6 +369,9 @@ def main(argv):
     ap.add_argument("--funcs", type=int, default=8)
     ap.add_argument("--out", default=None)
     ap.add_argument("--suzy", action="store_true")
+    ap.add_argument("--no-ptr", action="store_true",
+                    help="no pointer walks (the generator's output before "
+                         "they were added, byte for byte)")
     args = ap.parse_args(argv)
 
     out = args.out or os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -259,7 +381,9 @@ def main(argv):
     for i in range(args.funcs):
         rng = random.Random((args.seed << 8) ^ i ^ (0x515A if args.suzy else 0))
         name = "fs%d_%d%s" % (args.seed, i, "s" if args.suzy else "")
-        fn = Fn("t_" + name, rng, args.suzy)
+        prng = None if args.no_ptr else \
+            random.Random((args.seed << 8) ^ i ^ 0x50545200)
+        fn = Fn("t_" + name, rng, args.suzy, prng)
         path = os.path.join(out, name + ".c")
         with open(path, "w") as f:
             f.write(fn.emit())

@@ -81,6 +81,10 @@ literal operand (`$FC04`, `$FC04+1`). RAM variables are always symbols
   touches memory or calls code (`RangeAccessesMemory`).
 - `OptShift5` skips its right-shift forms (`lsr`/`asr` by 1) for I/O stores;
   its left-shift form already stores the low byte first.
+- `OptStore6` (added with the llvm-mos-inspired optimisations, merged
+  2026-12-16) removes the reload of a long that was just stored. It does
+  not reorder stores, but it skips longs stored to an I/O address, because a
+  hardware register can read back something other than what was written.
 
 Stores through a pointer (`sta (ptr1),y`) are not covered by the predicate,
 and do not need to be: none of the four passes can reorder an indirect pair

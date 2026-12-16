@@ -26,6 +26,7 @@ See doc/licenses.html.
 <li class="lvl1"><a href="#sect-tgi-deprecation">6. TGI Deprecation</a></li>
 <li class="lvl1"><a href="#sect-eeprom-rename">7. EEPROM API rename</a></li>
 <li class="lvl1"><a href="#sect-defpalette">8. Default palette no longer auto-loaded</a></li>
+<li class="lvl1"><a href="#sect-zplocals">9. Zero page locals</a></li>
 </ul></nav>
 <h2 id="sect-1">1. Overview</h2>
 <p><strong>lynxcc</strong> is not a drop-in upstream cc65: it is the <strong>Lynx Game Development
@@ -272,6 +273,60 @@ gfx_setdefpalette ();       /* restore the historical 16-colour default */</pre>
 <code>gfx_setpalette (gfx_getdefpalette ())</code> to force the default, replace it with
 the shorter <code>gfx_setdefpalette ()</code>, which loads the same table without exposing
 the pointer. All bundled examples were retrofitted this way.</p>
+<h2 id="sect-zplocals">9. Zero page locals</h2>
+<p>Since the llvm-mos-inspired optimisations were merged (December 2026,
+see <a href="history.html#sect-4">history &sect;4</a>), the compiler keeps busy local variables in a 32 byte zero page pool
+when register variables are enabled (<code>-Or</code>, see
+<a href="cc65.html#zp-locals">cc65 &sect;9.1</a>). Ordinary C code needs no
+changes. Check these points if your project does any of the following:</p>
+<ul>
+<li><strong>Uses zero page addresses <code>$E0</code>&ndash;<code>$FF</code>
+  directly</strong>, from assembly or through constants. Those 32 bytes now
+  belong to the pool. Move such variables below <code>$E0</code>, or build with
+  <code>--zp-locals&nbsp;0</code>, which turns the pool off. The space for
+  <code>__zeropage</code> variables, <code>EXTZP</code> and <code>APPZP</code> is
+  correspondingly 32 bytes smaller, so a project that was close to the limit
+  may now get a <code>ZEROPAGE</code> overflow from <code>ld65</code>.</li>
+<li><strong>Has its own linker configuration.</strong> A <code>.cfg</code>
+  copied from an older lynxcc or from upstream fails to link with
+  <code>Missing memory area assignment for segment 'ZPLOCALS'</code>. Shrink the
+  <code>ZP</code> area to <code>size&nbsp;=&nbsp;$00E0</code> and add the pool
+  area and segment, as in the bundled <code>cfg/lynx*.cfg</code>:
+<pre class="verb">MEMORY {
+    ZP:     file = "", define = yes, start = $0000, size = $00E0;
+    ZPLOC:  file = "", start = $00E0, size = $0020;
+    ...
+}
+SEGMENTS {
+    ZPLOCALS:  load = ZPLOC,  type = zp,  optional = yes;
+    ...
+}</pre></li>
+<li><strong>Calls assembly from C.</strong> Assembly routines must not change
+  the <code>zplocals</code> bytes, the same rule as for <code>regbank</code>.
+  Routines that only use <code>ptr1</code>&ndash;<code>ptr4</code>,
+  <code>tmp1</code>&ndash;<code>tmp4</code>, <code>sreg</code> and their own
+  zero page are unaffected.</li>
+<li><strong>Relies on the size of <code>jmp_buf</code>.</strong>
+  <code>setjmp</code> now also saves the pool, so <code>jmp_buf</code> grew from 5
+  to 37 bytes. Rebuild everything that uses <code>&lt;setjmp.h&gt;</code>; code
+  that hard-codes the old size must be updated.</li>
+<li><strong>Is close to the 6502 hardware stack limit.</strong> A function that
+  uses the pool pushes up to 16 bytes on the hardware stack while it runs
+  (not a function that calls itself directly). Very deep call chains, or
+  <code>--check-stack</code> builds near the limit, may need
+  <code>--zp-locals&nbsp;0</code>; see <a href="memory.html">Memory</a>.</li>
+<li><strong>Needs more than 384 bytes of C stack.</strong> The default
+  <code>__STACKSIZE__</code> in the bundled configs went from <code>$0400</code>
+  (1&nbsp;KB) to <code>$0180</code> (384 bytes), which frees 640 bytes for code,
+  data and heap. The bundled examples use at most 77 bytes. A program with
+  large local arrays or deep recursion can get the old size back with
+  <code>-Wl&nbsp;--define,__STACKSIZE__=$0400</code> or a value in its own
+  <code>.cfg</code> (see <a href="memory.html#sect-3-1">Memory &sect;3.1</a>).</li>
+<li><strong>Times things with busy-wait loops.</strong> Generated code is up to
+  about three times faster, so delays built from empty loops get shorter and
+  game loops not locked to the display run more iterations per frame. Pace
+  with the vertical blank or a timer instead.</li>
+</ul>
 </article></main><site-foot></site-foot>
 <script src="doc.js"></script>
 </body></html>

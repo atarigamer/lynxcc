@@ -14,8 +14,8 @@
 ** / L: ... txa", which reads X on the branch path while it still holds the
 ** lhs' ldx #$00. Inlining the tosorax removed that lhs load (the linear
 ** "changed before used" scan saw ldx #$01 first), so X was stale on the
-** bcc path. Found as lynxsmith seeds 12/19/28 divergences; see
-** doc/compilerbugs.html.
+** bcc path. Found as lynxsmith seeds 12/18/19/28 divergences; see
+** doc/compilerbugs.html and design/LYNX_LLVMMOS_GAP_DESIGN.md sec. 10.
 */
 
 #include "audit.h"

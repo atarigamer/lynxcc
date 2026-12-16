@@ -997,7 +997,14 @@ unsigned OptCondBranches2 (CodeSeg* S)
             !CE_HasLabel (E)                    &&
             (N = CS_GetNextEntry (S, I)) != 0   &&
             (N->Info & OF_ZBRA) != 0            &&
+            !CE_HasLabel (N)                    &&
             !RegAUsed (S, I+1)) {
+
+            /* The branch must not carry a label: another path that jumps
+            ** there has no "rol a" in front, so its Z flag can't become a
+            ** carry test (inherited from cc65; hit by the G4 inline
+            ** compares, design/LYNX_LLVMMOS_GAP_DESIGN.md sec. 12).
+            */
 
             /* Replace the branch condition */
             switch (GetBranchCond (N->OPC)) {

@@ -49,6 +49,7 @@
 #include "global.h"
 #include "loadexpr.h"
 #include "locals.h"
+#include "zplocals.h"
 #include "stackptr.h"
 #include "symtab.h"
 #include "typeconv.h"
@@ -108,9 +109,14 @@ static void ParseRegisterDecl (Declaration* Decl, int Reg)
     /* Get the size of the variable */
     unsigned Size = SizeOf (Decl->Type);
 
-    /* Save the current contents of the register variable on stack */
-    F_AllocLocalSpace (CurrentFunc);
-    g_save_regvars (Reg, Size);
+    /* Save the current contents of the register variable on stack. Most
+    ** zplocals are saved once for the whole function instead (see
+    ** F_AllocZpLocal).
+    */
+    if (Reg < ZPLOC_BASE || !CurrentFunc->ZpLastHw) {
+        F_AllocLocalSpace (CurrentFunc);
+        g_save_regvars (Reg, Size);
+    }
 
     /* Add the symbol to the symbol table. We do that now, because for register
     ** variables the current stack pointer is implicitly used as location for
@@ -469,6 +475,17 @@ static void ParseOneDecl (const DeclSpec* Spec)
             (Reg = F_AllocRegVar (CurrentFunc, Decl.Type)) < 0) {
             /* No space for this register variable, convert to auto */
             Decl.StorageClass = (Decl.StorageClass & ~SC_REGISTER) | SC_AUTO;
+        }
+
+        /* Promote an auto variable into the zplocals zero page pool if the
+        ** scan of the function body allows it (see zplocals.c).
+        */
+        if ((Decl.StorageClass & SC_AUTO) == SC_AUTO                    &&
+            (Decl.StorageClass & SC_REGISTER) == 0                      &&
+            !IS_Get (&StaticLocals)                                     &&
+            ZpL_IsCandidate (Decl.Ident, Decl.Type, 0)                  &&
+            (Reg = F_AllocZpLocal (CurrentFunc, Decl.Type)) >= 0) {
+            Decl.StorageClass = (Decl.StorageClass & ~SC_AUTO) | SC_REGISTER;
         }
 
         /* Check the variable type */

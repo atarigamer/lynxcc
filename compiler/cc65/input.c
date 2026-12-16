@@ -102,6 +102,11 @@ static Collection AFiles = STATIC_COLLECTION_INITIALIZER;
 /* Input stack used when preprocessing. */
 static Collection InputStack = STATIC_COLLECTION_INITIALIZER;
 
+/* While lines read ahead by the scanner are replayed, the open files are
+** already past them. This line info then names the line being replayed.
+*/
+static LineInfo* ReplayLI = 0;
+
 
 
 /*****************************************************************************/
@@ -435,10 +440,29 @@ StrBuf* InitLine (StrBuf* Buf)
 
 
 
+void SetReplayLineInfo (LineInfo* LI)
+/* Report LI as the current file and line until the next NextLine call.
+** Pass NULL to report the position of the open input files again.
+*/
+{
+    if (LI) {
+        UseLineInfo (LI);
+    }
+    if (ReplayLI) {
+        ReleaseLineInfo (ReplayLI);
+    }
+    ReplayLI = LI;
+}
+
+
+
 int NextLine (void)
 /* Get a line from the current input. Returns 0 on end of file. */
 {
     AFile*      Input;
+
+    /* Reading real input ends any replay */
+    SetReplayLineInfo (0);
 
     /* Clear the current line */
     ClearLine ();
@@ -535,6 +559,9 @@ const char* GetCurrentFile (void)
 /* Return the name of the current input file */
 {
     unsigned AFileCount = CollCount (&AFiles);
+    if (ReplayLI) {
+        return GetInputName (ReplayLI);
+    }
     if (AFileCount > 0) {
         const AFile* AF = (const AFile*) CollAt (&AFiles, AFileCount-1);
         return AF->Input->Name;
@@ -556,6 +583,9 @@ unsigned GetCurrentLine (void)
 /* Return the line number in the current input file */
 {
     unsigned AFileCount = CollCount (&AFiles);
+    if (ReplayLI) {
+        return GetInputLine (ReplayLI);
+    }
     if (AFileCount > 0) {
         const AFile* AF = (const AFile*) CollAt (&AFiles, AFileCount-1);
         return AF->Line;

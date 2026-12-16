@@ -6637,6 +6637,14 @@ be used in presence of a prototype.</p>
 <p><code>setjmp</code> is actually a macro as required by the ISO standard.</p>
 </li>
 <li>
+<p>A <code>jmp_buf</code> is 37 bytes: the C and CPU stack state plus a copy
+of the 32 byte <code>zplocals</code> zero page pool, which
+<code><a href="#longjmp">longjmp</a></code> restores so that functions between
+the two calls get their zero page locals back (see
+<a href="cc65.html#zp-locals">cc65 &sect;9.1</a>). Using <code>setjmp</code>
+therefore links the pool at <code>$E0</code>&ndash;<code>$FF</code>.</p>
+</li>
+<li>
 <p><code>setjmp</code> will not save the signal context.</p>
 </li>
 </ul>

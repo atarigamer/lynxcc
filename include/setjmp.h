@@ -38,7 +38,12 @@
 
 
 
-typedef char jmp_buf [5];
+/* 5 bytes of C and CPU stack state plus a copy of the 32 byte zero page pool
+** that holds locals promoted by the compiler (cc65 --zp-locals, see
+** design/LYNX_LLVMMOS_GAP_DESIGN.md G3). longjmp restores the pool so that
+** functions between setjmp and longjmp see their promoted locals again.
+*/
+typedef char jmp_buf [5 + 32];
 
 
 

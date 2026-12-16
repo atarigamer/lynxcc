@@ -80,6 +80,55 @@ stock cc65 2.19. The full design, measurements, and verification plan are in
   practice and is purely an internal optimization; see the design document,
   section 2.7.</p>
 </dd>
+<dt>Byte arrays indexed by <code>unsigned&nbsp;char</code> plus a constant</dt>
+<dd>
+<p><code>arr[j&nbsp;+&nbsp;1]</code> or <code>arr[j&nbsp;-&nbsp;2]</code>, where
+  <code>arr</code> is a byte array and <code>j</code> an
+  <code>unsigned&nbsp;char</code> variable, compiles to a single indexed access
+  (<code>ldy&nbsp;j</code> / <code>lda&nbsp;_arr+1,y</code>), the same shape as
+  <code>arr[j]</code>. Previously the index was computed as a 16-bit
+  <code>int</code> into a zero-page pointer. The result is exact for every
+  value of <code>j</code>, so nothing is assumed about its range; a
+  <code>signed&nbsp;char</code> index or an explicit
+  <code>(unsigned&nbsp;char)</code> cast of the sum keeps the general code. Part
+  of the llvm-mos gap work, <code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code> G1.</p>
+</dd>
+<dt>Inline compares of two <code>unsigned&nbsp;char</code> values</dt>
+<dd>
+<p>A relational compare such as <code>a[i]&nbsp;&lt;&nbsp;a[j]</code> or
+  <code>*p&nbsp;&gt;=&nbsp;*q</code>, where both sides are
+  <code>unsigned&nbsp;char</code>, is done as a single 8-bit
+  <code>cmp</code> against a zero-page copy of the left side, even when the
+  right side is an indexed or pointer read. Previously only simple right
+  sides (a constant, a variable) avoided the runtime compare routine
+  (<code>tosicmp</code>, about 50 cycles). Part of the llvm-mos gap work,
+  <code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code> G2.</p>
+</dd>
+<dt>Hot locals and parameters in zero page</dt>
+<dd>
+<p>With <code>-Or</code>, frequently used <code>auto</code> integer and
+  pointer locals (also in inner blocks), and parameters used inside loops, are kept in a 32 byte
+  zero page pool at <code>$E0</code>&ndash;<code>$FF</code> instead of on the
+  C stack, as if they had been declared <code>register</code>. A variable whose
+  address is taken anywhere in the function stays on the stack; the compiler
+  reads each function body ahead to find out. <code>--zp-locals&nbsp;n</code>
+  limits the pool use (0 turns it off). See
+  <a href="cc65.html#zp-locals">cc65 &sect;9.1</a> and
+  <code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code> G3.</p>
+</dd>
+<dt>Inline compares of a byte against a computed <code>int</code></dt>
+<dd>
+<p>A relational compare whose left side is an <code>unsigned&nbsp;char</code>
+  and whose right side is a computed <code>int</code> or
+  <code>unsigned</code>, such as <code>j&nbsp;&lt;&nbsp;63&nbsp;-&nbsp;i</code>,
+  is done inline: the right side&rsquo;s high byte is tested first (a
+  non-zero high byte decides the compare), otherwise one 8-bit
+  <code>cmp</code>. It used to go through the runtime compare routine.
+  <code>x&nbsp;^=&nbsp;(unsigned)&nbsp;*p++&nbsp;&lt;&lt;&nbsp;8</code> and
+  similar add/and/or/xor whose right side stores to another variable are
+  inlined too. Part of the llvm-mos gap work,
+  <code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code> G4.</p>
+</dd>
 </dl>
 <h2 id="sect-2">2. Limitations</h2>
 <dl>

@@ -156,6 +156,18 @@ LineInfo* GetCurLineInfo (void)
 
 
 
+void SetCurLineInfo (LineInfo* LI)
+/* Make LI the current line info. Used when lines read ahead are replayed. */
+{
+    UseLineInfo (LI);
+    if (CurLineInfo) {
+        ReleaseLineInfo (CurLineInfo);
+    }
+    CurLineInfo = LI;
+}
+
+
+
 void UpdateLineInfo (struct IFile* F, unsigned LineNum, const StrBuf* Line)
 /* Update the line info - called if a new line is read */
 {

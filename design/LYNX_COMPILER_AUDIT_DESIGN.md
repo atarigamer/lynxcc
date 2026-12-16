@@ -86,6 +86,14 @@ cc65 subset:
 - UB avoidance by construction: unsigned wrap where overflow possible,
   masked shift counts, guarded division, no out-of-bounds indexing
 - every function folds its results into a running CRC; determinism required
+- pointer walks (added 2026-12-16, after a `*d++ = *s++` miscompile on the
+  optimiser branch that the generator could not produce): counted and
+  terminator copies, strlen/strcmp shapes, a two-pointer reverse, backwards
+  walks, `p[i]`, 16-bit elements, a pointer stepped on one branch only,
+  over buffers that cross a page; pointers declared in inner blocks so they
+  also land in the zplocals pool. `--no-ptr` turns them off. With them a
+  40-function file set overflows the sim65 memory map at O0: run seeds in
+  chunks of 10 files (GearLynx: 6).
 
 Second oracle: the same source twin-compiled with host cc. The generator
 emits explicit casts on every operation so 16-bit cc65 semantics and host
@@ -401,3 +409,18 @@ assembly with and without the last culprit: the deleted or changed
 instruction points at the real fault. And a reduced generated function
 keeps its redundant casts, because they decide the instruction sequence
 the optimizer sees; tidying them away usually hides the bug.
+
+## 12. sim65 executor addendum (2026-12-15)
+
+The audit no longer needs GearLynx to execute. `differential.py --backend`
+picks the executor: `emu` (GearLynx, as before), `sim` (the vendored upstream
+cc65 `sim65` in `tests/emu/sim65/`, 65C02 mode) or `auto` (default: GearLynx
+when its binary and BIOS are present, else sim65). A sim batch compiles the
+same `.s` at every level and links it with `lib/lynx.lib` plus a sim crt0, so
+the code and runtime under test are the Lynx ones; only startup differs. The
+driver writes the CRC table to stdout through sim65's paravirt `write`
+hook (`harness/simrun.py` parses it). Files using the Suzy operators are
+skipped on sim (`cartbuild.needs_suzy()`), since sim65 has no Suzy; they still
+run on GearLynx. `tests/run.sh` builds sim65 before the audit stage. Built
+for the optimiser work in `design/LYNX_LLVMMOS_GAP_DESIGN.md`, where every
+pass change is gated on this audit plus the benchmark checksums.

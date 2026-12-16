@@ -7,7 +7,9 @@
 
         .export         _longjmp
         .import         popptr1
-        .importzp       sp, ptr1, ptr2
+        .importzp       sp, ptr1, ptr2, zplocals
+
+        .include        "zeropage.inc"
 
 _longjmp:
         sta     ptr2            ; Save retval
@@ -17,7 +19,17 @@ _longjmp:
         inc     ptr2            ; 0 is illegal, according to the standard ...
                                 ; ... and, must be replaced by 1
 @L1:    jsr     popptr1         ; get buf
-        ; ldy     #0            is guaranteed by popptr1
+
+; Restore the zero page pool for promoted locals from jmp_buf[5..]
+
+        ldy     #5+zplocalssize-1
+        ldx     #zplocalssize-1
+@L2:    lda     (ptr1),y
+        sta     zplocals,x
+        dey
+        dex
+        bpl     @L2
+        ldy     #0
 
 ; Get the old parameter stack
 

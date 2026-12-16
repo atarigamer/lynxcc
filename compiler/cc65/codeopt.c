@@ -842,6 +842,7 @@ static OptFunc DOptStore2       = { OptStore2,       "OptStore2",       115, 0, 
 static OptFunc DOptStore3       = { OptStore3,       "OptStore3",       120, 0, 0, 0, 0, 0 };
 static OptFunc DOptStore4       = { OptStore4,       "OptStore4",        50, 0, 0, 0, 0, 0 };
 static OptFunc DOptStore5       = { OptStore5,       "OptStore5",       100, 0, 0, 0, 0, 0 };
+static OptFunc DOptStore6       = { OptStore6,       "OptStore6",         0, 0, 0, 0, 0, 0 };
 static OptFunc DOptStoreLoad    = { OptStoreLoad,    "OptStoreLoad",      0, 0, 0, 0, 0, 0 };
 static OptFunc DOptSub1         = { OptSub1,         "OptSub1",         100, 0, 0, 0, 0, 0 };
 static OptFunc DOptSub2         = { OptSub2,         "OptSub2",         100, 0, 0, 0, 0, 0 };
@@ -945,6 +946,7 @@ static OptFunc* OptFuncs[] = {
     &DOptStore3,
     &DOptStore4,
     &DOptStore5,
+    &DOptStore6,
     &DOptStoreLoad,
     &DOptSub1,
     &DOptSub2,
@@ -1365,6 +1367,7 @@ static unsigned RunOptGroup3 (CodeSeg* S)
         C += RunOptFunc (S, &DOptTransfers4, 1);
         C += RunOptFunc (S, &DOptStore1, 1);
         C += RunOptFunc (S, &DOptStore5, 1);
+        C += RunOptFunc (S, &DOptStore6, 1);
         C += RunOptFunc (S, &DOptPushPop, 1);
         C += RunOptFunc (S, &DOptPrecalc, 1);
 

@@ -51,6 +51,7 @@
 #include "stmt.h"
 #include "symtab.h"
 #include "function.h"
+#include "zplocals.h"
 
 
 
@@ -85,6 +86,11 @@ static Function* NewFunction (struct SymEntry* Sym)
     F->RetLab     = GetLocalLabel ();
     F->TopLevelSP = 0;
     F->RegOffs    = RegisterSpace;
+    F->ZpOffs     = ZpLocalsSize;
+    F->ZpHwTop    = ZpLocalsSize;
+    F->ZpHwLow    = ZpLocalsSize;
+    F->ZpHwOpen   = 0;
+    F->ZpLastHw   = 0;
     F->Flags      = IsTypeVoid (F->ReturnType) ? FF_VOID_RETURN : FF_NONE;
 
     InitCollection (&F->LocalsBlockStack);
@@ -249,6 +255,50 @@ void F_AllocLocalSpace (Function* F)
 
 
 
+int F_AllocZpLocal (Function* F, const Type* Type)
+/* Allocate space in the zplocals zero page pool for an auto variable or
+** parameter the compiler promotes. Return its register offset (at least
+** ZPLOC_BASE), or -1 if the pool is full. F->ZpLastHw tells whether the
+** caller must save the old pool contents itself (0) or whether they are
+** saved on the hardware stack for the whole function (1, see
+** F_SaveZpHw).
+*/
+{
+    unsigned Size = CheckedSizeOf (Type);
+    int      Inner = GetLexicalLevel () > LEX_LEVEL_FUNCTION;
+
+    F->ZpLastHw = 0;
+    if (F->ZpOffs < Size) {
+        return -1;
+    }
+
+    /* Locals (not parameters) are saved together on the hardware stack while
+    ** the bytes saved that way stay within ZPLOCALS_HW_MAX. Inner block
+    ** locals can only be saved that way. Blocks that are left hand their
+    ** bytes back (see stmt.c), so sibling blocks share them.
+    */
+    if (F->ZpHwOpen && F->ZpHwTop - (F->ZpOffs - Size) <= ZPLOCALS_HW_MAX) {
+        F->ZpOffs -= Size;
+        if (F->ZpOffs < F->ZpHwLow) {
+            F->ZpHwLow = F->ZpOffs;
+        }
+        F->ZpLastHw = 1;
+        return ZPLOC_BASE + (int) F->ZpOffs;
+    }
+    if (Inner) {
+        return -1;
+    }
+
+    /* Saved one by one on the C stack like a register variable. The hw
+    ** stack range must stay contiguous, so it is closed from now on.
+    */
+    F->ZpHwOpen = 0;
+    F->ZpOffs -= Size;
+    return ZPLOC_BASE + (int) F->ZpOffs;
+}
+
+
+
 int F_AllocRegVar (Function* F, const Type* Type)
 /* Allocate a register variable for the given variable type. If the allocation
 ** was successful, return the offset of the register variable in the register
@@ -278,13 +328,113 @@ int F_AllocRegVar (Function* F, const Type* Type)
 
 
 
+static void F_SaveZpHw (Function* F, const CodeMark* Entry)
+/* Locals in the zplocals pool saved on the hardware stack use the bytes
+** ZpHwLow up to ZpHwTop. Save them at Entry (the start of the body; the code
+** is generated now and moved there) and restore them here, at the function
+** exit. The hardware stack leaves the C stack layout, which the code between
+** Entry and here already relies on, unchanged.
+*/
+{
+    unsigned Low   = F->ZpHwLow;
+    unsigned Bytes = F->ZpHwTop - Low;
+    int      Keep  = !F_HasVoidReturn (F);
+    CodeMark Start, End;
+    unsigned I;
+
+    if (Bytes == 0) {
+        return;
+    }
+
+    /* Restore at the exit, keeping the return value in A (and X) */
+    if (Bytes <= 4) {
+        if (Keep) {
+            AddCodeLine ("tay");
+        }
+        for (I = 0; I < Bytes; ++I) {
+            AddCodeLine ("pla");
+            AddCodeLine ("sta %s", RegVarAddr (ZPLOC_BASE + Low + I, 0));
+        }
+        if (Keep) {
+            AddCodeLine ("tya");
+        }
+    } else {
+        unsigned Label = GetLocalLabel ();
+        if (Keep) {
+            AddCodeLine ("sta tmp1");
+            AddCodeLine ("stx tmp2");
+        }
+        AddCodeLine ("ldx #$00");
+        g_defcodelabel (Label);
+        AddCodeLine ("pla");
+        AddCodeLine ("sta %s,x", RegVarAddr (ZPLOC_BASE + Low, 0));
+        AddCodeLine ("inx");
+        AddCodeLine ("cpx #$%02X", Bytes);
+        AddCodeLine ("bne %s", LocalLabelName (Label));
+        if (Keep) {
+            AddCodeLine ("ldx tmp2");
+            AddCodeLine ("lda tmp1");
+        }
+    }
+
+    /* Save at the entry: the highest byte first, so Low comes off first */
+    GetCodePos (&Start);
+    if (Bytes <= 4) {
+        for (I = Bytes; I-- > 0; ) {
+            AddCodeLine ("lda %s", RegVarAddr (ZPLOC_BASE + Low + I, 0));
+            AddCodeLine ("pha");
+        }
+    } else {
+        unsigned Label = GetLocalLabel ();
+        AddCodeLine ("ldx #$%02X", Bytes);
+        g_defcodelabel (Label);
+        AddCodeLine ("lda %s,x", RegVarAddr (ZPLOC_BASE + Low, -1));
+        AddCodeLine ("pha");
+        AddCodeLine ("dex");
+        AddCodeLine ("bne %s", LocalLabelName (Label));
+    }
+    GetCodePos (&End);
+    MoveCode (&Start, &End, Entry);
+}
+
+
+
+static int IsStackSavedRegVar (const Function* F, const SymEntry* Sym)
+/* Return true for a register variable (or promoted zplocal) whose old value
+** is saved on the C stack, false also for zplocals saved on the hardware
+** stack (F_SaveZpHw restores those).
+*/
+{
+    if (!SymIsRegVar (Sym)) {
+        return 0;
+    }
+    if (Sym->V.R.RegOffs >= ZPLOC_BASE + (int) F->ZpHwLow &&
+        Sym->V.R.RegOffs <  ZPLOC_BASE + (int) F->ZpHwTop) {
+        return 0;
+    }
+    return 1;
+}
+
+
+
+static int F_HasStackSavedZp (const Function* F)
+/* Return true if some zplocals pool bytes are saved on the C stack */
+{
+    /* The pool is used from the top down: parameters, then hardware stack
+    ** saved locals (ZpHwLow..ZpHwTop), then C stack saved locals.
+    */
+    return F->ZpHwTop != ZpLocalsSize || F->ZpOffs < F->ZpHwLow;
+}
+
+
+
 static void F_RestoreRegVars (Function* F)
 /* Restore the register variables for the local function if there are any. */
 {
     const SymEntry* Sym;
 
     /* If we don't have register variables in this function, bail out early */
-    if (F->RegOffs == RegisterSpace) {
+    if (F->RegOffs == RegisterSpace && !F_HasStackSavedZp (F)) {
         return;
     }
 
@@ -298,7 +448,7 @@ static void F_RestoreRegVars (Function* F)
 
     /* Walk through all symbols checking for register variables */
     while (Sym) {
-        if (SymIsRegVar (Sym)) {
+        if (IsStackSavedRegVar (F, Sym)) {
 
             /* Check for more than one variable */
             int Offs       = Sym->V.R.SaveOffs;
@@ -308,7 +458,7 @@ static void F_RestoreRegVars (Function* F)
 
                 /* Find next register variable */
                 const SymEntry* NextSym = Sym->NextSym;
-                while (NextSym && !SymIsRegVar (NextSym)) {
+                while (NextSym && !IsStackSavedRegVar (F, NextSym)) {
                     NextSym = NextSym->NextSym;
                 }
 
@@ -318,8 +468,9 @@ static void F_RestoreRegVars (Function* F)
                     /* We have a following register variable. Get the size */
                     int Size = CheckedSizeOf (NextSym->Type);
 
-                    /* Adjacent variable? */
-                    if (NextSym->V.R.SaveOffs + Size != Offs) {
+                    /* Adjacent variable, in the stack and in the same pool? */
+                    if (NextSym->V.R.SaveOffs + Size != Offs ||
+                        NextSym->V.R.RegOffs + Size != Sym->V.R.RegOffs) {
                         /* No */
                         break;
                     }
@@ -378,6 +529,7 @@ void NewFunc (SymEntry* Func)
 /* Parse argument declarations and function body. */
 {
     SymEntry*   Param;
+    CodeMark    ZpHwMark;
 
     /* Get the function descriptor from the function entry */
     FuncDesc* D = Func->V.F.Func;
@@ -468,12 +620,33 @@ void NewFunc (SymEntry* Func)
     /* Setup the stack */
     StackPtr = 0;
 
+    /* Read the body ahead to find locals that may live in zero page */
+    ZpL_ScanBody ();
+
     /* Walk through the parameter list and allocate register variable space
     ** for parameters declared as register. Generate code to swap the contents
     ** of the register bank with the save area on the stack.
     */
     Param = D->SymTab->SymHead;
     while (Param && (Param->Flags & SC_PARAM) != 0) {
+
+        /* Promote an auto parameter into the zplocals pool if the body
+        ** scan allows it. It is then handled like a register parameter.
+        */
+        if ((Param->Flags & SC_AUTO) == SC_AUTO           &&
+            (D->Flags & FD_VARIADIC) == 0                 &&
+            ZpL_IsCandidate (Param->Name, Param->Type, 1)) {
+            int Reg = F_AllocZpLocal (CurrentFunc, Param->Type);
+            if (Reg >= 0) {
+                int Offs = Param->V.Offs;
+                Param->Flags = (Param->Flags & ~SC_AUTO) | SC_REGISTER;
+                Param->V.R.SaveOffs = Offs;
+                Param->V.R.RegOffs  = Reg;
+                g_swap_regvars (Offs, Reg, CheckedSizeOf (Param->Type));
+                Param = Param->NextSym;
+                continue;
+            }
+        }
 
         /* Check for a register variable */
         if (SymIsRegVar (Param)) {
@@ -504,6 +677,15 @@ void NewFunc (SymEntry* Func)
     /* Make sure there is always something on the stack of local variable blocks */
     CollAppend (&CurrentFunc->LocalsBlockStack, 0);
 
+    /* Locals promoted into the zplocals pool are saved here on the hardware
+    ** stack, once their size is known. Not in a function that calls itself
+    ** directly: recursion would quickly fill the 256 byte hardware stack.
+    */
+    GetCodePos (&ZpHwMark);
+    CurrentFunc->ZpHwTop  = CurrentFunc->ZpOffs;
+    CurrentFunc->ZpHwLow  = CurrentFunc->ZpOffs;
+    CurrentFunc->ZpHwOpen = !ZpL_UsesName (Func->Name);
+
     /* Parse local variable declarations if any */
     DeclareLocals ();
 
@@ -529,6 +711,8 @@ void NewFunc (SymEntry* Func)
 
     /* Restore the register variables */
     F_RestoreRegVars (CurrentFunc);
+    F_SaveZpHw (CurrentFunc, &ZpHwMark);
+    ZpL_Done ();
 
     /* Generate the exit code */
     g_leave ();

@@ -87,6 +87,9 @@ void ReleaseLineInfo (LineInfo* LI);
 ** reference count drops to zero.
 */
 
+void SetCurLineInfo (LineInfo* LI);
+/* Make LI the current line info. Used when lines read ahead are replayed. */
+
 LineInfo* GetCurLineInfo (void);
 /* Return a pointer to the current line info. The reference count is NOT
 ** increased, use UseLineInfo for that purpose.

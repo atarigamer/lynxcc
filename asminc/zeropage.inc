@@ -16,6 +16,11 @@
 ; The size of the register bank
 regbanksize     = 6
 
+; The size of the zero page pool for locals promoted by the compiler
+; (runtime/rt/zplocals.s, cc65 --zp-locals). It is a separate module that is
+; only linked when used, so it is not part of zpspace below.
+zplocalssize    = 32
+
 ; The total amount of zero page space used
 zpspace         = 26
 

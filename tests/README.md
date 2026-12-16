@@ -23,6 +23,10 @@ tests/
 │   ├── signed_indexed.py     # asm-shape-pinned signed indexed folds
 │   ├── promotion_fixes.py    # asm-shape-pinned uchar promotion + ?: fixes
 │   ├── hw_store_order.py     # hardware registers stored low byte first
+│   ├── uchar_index_offset.py # asm-shape-pinned arr[uchar ± const] fold
+│   ├── byte_compare.py       # asm-shape-pinned inline 8-bit byte compares
+│   ├── byte_int_compare.py   # asm-shape-pinned inline byte-vs-int compares
+│   ├── zp_locals_tuning.py   # asm-shape-pinned zplocals promotion tuning
 │   ├── audit.py              # CI stage: corpus + fixed-seed generator
 │   ├── corpus/               # directed execution-checked test functions
 │   │   └── known/            # repros for known, not-yet-fixed miscompiles
@@ -30,8 +34,10 @@ tests/
 │   ├── harness/              # batch-cart builder, GearLynx runner, oracles
 │   └── upstream/             # post-2.19 upstream fix mining (T6)
 ├── integration/    # boot examples on GearLynx, diff screenshot vs golden
+├── bench/          # code-quality benchmarks (cycles/bytes, vs llvm-mos)
 ├── golden/         # committed reference screenshot hashes
-└── emu/gearlynx/   # the headless emulator + MCP harness (NOT shipped)
+├── emu/gearlynx/   # the headless emulator + MCP harness (NOT shipped)
+└── emu/sim65/      # vendored upstream sim65: CPU-only executor (NOT shipped)
 ```
 
 ## Running
@@ -60,13 +66,25 @@ the chained-ternary stack-offset fix reported from the Return to Sender game
 (`design/LYNX_PROMOTION_FIXES_DESIGN.md`), and `hw_store_order.py`, which
 compiles register-assignment repros and a fixed-seed random batch at every
 `-O` level and fails if any 16-bit Suzy/Mikey register is stored high byte
-first (`design/LYNX_HW_REGISTER_ORDER_DESIGN.md`).
+first (`design/LYNX_HW_REGISTER_ORDER_DESIGN.md`), and `uchar_index_offset.py`,
+pinning the direct indexed form for byte arrays indexed by an unsigned char
+plus or minus a constant (`design/LYNX_LLVMMOS_GAP_DESIGN.md` G1), and
+`byte_compare.py`, pinning inline 8-bit compares of two zero-extended bytes
+(same design, G2), and `byte_int_compare.py`, pinning inline compares of a
+zero-extended byte against a computed int and add/and/or/xor inlined past
+an rhs store (same design, G4), and `zp_locals_tuning.py`, pinning that a
+long local used only outside loops stays on the C stack rather than in the
+zplocals pool, where every access is larger, and that a body starting with a
+loop gets its parameters promoted (same design, sec. 14).
 
 Then comes the **compiler audit** (`design/LYNX_COMPILER_AUDIT_DESIGN.md`):
 `audit.py` builds batch carts of self-checking test functions — the directed
 corpus in `compiler/corpus/` plus a fixed-seed batch from the `lynxsmith`
 generator — at every optimization level (no `-O`, `-O`, `-Oi`, `-Ors`), runs
-each build on headless GearLynx, and compares the per-function CRC tables.
+each build on headless GearLynx — or, when GearLynx or its BIOS is absent
+(CI, cloud sessions), on the vendored upstream `sim65` in `emu/sim65/`
+(Suzy-operator files are skipped there) — and compares the per-function CRC
+tables.
 The unoptimized build is the oracle; a host-compiled twin of the same sources
 is the second oracle. Any level diverging from the oracle is a compiler bug.
 Repros for known, not-yet-fixed miscompiles live in `corpus/known/` with a
@@ -78,8 +96,18 @@ unless the source did. Larger runs go straight through the tools:
 
 ```bash
 python3 tests/compiler/gen/lynxsmith.py --seed 99 --funcs 40 --out /tmp/s99
-python3 tests/compiler/harness/differential.py --bisect /tmp/s99/*.c
+python3 tests/compiler/harness/differential.py --bisect /tmp/s99/fs99_{0..9}.c
 ```
+
+lynxsmith also generates pointer-walk loops over page-crossing buffers
+(`--no-ptr` turns them off). A whole 40-function seed no longer fits in one
+build at no `-O`, so pass about 10 files at a time on sim65 (6 on GearLynx).
+
+Then the **benchmarks** (`bench/`, see its README): ten small programs
+compiled at `-Ors`, run on `sim65` for cycles and bytes, with checksums
+pinned against `bench/baseline-Ors.json` (a changed checksum fails; cycle
+and byte deltas are informational). They are the yardstick for the optimiser
+work in `design/LYNX_LLVMMOS_GAP_DESIGN.md`.
 
 Last are the **integration** tests, which boot each built example `.lnx` on
 the headless GearLynx emulator, step a fixed number of frames with no input,

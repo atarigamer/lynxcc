@@ -47,6 +47,7 @@ improvements.</div><nav class="toc"><h2>Contents</h2><ul>
 <li class="lvl1"><a href="#var-storage">8. Variable storage and lifetime</a></li>
 <li class="lvl2"><a href="#zeropage-attr">8.1. The __zeropage specifier</a></li>
 <li class="lvl1"><a href="#register-vars">9. Register variables</a></li>
+<li class="lvl2"><a href="#zp-locals">9.1. Zero page locals</a></li>
 <li class="lvl1"><a href="#inline-asm">10. Inline assembler</a></li>
 <li class="lvl1"><a href="#operators">11. The C language: operators</a></li>
 <li class="lvl2"><a href="#operators-standard">11.1. Standard operators</a></li>
@@ -151,6 +152,7 @@ Long options:
   --verbose                     Increase verbosity
   --version                     Print the compiler version number
   --writable-strings            Make string literals writable
+  --zp-locals n                 Zero page bytes for promoted locals (0..32, default 32)
 ---------------------------------------------------------------------------</pre>
 <h3 id="sect-2-2">2.2. Command line options in detail</h3>
 <p>Here is a description of all the command line options:</p>
@@ -449,6 +451,17 @@ Long options:
 <p>Print the version number of the compiler. When submitting a bug report,
   please include the operating system you're using, and the compiler
   version.</p>
+<a id="option-zp-locals"></a>
+</dd>
+<dt><code>--zp-locals n</code></dt>
+<dd>
+<p>Sets how many bytes of the 32 byte <code>zplocals</code> zero page pool the
+  compiler may use per function for local variables and parameters it keeps in
+  zero page instead of on the C stack (see
+  <a href="#zp-locals">Zero page locals</a>). Takes effect only when register
+  variables are enabled (<code>-Or</code> or <code>--register-vars</code>).
+  The default is 32; 0 turns the feature off. Values above 32 are rejected
+  because the runtime pool holds 32 bytes.</p>
 <a id="option-W"></a>
 </dd>
 <dt><code>-W name[,name,...]</code></dt>
@@ -1094,6 +1107,51 @@ disabled, all variables declared as <code>register</code> are actually auto vari
 <p>Please take care when using register variables: While they are helpful and can
 lead to a tremendous speedup when used correctly, improper usage will cause
 bloated code and a slowdown.</p>
+<h3 id="zp-locals">9.1. Zero page locals</h3>
+<p>lynxcc addition. When register variables are enabled, the compiler also
+  keeps ordinary <code>auto</code> variables and parameters in zero page on its
+  own, without a <code>register</code> keyword. They live in a separate 32 byte
+  pool, <code>zplocals</code>, which the Lynx linker configurations place in the
+  <strong>top 32 bytes of the zero page, <code>$E0</code>&ndash;<code>$FF</code></strong>,
+  so code that uses fixed zero page addresses below <code>$E0</code> keeps
+  working. The runtime module that reserves the pool
+  (<code>runtime/rt/zplocals.s</code>) is linked only by programs that use it.
+  <code>--zp-locals</code> sets how much of the pool a function may use
+  (default 32, 0 turns it off).</p>
+<p>A variable is promoted when all of these hold:</p>
+<ul>
+<li>it is a local of the function body or of a block inside it, or a
+  parameter of a function without <code>...</code>;</li>
+<li>it is an integer or pointer of 1, 2 or 4 bytes (no arrays, structs,
+  floats or <code>volatile</code> objects; 4-byte <code>long</code>s only when
+  <code>--codesize</code> is 100 or more and the long is used inside a loop,
+  since every access to a long in zero page is faster but about 7 bytes
+  larger: a long used only outside loops, such as a timer reading taken
+  before and after a loop, would make the function larger for almost no
+  speed);</li>
+<li>its address is never taken: before compiling a function the compiler
+  reads its whole body ahead and keeps every name that follows a unary
+  <code>&amp;</code> anywhere in it on the C stack;</li>
+<li>the function contains no inline assembler, which might address the C
+  stack directly;</li>
+<li>it is used often enough to pay for saving the pool bytes: a local at least
+  twice besides its declaration or once inside a loop, a parameter inside a
+  loop or eight times in straight-line code.</li>
+</ul>
+<p>Promoted variables behave like register variables: the function saves the
+  pool bytes it uses and restores them before returning, so recursion and C
+  interrupt handlers see consistent values. The bytes used by locals are
+  saved together on the 6502 hardware stack at function entry, at most 16
+  bytes per call; more, and parameters, are saved on the C stack. A function
+  that calls itself directly saves on the C stack only, so deep recursion
+  does not fill the 256 byte hardware stack. Locals of inner blocks are
+  promoted only while they fit in the hardware stack save; blocks that
+  follow each other share bytes.
+  <code>setjmp</code> saves a copy of the pool in the <code>jmp_buf</code>
+  (now 37 bytes) and <code>longjmp</code> restores it. Assembler code called
+  from C must not change <code>zplocals</code>, the same rule as for
+  <code>regbank</code>. See <code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code>
+  &sect;6 for the design.</p>
 <h2 id="inline-asm">10. Inline assembler</h2>
 <p>The compiler allows to insert assembler statements into the output file. The
 syntax is</p>

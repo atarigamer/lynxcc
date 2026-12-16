@@ -69,10 +69,23 @@ def is_known_bug(path):
         return "known-bug" in f.read(2048)
 
 
-def gen_driver(names):
-    """Driver source: call each test fn, store CRCs, raise the magic."""
+def needs_suzy(path):
+    """True if the file uses the Suzy hardware operators (!* !/ !%), which
+    only the Lynx (GearLynx) backend can execute: sim65 has no Suzy."""
+    with open(path) as f:
+        return re.search(r"[\w)\]]\s*![*/%]", f.read()) is not None
+
+
+def gen_driver(names, backend="lnx"):
+    """Driver source: call each test fn, store CRCs, raise the magic.
+    The sim backend additionally writes the result table to stdout through
+    the sim65 paravirt write hook and exits."""
     lines = [
         '#include "audit.h"',
+    ]
+    if backend == "sim":
+        lines.append('#include "sim.h"')
+    lines += [
         "",
     ]
     for n in names:
@@ -100,6 +113,13 @@ def gen_driver(names):
         "    audit_done[1] = 0x%02X;" % MAGIC[1],
         "    audit_done[2] = 0x%02X;" % MAGIC[2],
         "    audit_done[3] = 0x%02X;" % MAGIC[3],
+    ]
+    if backend == "sim":
+        lines += [
+            "    sim_write (1, audit_results, sizeof (audit_results));",
+            "    exit (0);",
+        ]
+    lines += [
         "    for (;;) ;",
         "    return 0;",
         "}",
@@ -123,9 +143,17 @@ def parse_labels(lblfile):
     return out
 
 
-def build(sources, level, builddir, extra_cflags=None, quiet=False):
+SIMDIR = os.path.join(ROOT, "tests", "emu", "sim65")
+
+
+def build(sources, level, builddir, extra_cflags=None, quiet=False,
+          backend="lnx"):
     """Build one batch cart. Returns dict with rom path, label addresses,
-    function order and the kept per-function .s paths."""
+    function order and the kept per-function .s paths.
+
+    backend "lnx" builds a Lynx .lnx for GearLynx; "sim" links the same
+    compiled code with lib/lynx.lib and the sim65 crt0/config instead
+    (tests/emu/sim65), for hosts without the emulator or BIOS."""
     if level not in LEVELS:
         raise ValueError("unknown level %r" % level)
     os.makedirs(builddir, exist_ok=True)
@@ -141,7 +169,7 @@ def build(sources, level, builddir, extra_cflags=None, quiet=False):
 
     driver = os.path.join(builddir, "audit_main.c")
     with open(driver, "w") as f:
-        f.write(gen_driver(names))
+        f.write(gen_driver(names, backend))
 
     env = dict(os.environ, CC65_HOME=ROOT)
     cc65 = os.path.join(ROOT, "bin", "cc65")
@@ -152,7 +180,7 @@ def build(sources, level, builddir, extra_cflags=None, quiet=False):
     for src in [driver] + local:
         sfile = os.path.splitext(src)[0] + ".s"
         cmd = ([cc65, "-g"] + LEVELS[level] + (extra_cflags or [])
-               + ["-I", HERE, "-o", sfile, src])
+               + ["-I", HERE, "-I", SIMDIR, "-o", sfile, src])
         r = subprocess.run(cmd, cwd=ROOT, env=env,
                            capture_output=True, text=True)
         if r.returncode != 0:
@@ -161,6 +189,9 @@ def build(sources, level, builddir, extra_cflags=None, quiet=False):
         if not quiet and (r.stderr or "").strip():
             sys.stderr.write(r.stderr)
         asms.append(sfile)
+
+    if backend == "sim":
+        return _link_sim(builddir, names, local, asms, env, level)
 
     # ... then assemble + link the batch through cl65 (SDK auto-libs).
     rom = os.path.join(builddir, "audit.lnx")
@@ -177,6 +208,37 @@ def build(sources, level, builddir, extra_cflags=None, quiet=False):
         "rom": rom,
         "results_addr": labels["results"],
         "done_addr": labels["done"],
+        "names": names,
+        "asm": [os.path.splitext(p)[0] + ".s" for p in local],
+    }
+
+
+def _link_sim(builddir, names, local, asms, env, level):
+    """Assemble + link a batch as a sim65 image (see build())."""
+    ca65 = os.path.join(ROOT, "bin", "ca65")
+    ld65 = os.path.join(ROOT, "bin", "ld65")
+    objs = []
+    crt = os.path.join(builddir, "simcrt0.o")
+    for src, obj in ([(os.path.join(SIMDIR, "simcrt0.s"), crt)]
+                     + [(a, os.path.splitext(a)[0] + ".o") for a in asms]):
+        r = subprocess.run([ca65, "-g", "-o", obj, src], cwd=ROOT, env=env,
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            raise RuntimeError("assemble failed (%s): %s\n%s"
+                               % (level, src, r.stderr or r.stdout))
+        objs.append(obj)
+    img = os.path.join(builddir, "audit.sim")
+    r = subprocess.run([ld65, "-C", os.path.join(SIMDIR, "sim.cfg"),
+                        "-m", os.path.join(builddir, "audit.map"),
+                        "-o", img] + objs
+                       + [os.path.join(ROOT, "lib", "lynx.lib")],
+                       cwd=ROOT, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError("link failed (%s):\n%s"
+                           % (level, r.stderr or r.stdout))
+    return {
+        "rom": img,
+        "backend": "sim",
         "names": names,
         "asm": [os.path.splitext(p)[0] + ".s" for p in local],
     }

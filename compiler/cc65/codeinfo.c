@@ -100,6 +100,8 @@ static const FuncInfo FuncInfoTable[] = {
     { "asreax2",        REG_EAX,              REG_EAX | REG_TMP1             },
     { "asreax3",        REG_EAX,              REG_EAX | REG_TMP1             },
     { "asreax4",        REG_EAX,              REG_EAXY | REG_TMP1            },
+    { "axlong",         REG_X,                REG_Y | REG_SREG               },
+    { "axulong",        REG_NONE,             REG_Y | REG_SREG               },
     { "bnega",          REG_A,                REG_AX                         },
     { "bnegax",         REG_AX,               REG_AX                         },
     { "bnegeax",        REG_EAX,              REG_EAX                        },
@@ -364,6 +366,7 @@ static const ZPInfo ZPInfoTable[] = {
     {   0, "tmp2",      REG_NONE,       REG_NONE        },
     {   0, "tmp3",      REG_NONE,       REG_NONE        },
     {   0, "tmp4",      REG_NONE,       REG_NONE        },
+    {   8, "zplocals",  REG_NONE,       REG_NONE        },
 };
 #define ZPInfoCount     (sizeof(ZPInfoTable) / sizeof(ZPInfoTable[0]))
 

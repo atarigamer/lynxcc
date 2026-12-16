@@ -39,6 +39,18 @@ variable subscripts of every array it declares — the ArrayRef lesson:
 each construct with a constant/variable split must be generated in both
 shapes.
 
+**Pointer walks stay inside their buffers by construction.** Each
+function gets two static byte buffers (16, 40 or 260 bytes; 260 always
+crosses a 256 byte page) and a 16-bit array. Every walk is given a count
+`K >= 1` and a start offset `o` with `o + K` inside the buffer; strlen and
+copy-to-terminator walks write their terminator at a known index first; a
+copy within one buffer is emitted with the destination behind the source
+(a destination ahead of the source would overwrite the terminator before
+it is read). Pointer differences fold into scalars with explicit casts.
+The walks come from a separate random stream, so `--no-ptr` gives the
+output of the generator before they were added, byte for byte. Checked by
+running 1200 generated functions host-side under AddressSanitizer.
+
 **Everything is initialized at declaration**; there are no reads of
 indeterminate values. Loops have fixed small trip counts, so termination
 and determinism are structural.

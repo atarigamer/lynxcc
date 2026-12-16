@@ -852,7 +852,8 @@ static void Usage (void)
             "  --static-locals\t\tMake local variables static\n"
             "  --target sys\t\t\tSet the target system\n"
             "  --version\t\t\tPrint the version number\n"
-            "  --verbose\t\t\tVerbose mode\n",
+            "  --verbose\t\t\tVerbose mode\n"
+            "  --zp-locals n\t\t\tZero page bytes for promoted locals (0..32)\n",
             ProgName);
 }
 
@@ -1190,6 +1191,14 @@ static void OptPrintTargetPath (const char* Opt attribute ((unused)),
 
 
 
+static void OptZpLocals (const char* Opt attribute ((unused)), const char* Arg)
+/* Handle the --zp-locals option */
+{
+    CmdAddArg2 (&CC65, "--zp-locals", Arg);
+}
+
+
+
 static void OptRegisterSpace (const char* Opt attribute ((unused)), const char* Arg)
 /* Handle the --register-space option */
 {
@@ -1310,6 +1319,7 @@ int main (int argc, char* argv [])
         { "--target",            1, OptTarget         },
         { "--verbose",           0, OptVerbose        },
         { "--version",           0, OptVersion        },
+        { "--zp-locals",         1, OptZpLocals       },
     };
 
     char* CmdPath;

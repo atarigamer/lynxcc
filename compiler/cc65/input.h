@@ -98,6 +98,12 @@ StrBuf* InitLine (StrBuf* Buf);
 ** The function returns the old input line.
 */
 
+struct LineInfo;
+void SetReplayLineInfo (struct LineInfo* LI);
+/* Report LI as the current file and line until the next NextLine call.
+** Pass NULL to report the position of the open input files again.
+*/
+
 int NextLine (void);
 /* Get a line from the current input. Returns 0 on end of file. */
 
