@@ -326,6 +326,7 @@ var SEARCH_INDEX = [
   ["coding.html","sect-16-3","16.3. Put hot scalars and pointers in the zero page"],
   ["coding.html","sect-16-4","16.4. Prefer a struct of arrays to an array of structs"],
   ["coding.html","sect-16-5","16.5. Avoid malloc, calloc, realloc and free"],
+  ["coding.html","sect-17","17. Use the Suzy operators for multiply and divide"],
   ["collisions.html","sect-1","1. The collision buffer"],
   ["collisions.html","sect-2","2. Collision numbers and the depository"],
   ["collisions.html","sect-2-1","2.1. Highest number wins"],

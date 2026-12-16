@@ -23,6 +23,12 @@ cc65, there is a drawback: Since the compiler generates code in one pass, it
 must create the variables on the stack each time the block is entered and
 destroy them when the block is left. This causes a speed penalty and larger
 code.</p>
+<p>lynxcc: with <code>-Or</code> this mostly no longer applies. Integer and
+pointer locals of an inner block whose address is never taken are kept in the
+zero page pool instead of on the stack (see
+<a href="cc65.html#zp-locals">cc65 &sect;9.1</a>), so a pointer declared inside
+a loop body costs nothing extra. Arrays, structs, address-taken locals and
+code built without <code>-Or</code> still pay the penalty described above.</p>
 <h2 id="sect-3">3. Remember that the compiler does no high level optimizations</h2>
 <p>The compiler needs hints from you about the code to generate. It will try to
 optimize the generated code, but follow the outline you gave in your C
@@ -34,6 +40,12 @@ outside the loop, you have to do that yourself.</p>
 <p>While long support is necessary for some things, it's really, really slow on
 the 6502. Remember that any long variable will use 4 bytes of memory, and any
 operation works on double the data compared to an int.</p>
+<p>lynxcc: with <code>-Or</code> a <code>long</code> local used inside a loop is
+kept in zero page, which makes it faster but makes each access larger, since it
+is read and written inline rather than through a runtime call. A
+<code>long</code> used only outside loops stays on the stack. With
+<code>--codesize</code> below 100 no <code>long</code> locals are moved, which
+keeps code smaller.</p>
 <h2 id="sect-5">5. Use unsigned types wherever possible</h2>
 <p>The 6502 CPU has no opcodes to handle signed values greater than 8 bit. So
 sign extension, test of signedness etc. has to be done with extra code. As a
@@ -48,6 +60,13 @@ better if intermediate results that are known not to be larger than 8 bit are
 casted to chars.</p>
 <p>You should especially use unsigned chars for loop control variables if the
 loop is known not to execute more than 255 times.</p>
+<p>lynxcc: comparing two <code>unsigned char</code> values, or an
+<code>unsigned char</code> against an <code>int</code> expression, is compiled as
+an inline 8-bit compare rather than a 16-bit one, and
+<code>arr[i&nbsp;+&nbsp;k]</code> with an <code>unsigned char</code>
+<code>i</code> and a constant <code>k</code> is a single indexed load. So keep
+byte-sized values in <code>unsigned char</code> variables rather than widening
+them yourself.</p>
 <h2 id="sect-7">7. Make the size of your array elements one of 1, 2, 4, 8</h2>
 <p>When indexing into an array, the compiler has to calculate the byte offset
 into the array, which is the index multiplied by the size of one element. When
@@ -166,6 +185,15 @@ variables in a loop (with several 100 accesses).</p>
 will allow the compiler to save and restore the old values in one chunk, and
 not in several.</p>
 <p>And remember: Register variables must be enabled with <code>-r</code> or <code>-Or</code>.</p>
+<p>lynxcc: with register variables enabled, the compiler also moves busy
+<code>auto</code> locals and loop parameters into a separate 32 byte zero page
+pool on its own, without the <code>register</code> keyword, and decides from how
+often and where (inside loops or not) each variable is used whether that pays
+off (see <a href="cc65.html#zp-locals">cc65 &sect;9.1</a>). Writing
+<code>register</code> yourself is therefore rarely needed: it uses the older
+six byte register bank, and a variable you mark that way goes there instead
+of into the pool while the bank has room. Taking the address of a local (<code>&amp;x</code>)
+anywhere in the function keeps it on the stack.</p>
 <h2 id="sect-14">14. Decimal constants greater than 0x7FFF are actually long ints</h2>
 <p>The language rules for constant numeric values specify that decimal constants
 without a type suffix that are not in integer range must be of type long int
@@ -305,6 +333,57 @@ yourself:</p>
         void free_slot(unsigned char i) { inUse[i] = 0; }</pre>
 <p>This keeps all the storage static and known to the linker while still letting
 you reuse slots, with none of the allocator's code size, fragmentation or
-failure modes.</p></article></main><site-foot></site-foot>
+failure modes.</p><h2 id="sect-17">17. Use the Suzy operators for multiply and divide</h2>
+<p>The 6502 has no multiply or divide instruction, so <code>*</code>,
+<code>/</code> and <code>%</code> on variables call software loops in the
+runtime. The Lynx's Suzy chip has a hardware math unit, and lynxcc exposes it
+through three extra operators, <code>!*</code>, <code>!/</code> and
+<code>!%</code>, which work like their standard counterparts but use the
+hardware (see <a href="cc65.html#operators-suzy">cc65 &sect;11.3</a>). A hardware
+multiply takes roughly 11&ndash;14 CPU cycles and a divide at most about 100,
+several times faster than the software routines.</p>
+<pre class="verb">        unsigned x, y, w, h, scale, tick, frame;
+        ...
+        x = (w !* scale) &gt;&gt; 8;     /* hardware multiply, low 16 bits */
+        y = h !* scale !/ 100;      /* fused: full 32 bit product, then divide */
+        frame = tick !% 6;          /* hardware divide plus a multiply */</pre>
+<p>Hints:</p>
+<ul>
+<li>
+<p>Use them for 16-bit multiplies and divides by values known only at run
+  time: scaling, aspect ratios, fixed-point maths, splitting a value into
+  digits. For a constant power of two, plain <code>*</code>, <code>/</code> or
+  a shift is already cheap, and the compiler turns it into shifts.</p>
+</li>
+<li>
+<p>When you multiply and then divide, write the fused form
+  <code>a&nbsp;!*&nbsp;b&nbsp;!/&nbsp;c</code>: it keeps the full 32-bit product
+  as the dividend, so it does not overflow when <code>a*b</code> exceeds 65535.
+  <code>(a&nbsp;!*&nbsp;b)&nbsp;!/&nbsp;c</code> with parentheses keeps only the
+  low 16 bits of the product.</p>
+</li>
+<li>
+<p><code>!%</code> costs a hardware divide plus a hardware multiply, because the
+  remainder register of the chip is unusable. If you need both the quotient and
+  the remainder, compute the quotient with <code>!/</code> and the remainder as
+  <code>a&nbsp;-&nbsp;q&nbsp;!*&nbsp;b</code> yourself.</p>
+</li>
+<li>
+<p>To overlap a divide with other work, start it with the functions in
+  <a href="funcref.html#suzymath.h"><code>&lt;lynx/suzymath.h&gt;</code></a>
+  and collect the result later. Only the divide is long enough for this to
+  pay off (see <a href="funcref.html#suzymath-divide">funcref &sect;4.2</a>).</p>
+</li>
+<li>
+<p>The math unit is shared hardware. Don&rsquo;t use the operators in interrupt
+  handlers or while asynchronous sprite rendering is running. The synchronous
+  graphics library is safe to mix with them.</p>
+</li>
+<li>
+<p>Division by zero gives <code>0xFFFF</code> instead of failing, and code that
+  uses the operators only compiles with lynxcc.</p>
+</li>
+</ul>
+</article></main><site-foot></site-foot>
 <script src="doc.js"></script>
 </body></html>
