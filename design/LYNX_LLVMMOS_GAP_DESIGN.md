@@ -12,7 +12,8 @@ done (§4); plan in §5; G1 done (§9); G2 done (§10); G3 done (§6, §11),
 32-byte pool at `$E0`–`$FF`; G4 done (§12); G3b (inner-block locals,
 one hardware-stack save per function, long reload removal) done (§13);
 G3 size tuning, the loop-first scan fix and a G1 miscompile fix (§14) done. Optimiser work paused
-2026-12-16; pointer-loop tests added (§15). Inherited miscompiles fixed on
+2026-12-16; pointer-loop tests added (§15); every example compared against master,
+one miscompile fixed (§16). Inherited miscompiles fixed on
 the way (§8, §10.3, §12.3; the §10.3 fix is also on master, 2d83aee).
 
 ## 1. Goal
@@ -557,3 +558,27 @@ the pointer-loop tests the §14.5 bug showed were missing. Test-only changes:
   inner-block locals and globals, used after the loop (compared, subtracted,
   passed on). It diverges at `-O`, `-Oi` and `-Ors` at e06cf7b and passes
   at 12bcdc6 and on master.
+
+## 16. Every example against master; stale marks in CS_IsBasicBlock (fixed)
+
+Igor (2026-12-16) asked whether all sample projects behave the same before
+and after the branch. All 37 example ROMs were built from master (5da4b5256)
+and from 0d9d5ca and run on GearLynx: screenshots up to frame 1200 idle and
+with a scripted joypad sequence, Suzy's draw buffer at every
+`gfx_updatedisplay` for 300 iterations where frames differed (the faster
+code runs more loop iterations per frame), and the Mikey register write log
+for the sound examples. 36 matched (20 identical, the rest timing only:
+faster loops, a busy-wait beep, benchmark numbers, 129 bytes more heap).
+`games/starship` drew no sprites on the branch.
+
+Cause: `CS_IsBasicBlock` (codeseg.c) returns 0 when a label in the range is
+`CLF_RETAINED` (a switch jump table target) without resetting the marks its
+second pass had already set on branches. `GetRegInfo2` (codeinfo.c) treats a
+marked entry as visited and stops there, so `OptUnusedLoads` deleted the
+`ldx #$00` before `ina / bne / inx` in `&star_scb[i + 1]`, the `ldx sp+1` of
+`&pa`, and other loads in starship's `draw()`. Fixed by resetting the range's
+marks before that return. The function is unchanged on master; there the
+miscompile needs a code shape no known program produces, and
+`corpus/retained_label_marks.c` (which fails at `-Ors` at 12bcdc6) passes on
+master. Side effect: interp +11.5% cycles (a store through `sreg` across a
+label is no longer allowed), same size and checksum; baseline regenerated.

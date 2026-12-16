@@ -1287,6 +1287,11 @@ int CS_IsBasicBlock (CodeSeg* S, unsigned First, unsigned Last)
             ** cannot be proven to be a basic block.
             */
             if (L->Flags & CLF_RETAINED) {
+                /* Remove the marks set so far: GetRegInfo treats a marked
+                ** entry as already visited, so a stale mark on a branch
+                ** made OptUnusedLoads drop loads still used behind it.
+                */
+                CS_ResetMarks (S, First, Last);
                 return 0;
             }
 

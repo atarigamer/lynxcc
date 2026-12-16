@@ -327,6 +327,21 @@ inherited from the upstream cc65&nbsp;2.19 base this SDK forked from.</div><nav 
 <td><code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code> &sect;12.3;
   execution test <code>corpus/byte_int_compare.c</code></td>
 </tr>
+<tr>
+<td style="white-space:nowrap">2026-12-16<br>branch <code>experimental/llvm-mos-opts</code></td>
+<td><code>codeseg.c</code><br>(CS_IsBasicBlock)</td>
+<td>The basic-block check returned early when it met a label kept for a
+  <code>switch</code> jump table, without clearing the <strong>marks</strong>
+  it had already set on branches. Register-use analysis treats a marked
+  instruction as already visited, so <code>OptUnusedLoads</code> then deleted
+  loads that were still needed past such a branch, for example the
+  <code>ldx&nbsp;#$00</code> of <code>&amp;arr[i&nbsp;+&nbsp;1]</code> or the
+  <code>ldx&nbsp;sp+1</code> of a local&rsquo;s address. Seen as
+  <code>examples/games/starship</code> drawing no sprites on the branch; the
+  check is the same on master, where no trigger is known.</td>
+<td><code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code> &sect;16;
+  execution test <code>corpus/retained_label_marks.c</code></td>
+</tr>
 </tbody>
 </table></div>
 <h2 id="sect-3">3. Known open bugs</h2>

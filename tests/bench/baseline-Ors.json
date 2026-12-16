@@ -40,7 +40,7 @@
     "interp": {
       "lynxcc": {
         "bytes": 646,
-        "cycles": 237278,
+        "cycles": 264638,
         "result": "00005ab4"
       }
     },
