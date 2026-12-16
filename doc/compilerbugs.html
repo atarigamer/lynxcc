@@ -299,6 +299,31 @@ inherited from the upstream cc65&nbsp;2.19 base this SDK forked from.</div><nav 
   load.</td>
 <td>execution test <code>corpus/stackops_label_x.c</code></td>
 </tr>
+<tr>
+<td style="white-space:nowrap">2026-12-16</td>
+<td><code>coptstore.c</code>, <code>codeopt.c</code>,<br><code>coptind.c</code>, <code>coptshift.c</code><br>(OptStore5, OptLoad2,<br>OptTransfers3, OptShift5)</td>
+<td>A 16-bit store to a <strong>hardware register</strong>
+  (<code>SUZY.hoff&nbsp;=&nbsp;x</code>,
+  <code>FACTOR_A&nbsp;=&nbsp;a</code>,
+  <code>MIKEY.scrbase&nbsp;=&nbsp;p</code>) could be emitted
+  <strong>high byte first</strong> at <code>-O</code> and above. Suzy
+  needs the low byte first: writing the low byte clears the high byte, and
+  writing <code>MATHA</code> starts the multiply, so
+  <code>FACTOR_B&nbsp;=&nbsp;b; FACTOR_A&nbsp;=&nbsp;a;</code> lost
+  <code>b</code>&rsquo;s high byte and multiplied too early. Four peepholes
+  swapped the pair for plain RAM reasons (keeping X alive, inlining
+  <code>ldaxysp</code>, moving a store up to a transfer, the
+  <code>&gt;&gt;&nbsp;1</code> rewrite). Declaring the register
+  <code>volatile</code> did not help, as cc65&rsquo;s back end ignores it.
+  Inherited from cc65&nbsp;2.19; reported as outside feedback. The passes
+  now leave stores to fixed numeric addresses in order
+  (<code>CE_IsIOAccess</code>); generated code for the SDK&rsquo;s own C is
+  unchanged.</td>
+<td><code>design/LYNX_HW_REGISTER_ORDER_DESIGN.md</code>;
+  asm test <code>tests/compiler/hw_store_order.py</code>;
+  audit asm scan <code>cartbuild.scan_hw_order</code>;
+  execution test <code>corpus/hw_store_order.c</code></td>
+</tr>
 </tbody>
 </table></div>
 <h2 id="sect-3">3. Known open bugs</h2>

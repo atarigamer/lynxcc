@@ -20,7 +20,8 @@ semantics are broken, not the compiler.
 
 The static asm scan (cartbuild.scan_asm) rides along on every build:
 generated code must never touch $FC00-$FDFF unless the source is marked
-"hw-ok".
+"hw-ok", and where it does, a 16-bit register must be written low byte
+first (cartbuild.scan_hw_order, design/LYNX_HW_REGISTER_ORDER_DESIGN.md).
 
 On a divergence, --bisect names the culprit optimizer pass by re-building
 the single offending function with --disable-opt subsets (binary search
@@ -77,7 +78,13 @@ def build_all(sources, levels, builddir, tag, extra=None):
                                      quiet=True)
         for s in builds[lv]["asm"]:
             for no, line in cartbuild.scan_asm(s):
-                scan_hits.append((lv, os.path.basename(s), no, line))
+                scan_hits.append((lv, os.path.basename(s), no,
+                                  "hardware-page access not in source: "
+                                  + line.strip()))
+            for no, line in cartbuild.scan_hw_order(s):
+                scan_hits.append((lv, os.path.basename(s), no,
+                                  "hardware register high byte written "
+                                  "before low byte: " + line.strip()))
     return builds, scan_hits
 
 
@@ -178,8 +185,7 @@ def main(argv):
 
     failures = 0
     for lv, f, no, line in scan_hits:
-        print("ASMSCAN %-4s %s:%d: hardware-page access not in source: %s"
-              % (lv, f, no, line.strip()))
+        print("ASMSCAN %-4s %s:%d: %s" % (lv, f, no, line))
         failures += 1
 
     # --- host twin oracle --------------------------------------------------

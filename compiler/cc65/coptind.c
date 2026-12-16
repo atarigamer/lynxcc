@@ -1531,9 +1531,30 @@ unsigned OptTransfers2 (CodeSeg* S)
 
 
 
+static int RangeAccessesMemory (CodeSeg* S, unsigned From, unsigned To)
+/* Return true if any insn in From..To reads or writes memory or calls code.
+** Used to keep a hardware register store from moving across other memory
+** accesses (CE_IsIOAccess).
+*/
+{
+    while (From <= To) {
+        const CodeEntry* E = CS_GetEntry (S, From++);
+        if (E->OPC == OP65_JSR                                  ||
+            (E->AM != AM65_IMP && E->AM != AM65_ACC &&
+             E->AM != AM65_IMM && E->AM != AM65_BRA)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+
+
 unsigned OptTransfers3 (CodeSeg* S)
 /* Replace a register transfer followed by a store of the second register by a
-** store of the first register if this is possible.
+** store of the first register if this is possible. A store to a hardware
+** register (CE_IsIOAccess) is not moved up past other memory accesses: that
+** could put a 16-bit register's high byte before its low byte.
 */
 {
     unsigned Changes      = 0;
@@ -1634,7 +1655,9 @@ unsigned OptTransfers3 (CodeSeg* S)
                      StoreEntry->AM == AM65_ZP)                                 &&
                     (StoreEntry->AM != AM65_ZP ||
                      (StoreEntry->Chg & UsedRegs) == 0)                         &&
-                    !MemAccess (S, Xfer+1, Store-1, StoreEntry)) {
+                    !MemAccess (S, Xfer+1, Store-1, StoreEntry)        &&
+                    !(CE_IsIOAccess (StoreEntry) &&
+                      RangeAccessesMemory (S, Xfer+1, Store-1))) {
 
                     /* Generate the replacement store insn */
                     CodeEntry* X = 0;

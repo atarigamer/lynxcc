@@ -444,6 +444,38 @@ int CE_IsKnownImm (const CodeEntry* E, unsigned long Num)
 
 
 
+int CE_IsIOAccess (const CodeEntry* E)
+/* Return true if E reads or writes memory through a fixed numeric absolute
+** address such as "$FC04" or "$FC04+1" (memory-mapped hardware).
+*/
+{
+    const char* A;
+
+    if (E->AM != AM65_ABS && E->AM != AM65_ABSX && E->AM != AM65_ABSY) {
+        return 0;
+    }
+    A = E->Arg;
+    if (A == 0 || *A != '$' || !IsXDigit (A[1])) {
+        return 0;
+    }
+    ++A;
+    while (IsXDigit (*A)) {
+        ++A;
+    }
+    if (*A == '+' || *A == '-') {
+        ++A;
+        if (!IsDigit (*A)) {
+            return 0;
+        }
+        while (IsDigit (*A)) {
+            ++A;
+        }
+    }
+    return (*A == '\0');
+}
+
+
+
 int CE_UseLoadFlags (CodeEntry* E)
 /* Return true if the instruction uses any flags that are set by a load of
 ** a register (N and Z).

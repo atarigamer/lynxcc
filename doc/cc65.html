@@ -561,7 +561,12 @@ and the one defined by the ISO standard:</p>
 <li>
 <p>The <code>volatile</code> keyword has almost no effect. That is not as bad
         as it sounds, since the 6502 has so few registers that it isn't
-        possible to keep values in registers anyway.</p>
+        possible to keep values in registers anyway. Stores to a fixed numeric
+        address (memory-mapped hardware such as the Lynx&rsquo;s
+        <code>SUZY</code>/<code>MIKEY</code> registers) are handled without it:
+        the optimizer keeps a 16-bit store to such an address low byte first,
+        which the Lynx hardware requires
+        (<code>design/LYNX_HW_REGISTER_ORDER_DESIGN.md</code>).</p>
 </li>
 <li>
 <p>Using an undeclared type name in a declaration (for example

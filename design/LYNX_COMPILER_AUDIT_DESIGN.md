@@ -164,7 +164,10 @@ deliberately shape-pinned `member_addr_cast.py`).
 
 A static asm scan rides along: after each build, grep generated code for
 absolute accesses in $FC00–$FDFF that the source didn't ask for
-(generalising the `f93733c8f` guard into a checked invariant).
+(generalising the `f93733c8f` guard into a checked invariant). A second
+scan (`cartbuild.scan_hw_order`, added 2026-12-16) runs on every file,
+`hw-ok` included, and flags a 16-bit hardware register whose high byte is
+stored before its low byte (`design/LYNX_HW_REGISTER_ORDER_DESIGN.md`).
 
 ## 5. Bug workflow
 
@@ -230,7 +233,8 @@ tests/compiler/
 ```
 
 Markers in test sources: `no-host` (fork-only syntax, skip host oracle),
-`hw-ok` (may touch $FC00-$FDFF, exempt from the asm scan), `known-bug`
+`hw-ok` (may touch $FC00-$FDFF, exempt from the asm scan but not from the
+low-byte-first order scan), `known-bug`
 (expected divergence, sec. 8.2). The asm scan checks instruction operands
 only — data directives and immediates carrying $FCxx/$FDxx values are
 constants, not accesses.

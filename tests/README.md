@@ -22,6 +22,7 @@ tests/
 │   ├── member_addr_cast.py   # asm-shape-pinned ArrayRef regression
 │   ├── signed_indexed.py     # asm-shape-pinned signed indexed folds
 │   ├── promotion_fixes.py    # asm-shape-pinned uchar promotion + ?: fixes
+│   ├── hw_store_order.py     # hardware registers stored low byte first
 │   ├── audit.py              # CI stage: corpus + fixed-seed generator
 │   ├── corpus/               # directed execution-checked test functions
 │   │   └── known/            # repros for known, not-yet-fixed miscompiles
@@ -56,7 +57,10 @@ signed-char reads and stores of arrays the same `lda/sta _sym,y` shape the
 unsigned path always had (`design/LYNX_SIGNED_INDEXED_FOLD_DESIGN.md`), and
 `promotion_fixes.py`, pinning the `unsigned char` integer-promotion fixes and
 the chained-ternary stack-offset fix reported from the Return to Sender game
-(`design/LYNX_PROMOTION_FIXES_DESIGN.md`).
+(`design/LYNX_PROMOTION_FIXES_DESIGN.md`), and `hw_store_order.py`, which
+compiles register-assignment repros and a fixed-seed random batch at every
+`-O` level and fails if any 16-bit Suzy/Mikey register is stored high byte
+first (`design/LYNX_HW_REGISTER_ORDER_DESIGN.md`).
 
 Then comes the **compiler audit** (`design/LYNX_COMPILER_AUDIT_DESIGN.md`):
 `audit.py` builds batch carts of self-checking test functions — the directed

@@ -526,6 +526,18 @@ is <code>(*(struct __suzy *)0xFC00)</code>, so a struct member access compiles s
 to an absolute load or store &mdash; no pointer arithmetic at run time. The convenience
 aliases <code>_HBL_TIMER</code>, <code>_VBL_TIMER</code>, <code>_UART_TIMER</code> and
 <code>_VIDDMA</code> name the timers and the video-DMA shadow the runtime cares about.</p>
+<p>Suzy&rsquo;s 16-bit registers must be written <strong>low byte first</strong>:
+writing the low byte clears the high byte, and writing some high bytes starts the
+hardware (<code>MATHA</code> starts a multiply, <code>MATHE</code> a divide). The
+compiler takes care of this for you. A 16-bit store such as
+<code>SUZY.hoff&nbsp;=&nbsp;x</code> or <code>FACTOR_A&nbsp;=&nbsp;a</code> always
+writes the low byte first, at every optimization level, so the order of the bytes
+within one register is safe. The order of the registers is up to you: set
+<code>FACTOR_B</code> before <code>FACTOR_A</code>, and <code>DIVISOR</code> before
+<code>DIVIDEND</code>. Declaring a register <code>volatile</code> is harmless but does
+not change the generated code, since cc65 does not act on the qualifier. In assembly,
+store the low byte first yourself, as the math library does. See
+<code>design/LYNX_HW_REGISTER_ORDER_DESIGN.md</code>.</p>
 <p>From assembly, include the register EQUs and write the addresses by name:</p>
 <pre class="code">.include "lynx/lynx.inc"
 

@@ -158,10 +158,14 @@ static unsigned OptLoad2 (CodeSeg* S)
                  L[2]->Arg == 0                         ||
                  strcmp (L[1]->Arg, L[2]->Arg) != 0)            &&
                 !CS_RangeHasLabel (S, I+1, 2)                   &&
+                !CE_IsIOAccess (L[1])                           &&
+                !CE_IsIOAccess (L[2])                           &&
                 !RegXUsed (S, I+3)) {
 
                 /* A/X are stored into memory somewhere and X is not used
-                ** later
+                ** later. This stores the high byte first, so it is not
+                ** done for hardware registers (low byte must go first);
+                ** those take the standard replacement below.
                 */
 
                 /* lda (sp),y */

@@ -232,6 +232,16 @@ INLINE int CE_IsCallTo (const CodeEntry* E, const char* Name)
 #  define CE_IsCallTo(E, Name) ((E)->OPC == OP65_JSR && strcmp ((E)->Arg, (Name)) == 0)
 #endif
 
+int CE_IsIOAccess (const CodeEntry* E);
+/* Return true if E reads or writes memory through a fixed numeric absolute
+** address such as "$FC04" or "$FC04+1". C code reaches memory-mapped
+** hardware registers (Suzy/Mikey on the Lynx) only through such addresses,
+** so the optimizer must keep these accesses in their original order: a
+** 16-bit hardware register must be written low byte first, because writing
+** the low byte clears the high byte and writing the high byte can trigger
+** the hardware (e.g. Suzy math). See design/LYNX_HW_REGISTER_ORDER_DESIGN.md.
+*/
+
 int CE_UseLoadFlags (CodeEntry* E);
 /* Return true if the instruction uses any flags that are set by a load of
 ** a register (N and Z).

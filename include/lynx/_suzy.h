@@ -43,6 +43,15 @@
 
 
 /* Hardware Math */
+/* The 16-bit macros below are plain (non-volatile) lvalues at fixed
+** addresses. Suzy needs every 16-bit register written LOW byte first: the
+** low-byte write clears the high byte, and the high byte of FACTOR_A
+** (MATHA) starts a multiply, of DIVIDEND (MATHE) a divide. cc65 emits
+** stores to a fixed numeric address low byte first at every -O level, so
+** `FACTOR_B = b; FACTOR_A = a;` is safe; `volatile` would not change the
+** generated code. Set DIVISOR before DIVIDEND and FACTOR_B before FACTOR_A.
+** See design/LYNX_HW_REGISTER_ORDER_DESIGN.md.
+*/
 #define FACTOR_A *(unsigned int *) 0xFC54
 #define FACTOR_B *(unsigned int *) 0xFC52
 #define PRODUCT0 *(unsigned int *) 0xFC60
@@ -253,7 +262,10 @@ typedef struct PENPAL_1 {
 #define SUZYSPACE       0x01
 
 
-/* Suzy Hardware Registers */
+/* Suzy Hardware Registers. The 16-bit members are written low byte first
+** by the compiler (writing a low byte clears the high byte); see the
+** Hardware Math note above and design/LYNX_HW_REGISTER_ORDER_DESIGN.md.
+*/
 struct __suzy {
   unsigned int  tmpadr;         // 0xFC00  Temporary address
   unsigned int  tiltacc;        // 0xFC02  Tilt accumulator

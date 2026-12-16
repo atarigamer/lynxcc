@@ -389,6 +389,10 @@ unsigned OptStore5 (CodeSeg* S)
 **
 ** if the new value of X is not used later. That replacement doesn't save any
 ** cycles or bytes; but, it keeps the old value of X, which may be reused later.
+**
+** Not done when either store goes to a hardware register (CE_IsIOAccess):
+** the swap would write the high byte first, and a 16-bit Lynx register must
+** be written low byte first.
 */
 {
     unsigned Changes = 0;
@@ -408,6 +412,8 @@ unsigned OptStore5 (CodeSeg* S)
             L[1]->OPC == OP65_LDX               &&
             L[2]->OPC == OP65_STA               &&
             L[3]->OPC == OP65_STX               &&
+            !CE_IsIOAccess (L[2])               &&
+            !CE_IsIOAccess (L[3])               &&
             !RegXUsed (S, I+4)) {
 
             CodeEntry* E = CS_GetEntry (S, I+1);

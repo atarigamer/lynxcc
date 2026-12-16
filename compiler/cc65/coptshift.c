@@ -611,11 +611,16 @@ unsigned OptShift5 (CodeSeg* S)
             (L[3]->AM == AM65_ABS || L[3]->AM == AM65_ZP)       &&
             L[4]->OPC == OP65_STX                               &&
             (L[4]->AM == AM65_ABS || L[4]->AM == AM65_ZP)       &&
+            ((ShiftType != SHIFT_ASR_1 && ShiftType != SHIFT_LSR_1) ||
+             (!CE_IsIOAccess (L[3]) && !CE_IsIOAccess (L[4])))  &&
             !RegAXUsed (S, I+5)) {
 
             CodeEntry* X;
 
-            /* Handle the four shift types differently */
+            /* Handle the four shift types differently. The right shifts
+            ** compute and store the high byte first, so they are skipped
+            ** above for hardware registers, which need the low byte first.
+            */
             switch (ShiftType) {
 
                 case SHIFT_ASR_1:

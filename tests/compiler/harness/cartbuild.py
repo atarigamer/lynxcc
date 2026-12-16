@@ -212,3 +212,49 @@ def scan_asm(sfile):
             if m and code[:m.start()].rstrip()[-1:] != "#":
                 hits.append((no, line.rstrip()))
     return hits
+
+
+# ----------------------------------------------------------------------------
+# Hardware register store order (design/LYNX_HW_REGISTER_ORDER_DESIGN.md):
+# a 16-bit Suzy/Mikey register must be written LOW byte first (the low-byte
+# write clears the high byte; the high-byte write can start the hardware,
+# e.g. MATHA starts a multiply). Runs on every file, hw-ok or not: a store
+# to an odd hardware address is flagged when the next store to that
+# register pair in the same function is to the low (even) byte and the
+# previous one was not.
+
+ST_HW_RE = re.compile(
+    r"^\s*(?:[A-Za-z_@][\w@]*:)?\s*(?:sta|stx|sty|stz)\s+"
+    r"\$([0-9A-F]{4})(?:\+(\d+))?\s*$", re.IGNORECASE)
+
+
+def _hw_order_hits(stores):
+    hits = []
+    for i, (addr, no, line) in enumerate(stores):
+        if addr % 2 == 0:
+            continue
+        pair = (addr - 1, addr)
+        prev = [a for a, _, _ in stores[:i] if a in pair]
+        nxt = [a for a, _, _ in stores[i + 1:] if a in pair]
+        if nxt and nxt[0] == addr - 1 and (not prev or prev[-1] != addr - 1):
+            hits.append((no, line))
+    return hits
+
+
+def scan_hw_order(sfile):
+    """Return list of (lineno, line) high-byte-first hardware stores."""
+    hits, stores = [], []
+    with open(sfile) as f:
+        for no, line in enumerate(f, 1):
+            code = line.split(";", 1)[0]
+            if code.startswith(".proc") or code.startswith(".endproc"):
+                hits += _hw_order_hits(stores)
+                stores = []
+                continue
+            m = ST_HW_RE.match(code)
+            if m:
+                addr = int(m.group(1), 16) + int(m.group(2) or 0)
+                if 0xFC00 <= addr <= 0xFDFF:
+                    stores.append((addr, no, line.rstrip()))
+    hits += _hw_order_hits(stores)
+    return hits
