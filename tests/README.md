@@ -27,6 +27,7 @@ tests/
 │   ├── byte_compare.py       # asm-shape-pinned inline 8-bit byte compares
 │   ├── byte_int_compare.py   # asm-shape-pinned inline byte-vs-int compares
 │   ├── zp_locals_tuning.py   # asm-shape-pinned zplocals promotion tuning
+│   ├── narrow_ops.py         # asm-shape-pinned N1-N4 peephole passes
 │   ├── audit.py              # CI stage: corpus + fixed-seed generator
 │   ├── corpus/               # directed execution-checked test functions
 │   │   └── known/            # repros for known, not-yet-fixed miscompiles
@@ -75,7 +76,10 @@ zero-extended byte against a computed int and add/and/or/xor inlined past
 an rhs store (same design, G4), and `zp_locals_tuning.py`, pinning that a
 long local used only outside loops stays on the C stack rather than in the
 zplocals pool, where every access is larger, and that a body starting with a
-loop gets its parameters promoted (same design, sec. 14).
+loop gets its parameters promoted (same design, sec. 14), and
+`narrow_ops.py`, pinning byte-wide results of int arithmetic, zero-page
+pointers used in place for `*p++`, inline long add/sub/and/or/xor and
+branches on compare flags (same design, sec. 17).
 
 Then comes the **compiler audit** (`design/LYNX_COMPILER_AUDIT_DESIGN.md`):
 `audit.py` builds batch carts of self-checking test functions — the directed
