@@ -2,12 +2,12 @@
 /*                                                                           */
 /*                                coptnarrow.c                               */
 /*                                                                           */
-/*      Byte-wide arithmetic, zero page pointers, inline longs, branches     */
+/*   Byte-wide arithmetic, zp pointers, inline longs, branches, indexing     */
 /*                                                                           */
 /*                                                                           */
 /*                                                                           */
 /* lynxcc addition, see design/LYNX_LLVMMOS_GAP_DESIGN.md section 17         */
-/* (items N1 to N4).                                                         */
+/* (items N1 to N6).                                                         */
 /*                                                                           */
 /* This software is provided 'as-is', without any expressed or implied       */
 /* warranty.  In no event will the authors be held liable for any damages    */
@@ -23,12 +23,14 @@
 
 /* common */
 #include "cpu.h"
+#include "xsprintf.h"
 
 /* cc65 */
 #include "codeent.h"
 #include "codeinfo.h"
 #include "coptnarrow.h"
 #include "error.h"
+#include "global.h"
 
 
 
@@ -1185,4 +1187,451 @@ unsigned OptCarryBranch (CodeSeg* S)
     }
 
     return Changes;
+}
+
+
+
+/*****************************************************************************/
+/*            N5: byte-indexed loads and stores without ptr1                 */
+/*****************************************************************************/
+
+
+
+static int ImmSym (const CodeEntry* E, char Sel, char* Sym, unsigned Size)
+/* If E has an immediate argument "<(sym)" or ">(sym)" (Sel is '<' or '>'),
+** copy sym to Sym and return true. Numeric (hardware) addresses are refused.
+*/
+{
+    size_t Len;
+    if (E->AM != AM65_IMM || E->Arg == 0 || E->Arg[0] != Sel ||
+        E->Arg[1] != '(') {
+        return 0;
+    }
+    Len = strlen (E->Arg);
+    if (Len < 4 || E->Arg[Len-1] != ')' || Len - 3 >= Size) {
+        return 0;
+    }
+    memcpy (Sym, E->Arg + 2, Len - 3);
+    Sym[Len-3] = '\0';
+    if (Sym[0] == '$' || (Sym[0] >= '0' && Sym[0] <= '9')) {
+        return 0;
+    }
+    return 1;
+}
+
+
+
+unsigned OptIdxLoad (CodeSeg* S)
+/* Search for a byte-indexed load of a static array that went through ptr1:
+**
+**      sta ptr1 / lda #$00 / clc / adc #>(sym) / sta ptr1+1
+**      ldy #<(sym) [/ ldx #n] / lda (ptr1),y
+**
+** (A holds the byte index) and replace it by
+**
+**      tay [/ ldx #n] / lda sym,y [/ ldy #<(sym)]
+**
+** which reads the same address for every index 0..255. The ldy at the end
+** restores Y when it may be used later (and the flags allow it). Done if
+** ptr1 is not used afterwards.
+*/
+{
+    unsigned Changes = 0;
+    unsigned I = 0;
+
+    while (I < CS_GetEntryCount (S)) {
+
+        CodeEntry* L[8];
+        char Hi[80], Lo[80];
+        unsigned Ld;            /* Index (relative) of the lda (ptr1),y */
+
+        if (CS_GetEntries (S, L, I, 7)                          &&
+            L[0]->OPC == OP65_STA && L[0]->AM == AM65_ZP        &&
+            strcmp (L[0]->Arg, "ptr1") == 0                     &&
+            L[1]->OPC == OP65_LDA && CE_IsKnownImm (L[1], 0)    &&
+            L[2]->OPC == OP65_CLC                               &&
+            L[3]->OPC == OP65_ADC && ImmSym (L[3], '>', Hi, sizeof (Hi)) &&
+            L[4]->OPC == OP65_STA && L[4]->AM == AM65_ZP        &&
+            strcmp (L[4]->Arg, "ptr1+1") == 0                   &&
+            L[5]->OPC == OP65_LDY && ImmSym (L[5], '<', Lo, sizeof (Lo)) &&
+            strcmp (Hi, Lo) == 0) {
+
+            Ld = 6;
+            if (L[6]->OPC == OP65_LDX && L[6]->AM == AM65_IMM &&
+                CS_GetEntries (S, L+7, I+7, 1)) {
+                Ld = 7;
+            }
+            if (L[Ld]->OPC == OP65_LDA && L[Ld]->AM == AM65_ZP_INDY &&
+                strcmp (L[Ld]->Arg, "ptr1") == 0                     &&
+                !CS_RangeHasLabel (S, I+1, Ld)                       &&
+                (GetRegInfo (S, I+Ld+1, REG_PTR1) & REG_PTR1) == 0) {
+
+                int YUsed = RegYUsed (S, I+Ld+1);
+                if (!YUsed || !NZUsedAt (S, I+Ld+1)) {
+                    unsigned P = I + Ld + 1;
+                    Ins (S, &P, OP65_TAY, AM65_IMP, 0, L[0]->LI);
+                    if (Ld == 7) {
+                        Ins (S, &P, OP65_LDX, AM65_IMM, L[6]->Arg, L[6]->LI);
+                    }
+                    Ins (S, &P, OP65_LDA, AM65_ABSY, Hi, L[Ld]->LI);
+                    if (YUsed) {
+                        Ins (S, &P, OP65_LDY, AM65_IMM, L[5]->Arg, L[5]->LI);
+                    }
+                    /* Front first, a label of L[0] moves to the tay */
+                    CS_DelEntries (S, I, Ld + 1);
+                    ++Changes;
+                }
+            }
+        }
+
+        ++I;
+    }
+
+    return Changes;
+}
+
+
+
+unsigned OptIdxStore (CodeSeg* S)
+/* Search for a store into a static byte array at a byte index whose address
+** went through ptr1 because the value is computed afterwards:
+**
+**      lda #<(sym) / ldx #>(sym) [/ ldy #n] / clc / adc idx / bcc L / inx
+**  L:  sta ptr1 / stx ptr1+1
+**      <value into A>
+**      sta (ptr1)              (or sta (ptr1),y with Y == 0)
+**
+** and index with X instead:
+**
+**      [ldy #n /] ldx idx (or lda idx / tax) / <value into A> / sta sym,x
+**
+** Done if the value code does not change X, use ptr1, jump, or read the A/X
+** the address left, and X and ptr1 are not used after the store.
+*/
+{
+    unsigned Changes = 0;
+    unsigned I = 0;
+
+    while (I < CS_GetEntryCount (S)) {
+
+        CodeEntry* L[10];
+        char Lo[80], Hi[80];
+        unsigned A, K, J;
+        int HasY;
+
+        if (!CS_GetEntries (S, L, I, 2)                         ||
+            L[0]->OPC != OP65_LDA || !ImmSym (L[0], '<', Lo, sizeof (Lo)) ||
+            L[1]->OPC != OP65_LDX || !ImmSym (L[1], '>', Hi, sizeof (Hi)) ||
+            strcmp (Lo, Hi) != 0) {
+            ++I;
+            continue;
+        }
+        HasY = CS_GetEntries (S, L+2, I+2, 1) && L[2]->OPC == OP65_LDY &&
+               L[2]->AM == AM65_IMM;
+        A = HasY? 3 : 2;            /* Index of the clc */
+        if (!CS_GetEntries (S, L+A, I+A, 7)                     ||
+            L[A]->OPC != OP65_CLC                               ||
+            L[A+1]->OPC != OP65_ADC                             ||
+            (L[A+1]->AM != AM65_ZP && L[A+1]->AM != AM65_ABS &&
+             !(L[A+1]->AM == AM65_ZP_INDY && HasY))             ||
+            (L[A+1]->AM != AM65_ZP_INDY && CE_IsIOAccess (L[A+1])) ||
+            L[A+2]->OPC != OP65_BCC || L[A+2]->JumpTo == 0      ||
+            L[A+3]->OPC != OP65_INX                             ||
+            L[A+2]->JumpTo->Owner != L[A+4]                     ||
+            CollCount (&L[A+2]->JumpTo->JumpFrom) != 1          ||
+            CE_GetLabelCount (L[A+4]) != 1                      ||
+            L[A+4]->OPC != OP65_STA || L[A+4]->AM != AM65_ZP    ||
+            strcmp (L[A+4]->Arg, "ptr1") != 0                   ||
+            L[A+5]->OPC != OP65_STX || L[A+5]->AM != AM65_ZP    ||
+            strcmp (L[A+5]->Arg, "ptr1+1") != 0                 ||
+            CS_RangeHasLabel (S, I+1, A+3)                      ||
+            CE_HasLabel (L[A+5])) {
+            ++I;
+            continue;
+        }
+        K = I + A + 6;
+        if (RegAXUsed (S, K)) {
+            ++I;
+            continue;
+        }
+
+        /* Scan the value code up to the store */
+        for (J = K; J < CS_GetEntryCount (S); ++J) {
+            const CodeEntry* E = CS_GetEntry (S, J);
+            if (CE_HasLabel (E) || (E->Info & (OF_BRA | OF_RET)) != 0) {
+                J = CS_GetEntryCount (S);
+                break;
+            }
+            if (E->OPC == OP65_STA && E->Arg != 0 &&
+                strcmp (E->Arg, "ptr1") == 0 &&
+                (E->AM == AM65_ZP_IND ||
+                 (E->AM == AM65_ZP_INDY && E->RI != 0 && E->RI->In.RegY == 0))) {
+                break;
+            }
+            if ((E->Chg & (REG_X | REG_PTR1)) != 0 ||
+                (E->Use & REG_PTR1) != 0 ||
+                (E->Arg != 0 && strncmp (E->Arg, "ptr1", 4) == 0)) {
+                J = CS_GetEntryCount (S);
+                break;
+            }
+        }
+        if (J >= CS_GetEntryCount (S)                           ||
+            RegXUsed (S, J + 1)                                 ||
+            (GetRegInfo (S, J + 1, REG_PTR1) & REG_PTR1) != 0) {
+            ++I;
+            continue;
+        }
+
+        {
+            CodeEntry* St = CS_GetEntry (S, J);
+            CodeEntry* Adc = L[A+1];
+            CodeEntry* X;
+            unsigned P;
+
+            /* The store */
+            X = NewCodeEntry (OP65_STA, AM65_ABSX, Lo, 0, St->LI);
+            CS_InsertEntry (S, X, J + 1);
+            CS_DelEntry (S, J);
+
+            /* The index into X, behind the address code */
+            P = K;
+            if (Adc->AM == AM65_ZP_INDY) {
+                Ins (S, &P, OP65_LDA, AM65_ZP_INDY, Adc->Arg, Adc->LI);
+                Ins (S, &P, OP65_TAX, AM65_IMP, 0, Adc->LI);
+            } else {
+                Ins (S, &P, OP65_LDX, Adc->AM, Adc->Arg, Adc->LI);
+            }
+
+            /* Remove the address code, keeping the ldy, front first */
+            CS_DelEntry (S, I);             /* lda #< */
+            CS_DelEntry (S, I);             /* ldx #> */
+            if (HasY) {
+                ++I;                        /* keep ldy #n */
+            }
+            for (J = 0; J < 6; ++J) {
+                CS_DelEntry (S, I);         /* clc adc bcc inx sta stx */
+            }
+            ++Changes;
+        }
+
+        ++I;
+    }
+
+    return Changes;
+}
+
+
+
+/*****************************************************************************/
+/*         N6: fold the offset-0 parameter swap into the entry push          */
+/*****************************************************************************/
+
+
+
+static int SwapTarget (const CodeEntry* E, char* Buf, unsigned Size, long Delta)
+/* E is "ldx <swap index>" as g_swap_regvars emits it. Store the name of byte
+** Delta of the register variable it selects in Buf.
+*/
+{
+    const char* A = E->Arg;
+    long N;
+    char* End;
+    if (E->OPC != OP65_LDX || E->AM != AM65_IMM || A == 0) {
+        return 0;
+    }
+    /* Immediate operands are stored without the '#' */
+    if (strncmp (A, "<(zplocals-regbank", 18) == 0) {
+        N = strtol (A + 18, &End, 10);
+        if (End == A + 18 || strcmp (End, ")") != 0) {
+            return 0;
+        }
+        xsprintf (Buf, Size, "zplocals%+ld", N + Delta);
+        return 1;
+    }
+    if (A[0] == '$') {
+        N = strtol (A + 1, &End, 16);
+        if (*End != '\0') {
+            return 0;
+        }
+        xsprintf (Buf, Size, "regbank%+ld", N + Delta);
+        return 1;
+    }
+    return 0;
+}
+
+
+
+static int SpOffs (const CodeEntry* E, opc_t OPC, int Y)
+/* If E is "OPC (sp),y" or "OPC (sp)", return the stack offset it accesses
+** (Y is the known value of Y, -1 if unknown), else -1.
+*/
+{
+    if (E->OPC != OPC || E->Arg == 0 || strcmp (E->Arg, "sp") != 0) {
+        return -1;
+    }
+    if (E->AM == AM65_ZP_IND) {
+        return 0;
+    }
+    return (E->AM == AM65_ZP_INDY)? Y : -1;
+}
+
+
+
+static unsigned MatchSwap (CodeSeg* S, unsigned I, int* Y, int* Offs,
+                           unsigned* Bytes, char* Zp, unsigned ZpSize)
+/* Match one parameter swap emitted by g_swap_regvars at I, given the known
+** value of Y on entry (-1 if unknown). Returns the number of entries, 0 if
+** none. On return *Y is the value of Y after the swap (-1 if unknown),
+** *Offs the stack offset swapped, *Bytes its size and Zp the name of the
+** first register byte.
+*/
+{
+    CodeEntry* L[7];
+    unsigned N = 0;
+    int YIn = *Y;
+
+    if (!CS_GetEntries (S, L, I, 1)) {
+        return 0;
+    }
+    /* Optional Y setup */
+    if (L[0]->OPC == OP65_LDY && CE_IsConstImm (L[0])) {
+        YIn = (int) L[0]->Num;
+        N = 1;
+    } else if (L[0]->OPC == OP65_DEY && YIn > 0) {
+        --YIn;
+        N = 1;
+    } else if (L[0]->OPC == OP65_LDY || L[0]->OPC == OP65_DEY ||
+               L[0]->OPC == OP65_INY) {
+        return 0;
+    }
+    /* "ldx #idx / jsr regswap1|regswap2" */
+    if (YIn >= 0 && CS_GetEntries (S, L, I + N, 2) &&
+        SwapTarget (L[0], Zp, ZpSize, 0) &&
+        (CE_IsCallTo (L[1], "regswap1") || CE_IsCallTo (L[1], "regswap2")) &&
+        !CE_HasLabel (L[0]) && !CE_HasLabel (L[1])) {
+        *Bytes = CE_IsCallTo (L[1], "regswap1")? 1 : 2;
+        *Offs = YIn;
+        *Y = YIn + (*Bytes == 2);
+        return N + 2;
+    }
+
+    /* Inline form: "lda (sp),y / ldx ZP / sta ZP / txa / sta (sp),y" */
+    if (CS_GetEntries (S, L, I + N, 5) &&
+        (*Offs = SpOffs (L[0], OP65_LDA, YIn)) >= 0 &&
+        L[1]->OPC == OP65_LDX && L[1]->AM == AM65_ZP &&
+        L[2]->OPC == OP65_STA && L[2]->AM == AM65_ZP &&
+        strcmp (L[1]->Arg, L[2]->Arg) == 0 &&
+        L[3]->OPC == OP65_TXA &&
+        SpOffs (L[4], OP65_STA, YIn) == *Offs &&
+        !CS_RangeHasLabel (S, I + N, 5) &&
+        strlen (L[1]->Arg) < ZpSize) {
+        strcpy (Zp, L[1]->Arg);
+        *Bytes = 1;
+        *Y = YIn;
+        return N + 5;
+    }
+    return 0;
+}
+
+
+
+unsigned OptParamSwap (CodeSeg* S)
+/* A function whose parameters live in zero page starts with
+**
+**      jsr     pusha / pushax          ; push the last (register) parameter
+**      ...                             ; swap the other parameters
+**      ldy     #$00
+**      ldx     #idx
+**      jsr     regswap1 / regswap2     ; swap the pushed one with zero page
+**
+** Swap the last parameter before it is pushed instead: A/X already hold it.
+**
+**      ldx     ZP                      ldy     ZP
+**      sta     ZP                      sta     ZP
+**      txa                             lda     ZP+1
+**      jsr     pusha                   stx     ZP+1
+**                                      tax
+**                                      tya
+**                                      jsr     pushax
+**
+** The stack frame is the same afterwards: the slot holds the old zero page
+** value and zero page the parameter, so the epilogue, inline assembly that
+** reads parameters from the stack and the caller are unaffected. The 8-bit
+** form is smaller and faster; the 16-bit one is 3 bytes larger and so is
+** only used from --codesize 165, where the 8-bit swap is inlined too.
+*/
+{
+    CodeEntry* E;
+    unsigned I, Len, Last, LastLen, Bytes, LastBytes, Push;
+    int Y, Offs, LastY;
+    char Zp[64], LastZp[64], Hi[64];
+    LineInfo* LI;
+
+    if (CS_GetEntryCount (S) < 3) {
+        return 0;
+    }
+    E = CS_GetEntry (S, 0);
+    if (CE_HasLabel (E) || E->OPC != OP65_JSR) {
+        return 0;
+    }
+    if (CE_IsCallTo (E, "pusha")) {
+        Push = 1;
+        Y = -1;                 /* pusha leaves Y = low byte of sp */
+    } else if (CE_IsCallTo (E, "pushax")) {
+        Push = 2;
+        Y = 0;
+        if (IS_Get (&CodeSizeFactor) < 165) {
+            return 0;
+        }
+    } else {
+        return 0;
+    }
+
+    /* Walk the chain of swaps; the offset-0 one must be the last */
+    I = 1;
+    Last = 0;
+    LastLen = 0;
+    LastBytes = 0;
+    LastY = -1;
+    while (1) {
+        Len = MatchSwap (S, I, &Y, &Offs, &Bytes, Zp, sizeof (Zp));
+        if (Len == 0) {
+            break;
+        }
+        Last = I;
+        LastLen = Len;
+        LastBytes = Bytes;
+        LastY = Offs;
+        strcpy (LastZp, Zp);
+        I += Len;
+    }
+    if (LastLen == 0 || LastY != 0 || LastBytes != Push) {
+        return 0;
+    }
+    /* Registers after the chain must be dead: they differ afterwards */
+    if (I >= CS_GetEntryCount (S) ||
+        RegAUsed (S, I) || RegXUsed (S, I) || RegYUsed (S, I)) {
+        return 0;
+    }
+
+    LI = CS_GetEntry (S, 0)->LI;
+    CS_DelEntries (S, Last, LastLen);
+    I = 0;
+    if (Push == 1) {
+        Ins (S, &I, OP65_LDX, AM65_ZP, LastZp, LI);
+        Ins (S, &I, OP65_STA, AM65_ZP, LastZp, LI);
+        Ins (S, &I, OP65_TXA, AM65_IMP, 0, LI);
+    } else {
+        /* Hi byte name: same base, offset + 1 */
+        const char* Base = (strncmp (LastZp, "zplocals", 8) == 0)? "zplocals" : "regbank";
+        long N = strtol (LastZp + strlen (Base), 0, 10);
+        xsprintf (Hi, sizeof (Hi), "%s%+ld", Base, N + 1);
+        Ins (S, &I, OP65_LDY, AM65_ZP, LastZp, LI);
+        Ins (S, &I, OP65_STA, AM65_ZP, LastZp, LI);
+        Ins (S, &I, OP65_LDA, AM65_ZP, Hi, LI);
+        Ins (S, &I, OP65_STX, AM65_ZP, Hi, LI);
+        Ins (S, &I, OP65_TAX, AM65_IMP, 0, LI);
+        Ins (S, &I, OP65_TYA, AM65_IMP, 0, LI);
+    }
+    return 1;
 }

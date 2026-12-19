@@ -21,6 +21,11 @@ Compiler codegen regression for the N1-N4 optimiser passes
   N4  OptBoolBranch/OptCarryBranch: j < 63 - i branches on the compare
       flags, no boolugt and no rol-into-A.
 
+  N5  OptIdxLoad/OptIdxStore: a[j] = a[j+1] and prog[pc++] index the
+      array with X/Y, no ptr1.
+  N6  OptParamSwap: the last parameter is swapped into zero page in A/X
+      before the entry push (16-bit form from --codesize 165).
+
 Execution coverage: corpus/narrow_ops.c. Pins today's shapes on purpose:
 update alongside a legitimate change.
 
@@ -53,6 +58,12 @@ u8 bub (void)
 { u8 i, j, n = 0;
   for (i = 0; i < 63; ++i) for (j = 0; j < 63 - i; ++j) if (arr[j] > arr[j+1]) ++n;
   return n; }
+void sw (u8 j) { u8 t = arr[j]; arr[j] = arr[j+1]; arr[j+1] = t; }
+static const u8 prog[] = { 1, 2, 3, 4, 5 };
+u8 rd (void)
+{ u8 pc = 0, s = 0, op; do { op = prog[pc++]; s += op; } while (op != 5); return s; }
+u8 ps1 (u8 a, u8 b) { u8 i, s = 0; for (i = 0; i < b; i++) s += arr[i] + a; return s; }
+unsigned ps2 (unsigned n) { unsigned s = 0; while (n) { s += n; n--; } return s; }
 """
 
 CHECKS = [
@@ -66,6 +77,16 @@ CHECKS = [
     ("_xs",   r"eor\s+zplocals\+\d+\s*\n", "inline long xor"),
     ("_xs",   r"adc\s+zplocals\+\d+\s*\n\s*sta\s+zplocals", "inline long +="),
     ("_bub",  r"cmp\s+(ptr1|sreg|ptr2)\s*\n\s*beq", "branch on the compare"),
+    ("_sw",   r"lda\s+_arr\+1,y\s*\n\s*sta\s+_arr,x", "a[j] = a[j+1] indexed"),
+    ("_rd",   r"tay\s*\n\s*lda\s+_prog,y", "prog[pc++] indexed"),
+    ("_ps1",  r"\.proc\s+_ps1:.*?\n\s*ldx\s+zplocals\+\d+\s*\n\s*sta\s+zplocals\+\d+"
+              r"\s*\n\s*txa\s*\n\s*jsr\s+pusha", "8-bit param swapped before push"),
+]
+
+# Compiled again with --codesize 500, as the SDK examples are
+CHECKS500 = [
+    ("_ps2",  r"\.proc\s+_ps2:.*?\n\s*ldy\s+zplocals\+\d+\s*\n\s*sta\s+zplocals"
+              r".*?\n\s*tya\s*\n\s*jsr\s+pushax", "16-bit param swapped before push"),
 ]
 
 ABSENT = [
@@ -75,6 +96,13 @@ ABSENT = [
     ("_back", r"regsave|decax1"),
     ("_xs",   r"tosxoreax|laddeq"),
     ("_bub",  r"boolugt|rol\s+a"),
+    ("_sw",   r"ptr1"),
+    ("_rd",   r"ptr1"),
+    ("_ps1",  r"ldy\s+#\$00\s*\n\s*ldx\s+#<\(zplocals-regbank\+\d+\)\s*\n\s*jsr\s+regswap1"),
+]
+
+ABSENT500 = [
+    ("_ps2",  r"regswap2"),
 ]
 
 
@@ -91,30 +119,32 @@ def main():
         print("SKIP: bin/cc65 not built")
         return 0
 
-    with tempfile.TemporaryDirectory() as tmp:
-        c = os.path.join(tmp, "repro.c")
-        s = os.path.join(tmp, "repro.s")
-        with open(c, "w") as f:
-            f.write(SRC)
-        r = subprocess.run([CC65, "-Ors", "-o", s, c],
-                           capture_output=True, text=True)
-        if r.returncode != 0:
-            print("FAIL: cc65 errored:\n" + r.stderr)
-            return 1
-        asm = open(s).read()
-
     failures = 0
-    for label, pattern, what in CHECKS:
-        if not re.search(pattern, body_of(asm, label)):
-            print("FAIL %-10s missing %s (pattern %r)" % (label, what, pattern))
-            failures += 1
-        else:
-            print("PASS %-10s %s" % (label, what))
+    for extra, checks, absent in (([], CHECKS, ABSENT),
+                                  (["--codesize", "500"], CHECKS500, ABSENT500)):
+        with tempfile.TemporaryDirectory() as tmp:
+            c = os.path.join(tmp, "repro.c")
+            s = os.path.join(tmp, "repro.s")
+            with open(c, "w") as f:
+                f.write(SRC)
+            r = subprocess.run([CC65, "-Ors"] + extra + ["-o", s, c],
+                               capture_output=True, text=True)
+            if r.returncode != 0:
+                print("FAIL: cc65 errored:\n" + r.stderr)
+                return 1
+            asm = open(s).read()
 
-    for label, pattern in ABSENT:
-        if re.search(pattern, body_of(asm, label)):
-            print("FAIL %-10s unexpected: %s" % (label, pattern))
-            failures += 1
+        for label, pattern, what in checks:
+            if not re.search(pattern, body_of(asm, label), re.S):
+                print("FAIL %-10s missing %s (pattern %r)" % (label, what, pattern))
+                failures += 1
+            else:
+                print("PASS %-10s %s" % (label, what))
+
+        for label, pattern in absent:
+            if re.search(pattern, body_of(asm, label)):
+                print("FAIL %-10s unexpected: %s" % (label, pattern))
+                failures += 1
 
     if failures:
         return 1

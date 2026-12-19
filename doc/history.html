@@ -147,6 +147,13 @@ another path branch on the flags. At <code>-Ors</code> the benchmarks got
 8.8% faster in total (xorshift 46%, strops 29%, bubble and sprites 12%) and
 7.8% smaller, which puts lynxcc at 1.9&times; llvm-mos's run time and
 1.6&times; its size. The examples' code is 186 bytes smaller.</p>
+<p>Two more followed the same day (N5, N6): array accesses with a byte index
+that is an expression (<code>prog[pc++]</code>, <code>a[j] = a[j+1]</code>)
+use indexed addressing instead of a pointer, and a function whose
+parameters live in zero page moves its last parameter there before pushing
+it instead of swapping it afterwards. interp got 12% faster and bubble 5%;
+the benchmarks are now 11% faster and 8.6% smaller than before N1, and the
+examples' code is 330 bytes smaller.</p>
 <p>The remaining gap to llvm-mos is mostly structural: cc65 compiles one
 function at a time with no intermediate representation, so it cannot inline
 small functions, give non-recursive functions static frames, or pass

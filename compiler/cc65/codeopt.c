@@ -793,6 +793,8 @@ static OptFunc DOptDeadJumps    = { OptDeadJumps,    "OptDeadJumps",    100, 0, 
 static OptFunc DOptDecouple     = { OptDecouple,     "OptDecouple",     100, 0, 0, 0, 0, 0 };
 static OptFunc DOptDupLoads     = { OptDupLoads,     "OptDupLoads",       0, 0, 0, 0, 0, 0 };
 static OptFunc DOptGotoSPAdj    = { OptGotoSPAdj,    "OptGotoSPAdj",      0, 0, 0, 0, 0, 0 };
+static OptFunc DOptIdxLoad      = { OptIdxLoad,      "OptIdxLoad",        0, 0, 0, 0, 0, 0 };
+static OptFunc DOptIdxStore     = { OptIdxStore,     "OptIdxStore",       0, 0, 0, 0, 0, 0 };
 static OptFunc DOptIndLoads1    = { OptIndLoads1,    "OptIndLoads1",      0, 0, 0, 0, 0, 0 };
 static OptFunc DOptIndLoads2    = { OptIndLoads2,    "OptIndLoads2",      0, 0, 0, 0, 0, 0 };
 static OptFunc DOptJumpCascades = { OptJumpCascades, "OptJumpCascades", 100, 0, 0, 0, 0, 0 };
@@ -809,6 +811,7 @@ static OptFunc DOptNegAX2       = { OptNegAX2,       "OptNegAX2",       200, 0, 
 static OptFunc DOptRTS          = { OptRTS,          "OptRTS",          100, 0, 0, 0, 0, 0 };
 static OptFunc DOptRTSJumps1    = { OptRTSJumps1,    "OptRTSJumps1",    100, 0, 0, 0, 0, 0 };
 static OptFunc DOptRTSJumps2    = { OptRTSJumps2,    "OptRTSJumps2",    100, 0, 0, 0, 0, 0 };
+static OptFunc DOptParamSwap    = { OptParamSwap,    "OptParamSwap",      0, 0, 0, 0, 0, 0 };
 static OptFunc DOptPrecalc      = { OptPrecalc,      "OptPrecalc",      100, 0, 0, 0, 0, 0 };
 static OptFunc DOptPtrAlias     = { OptPtrAlias,     "OptPtrAlias",       0, 0, 0, 0, 0, 0 };
 static OptFunc DOptPtrPostInc   = { OptPtrPostInc,   "OptPtrPostInc",     0, 0, 0, 0, 0, 0 };
@@ -903,6 +906,8 @@ static OptFunc* OptFuncs[] = {
     &DOptDecouple,
     &DOptDupLoads,
     &DOptGotoSPAdj,
+    &DOptIdxLoad,
+    &DOptIdxStore,
     &DOptIndLoads1,
     &DOptIndLoads2,
     &DOptJumpCascades,
@@ -916,6 +921,7 @@ static OptFunc* OptFuncs[] = {
     &DOptNarrowX,
     &DOptNegAX1,
     &DOptNegAX2,
+    &DOptParamSwap,
     &DOptPrecalc,
     &DOptPtrAlias,
     &DOptPtrLoad1,
@@ -1346,6 +1352,9 @@ static unsigned RunOptGroup3 (CodeSeg* S)
         C += RunOptFunc (S, &DOptPtrPostInc, 1);
         C += RunOptFunc (S, &DOptPtrAlias, 1);
         C += RunOptFunc (S, &DOptLongOps, 1);
+        C += RunOptFunc (S, &DOptIdxLoad, 1);
+        C += RunOptFunc (S, &DOptIdxStore, 1);
+        C += RunOptFunc (S, &DOptParamSwap, 1);
         C += RunOptFunc (S, &DOptShift4, 1);
         C += RunOptFunc (S, &DOptComplAX1, 1);
         C += RunOptFunc (S, &DOptSub1, 1);

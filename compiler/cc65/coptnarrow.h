@@ -2,7 +2,7 @@
 /*                                                                           */
 /*                                coptnarrow.h                               */
 /*                                                                           */
-/*      Byte-wide arithmetic, zero page pointers, inline longs, branches     */
+/*   Byte-wide arithmetic, zp pointers, inline longs, branches, indexing     */
 /*                                                                           */
 /*                                                                           */
 /*                                                                           */
@@ -67,6 +67,19 @@ unsigned OptBoolBranch (CodeSeg* S);
 
 unsigned OptCarryBranch (CodeSeg* S);
 /* N4: lda #0 / rol a [/ eor #1] / beq: branch on the carry instead. */
+
+
+
+unsigned OptIdxLoad (CodeSeg* S);
+/* N5: a byte-indexed array load through ptr1 becomes tay / lda sym,y. */
+
+unsigned OptIdxStore (CodeSeg* S);
+/* N5: a byte-indexed array store through ptr1 becomes ldx idx / sta sym,x. */
+
+unsigned OptParamSwap (CodeSeg* S);
+/* N6: the zero-page swap of the last (pushed) parameter is done in A/X before
+** the entry push, which leaves the same stack frame.
+*/
 
 
 

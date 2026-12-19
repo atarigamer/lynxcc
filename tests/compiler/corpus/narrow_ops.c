@@ -156,6 +156,72 @@ static u16 no_bubble (u8* a, u8 n)
     return swaps;
 }
 
+/* N5: byte-indexed loads and stores without ptr1 */
+static void no_sw (u8 j)
+{
+    u8 t = no_dst[j];
+    no_dst[j] = no_dst[j + 1];
+    no_dst[j + 1] = t;
+}
+
+static const u8 no_prog[] = { 1, 7, 2, 9, 3, 4, 2, 5, 0 };
+
+static u16 no_interp (u8 seed)
+{
+    u8 pc = 0, op;
+    u16 acc = seed;
+    do {
+        op = no_prog[pc++];
+        switch (op) {
+            case 1: acc += no_prog[pc++]; break;
+            case 2: acc <<= 1; break;
+            case 3: acc ^= 0x5A5Au; break;
+            case 4: acc -= no_buf[(u8) acc]; break;
+            case 5: no_dst[(u8) acc] = (u8) (no_dst[pc] + seed); break;
+            default: acc += op; break;
+        }
+    } while (op != 0);
+    return acc;
+}
+
+/* N6: parameters promoted to zero page, swapped before the entry push */
+static u8 no_ps1 (u8 a, u8 b)
+{
+    u8 i, s = 0;
+    for (i = 0; i < b; ++i) {
+        s = (u8) (s + no_buf[i] + a);
+    }
+    return s;
+}
+
+static u16 no_ps2 (u16 n)
+{
+    u16 s = 0;
+    while (n) {
+        s += n;
+        --n;
+    }
+    return s;
+}
+
+static u8 no_psreg (register u8 x, u8 y)
+{
+    u8 r = 0;
+    while (y--) {
+        r = (u8) (r + x);
+        x = (u8) (x * 3u + 1u);
+    }
+    return r;
+}
+
+static u16 no_psrec (u8 n, u16 acc)
+{
+    if (n == 0) {
+        return acc;
+    }
+    return (u16) (no_psrec ((u8) (n - 1u), (u16) (acc * 3u + n)) + n);
+}
+
 static u16 no_cmps (i16 x, u8 y)
 {
     u16 r = 0;
@@ -224,6 +290,19 @@ u32 t_narrow_ops (void)
     crc = crcstep (crc, (u32) no_bubble (no_dst, 40u));
     for (k = 0; k < 40u; k = (u8) (k + 3u)) {
         crc = crcstep (crc, (u32) no_dst[k]);
+    }
+    for (k = 0; k < 39u; k = (u8) (k + 2u)) {
+        no_sw (k);
+    }
+    for (k = 0; k < 40u; ++k) {
+        crc = crcstep (crc, (u32) no_dst[k]);
+    }
+    for (k = 0; k < 5u; ++k) {
+        crc = crcstep (crc, (u32) no_interp ((u8) (k * 37u)));
+        crc = crcstep (crc, (u32) no_ps1 ((u8) (k + 3u), (u8) (k * 9u)));
+        crc = crcstep (crc, (u32) no_ps2 ((u16) (k * 1000u + 7u)));
+        crc = crcstep (crc, (u32) no_psreg ((u8) (k * 11u), (u8) (k + 4u)));
+        crc = crcstep (crc, (u32) no_psrec ((u8) (k * 3u), (u16) k));
     }
     crc = crcstep (crc, (u32) no_cmps (5, 3u));
     crc = crcstep (crc, (u32) no_cmps (-300, 200u));

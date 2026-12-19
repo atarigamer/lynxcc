@@ -4,15 +4,15 @@
   "progs": {
     "arraysum": {
       "lynxcc": {
-        "bytes": 382,
-        "cycles": 61793,
+        "bytes": 369,
+        "cycles": 61971,
         "result": "00003492"
       }
     },
     "bubble": {
       "lynxcc": {
-        "bytes": 428,
-        "cycles": 327187,
+        "bytes": 417,
+        "cycles": 311938,
         "result": "aca56e2e"
       }
     },
@@ -39,8 +39,8 @@
     },
     "interp": {
       "lynxcc": {
-        "bytes": 619,
-        "cycles": 257926,
+        "bytes": 610,
+        "cycles": 227446,
         "result": "00005ab4"
       }
     },
