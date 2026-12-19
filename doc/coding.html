@@ -46,6 +46,13 @@ is read and written inline rather than through a runtime call. A
 <code>long</code> used only outside loops stays on the stack. With
 <code>--codesize</code> below 100 no <code>long</code> locals are moved, which
 keeps code smaller.</p>
+<p>lynxcc: <code>+</code>, <code>-</code>, <code>&amp;</code>, <code>|</code>
+and <code>^</code> whose left operand is a <code>long</code> variable (static,
+global, or a local in zero page), and <code>+=</code>/<code>-=</code> on one,
+are done inline instead of through the runtime helpers, so
+<code>x&nbsp;^=&nbsp;x&nbsp;&lt;&lt;&nbsp;13</code> or
+<code>acc&nbsp;+=&nbsp;x</code> cost a few cycles per byte. Multiplies,
+divides and compares of longs still call the runtime.</p>
 <h2 id="sect-5">5. Use unsigned types wherever possible</h2>
 <p>The 6502 CPU has no opcodes to handle signed values greater than 8 bit. So
 sign extension, test of signedness etc. has to be done with extra code. As a
@@ -66,7 +73,9 @@ an inline 8-bit compare rather than a 16-bit one, and
 <code>arr[i&nbsp;+&nbsp;k]</code> with an <code>unsigned char</code>
 <code>i</code> and a constant <code>k</code> is a single indexed load. So keep
 byte-sized values in <code>unsigned char</code> variables rather than widening
-them yourself.</p>
+them yourself. Arithmetic whose result is stored back into a byte, such as
+<code>s&nbsp;=&nbsp;s&nbsp;*&nbsp;5&nbsp;+&nbsp;17</code> or
+<code>(signed&nbsp;char)(*a&nbsp;-&nbsp;*b)</code>, is done in 8 bits.</p>
 <h2 id="sect-7">7. Make the size of your array elements one of 1, 2, 4, 8</h2>
 <p>When indexing into an array, the compiler has to calculate the byte offset
 into the array, which is the index multiplied by the size of one element. When
@@ -116,6 +125,11 @@ use</p>
 <pre class="verb">        ...
         i++;
         ...</pre>
+<p>lynxcc: where the old value <em>is</em> used, as in
+<code>*d++&nbsp;=&nbsp;*s++</code>, a pointer that is a
+<code>register</code> variable or a zero page local is used directly and
+stepped in place after the access, so pointer walks in that form are as fast
+as indexing.</p>
 <h2 id="sect-10">10. Use constants to access absolute memory locations</h2>
 <p>The compiler produces optimized code, if the value of a pointer is a constant.
 So, to access direct memory locations, use</p>

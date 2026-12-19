@@ -48,6 +48,7 @@ python3 "$HERE/compiler/uchar_index_offset.py"
 python3 "$HERE/compiler/byte_compare.py"
 python3 "$HERE/compiler/byte_int_compare.py"
 python3 "$HERE/compiler/zp_locals_tuning.py"
+python3 "$HERE/compiler/narrow_ops.py"
 
 echo
 echo "== compiler audit =="

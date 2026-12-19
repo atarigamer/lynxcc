@@ -91,6 +91,7 @@
     <ClInclude Include="cc65\compile.h" />
     <ClInclude Include="cc65\coptadd.h" />
     <ClInclude Include="cc65\coptc02.h" />
+    <ClInclude Include="cc65\coptnarrow.h" />
     <ClInclude Include="cc65\coptcmp.h" />
     <ClInclude Include="cc65\coptind.h" />
     <ClInclude Include="cc65\coptneg.h" />
@@ -164,6 +165,7 @@
     <ClCompile Include="cc65\compile.c" />
     <ClCompile Include="cc65\coptadd.c" />
     <ClCompile Include="cc65\coptc02.c" />
+    <ClCompile Include="cc65\coptnarrow.c" />
     <ClCompile Include="cc65\coptcmp.c" />
     <ClCompile Include="cc65\coptind.c" />
     <ClCompile Include="cc65\coptneg.c" />
