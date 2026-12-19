@@ -4,22 +4,22 @@
   "progs": {
     "arraysum": {
       "lynxcc": {
-        "bytes": 382,
-        "cycles": 61794,
+        "bytes": 369,
+        "cycles": 61971,
         "result": "00003492"
       }
     },
     "bubble": {
       "lynxcc": {
-        "bytes": 496,
-        "cycles": 373098,
+        "bytes": 417,
+        "cycles": 311938,
         "result": "aca56e2e"
       }
     },
     "crc16": {
       "lynxcc": {
-        "bytes": 302,
-        "cycles": 180482,
+        "bytes": 292,
+        "cycles": 176643,
         "result": "0000fdad"
       }
     },
@@ -32,43 +32,43 @@
     },
     "fixmul": {
       "lynxcc": {
-        "bytes": 416,
-        "cycles": 38492,
+        "bytes": 368,
+        "cycles": 35731,
         "result": "0000fb1a"
       }
     },
     "interp": {
       "lynxcc": {
-        "bytes": 646,
-        "cycles": 264638,
+        "bytes": 610,
+        "cycles": 227446,
         "result": "00005ab4"
       }
     },
     "sieve": {
       "lynxcc": {
         "bytes": 146,
-        "cycles": 36968,
+        "cycles": 36955,
         "result": "00000035"
       }
     },
     "sprites": {
       "lynxcc": {
-        "bytes": 668,
-        "cycles": 406866,
+        "bytes": 637,
+        "cycles": 357266,
         "result": "00029c7e"
       }
     },
     "strops": {
       "lynxcc": {
-        "bytes": 838,
-        "cycles": 88171,
+        "bytes": 774,
+        "cycles": 62415,
         "result": "bb49c3fc"
       }
     },
     "xorshift": {
       "lynxcc": {
-        "bytes": 371,
-        "cycles": 68443,
+        "bytes": 279,
+        "cycles": 36635,
         "result": "54382421"
       }
     }

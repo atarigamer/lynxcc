@@ -141,6 +141,13 @@ struct StackOpData {
     */
     int                 ByteCmp;
 
+    /* Set by PreCondOk: tossubax whose rhs is not a direct load, with X
+    ** unused after the op. Only the low byte of the difference is needed,
+    ** so it is done as an 8-bit subtract (lynxcc N1, see
+    ** design/LYNX_LLVMMOS_GAP_DESIGN.md section 17).
+    */
+    int                 ByteSub;
+
     /* Register load information for lhs and rhs */
     LoadInfo            Lhs;
     LoadInfo            Rhs;
@@ -1667,6 +1674,23 @@ static unsigned Opt_tossubax (StackOpData* D)
 {
     CodeEntry*  X;
 
+    if (D->ByteSub) {
+        /* X is unused after the op and the rhs is not a direct load (N1):
+        ** store the lhs low byte instead of pushing it, keep the rhs code,
+        ** and form lhs - rhs = lhs + ~rhs + 1 in A:
+        **      eor #$FF / sec / adc zp
+        */
+        AddStoreA (D);
+        D->IP = D->OpIndex+1;
+        X = NewCodeEntry (OP65_EOR, AM65_IMM, "$FF", 0, D->OpEntry->LI);
+        InsertEntry (D, X, D->IP++);
+        X = NewCodeEntry (OP65_SEC, AM65_IMP, 0, 0, D->OpEntry->LI);
+        InsertEntry (D, X, D->IP++);
+        X = NewCodeEntry (OP65_ADC, AM65_ZP, D->ZPLo, 0, D->OpEntry->LI);
+        InsertEntry (D, X, D->IP++);
+        RemoveRemainders (D);
+        return 1;
+    }
 
     /* Inline the sbc */
     D->IP = D->OpIndex+1;
@@ -2171,12 +2195,19 @@ static int PreCondOk (StackOpData* D)
         }
     }
     D->ByteCmp = 0;
+    D->ByteSub = 0;
     if ((D->OptFunc->Flags & OP_RHS_LOAD) != 0) {
         int Direct = D->Rhs.A.LoadIndex >= 0 && D->Rhs.X.LoadIndex >= 0;
         if (Direct && (D->OptFunc->Flags & OP_RHS_LOAD_DIRECT) != 0) {
             Direct = (D->Rhs.A.Flags & D->Rhs.X.Flags & LI_DIRECT) != 0;
         }
-        if (!Direct) {
+        if (!Direct && D->OptFunc->Func == Opt_tossubax &&
+            !RegXUsed (D->Code, D->OpIndex+1)) {
+            /* Only the low byte of lhs - rhs is used: keep the rhs code and
+            ** subtract the stored lhs low byte (N1).
+            */
+            D->ByteSub = 1;
+        } else if (!Direct) {
             /* An rhs that is not a direct load can't become the operand of
             ** an inline compare. But if both high bytes are known zero, the
             ** operands are 0..255, so the 16-bit compare (signed or not) is
@@ -2208,7 +2239,8 @@ static int PreCondOk (StackOpData* D)
     ** crc ^= *p++ << 8, whose rhs loads A several times (G4).
     */
     if (((D->Rhs.A.Flags | D->Rhs.X.Flags) & LI_DUP_LOAD) != 0 &&
-        (D->OptFunc->Flags & OP_RHS_KEPT) == 0 && !D->ByteCmp) {
+        (D->OptFunc->Flags & OP_RHS_KEPT) == 0 && !D->ByteCmp &&
+        !D->ByteSub) {
         /* Cannot optimize */
         return 0;
     }

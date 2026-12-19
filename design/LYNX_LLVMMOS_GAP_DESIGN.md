@@ -13,7 +13,11 @@ done (§4); plan in §5; G1 done (§9); G2 done (§10); G3 done (§6, §11),
 one hardware-stack save per function, long reload removal) done (§13);
 G3 size tuning, the loop-first scan fix and a G1 miscompile fix (§14) done. Optimiser work paused
 2026-12-16; pointer-loop tests added (§15); every example compared against master,
-one miscompile fixed (§16). Inherited miscompiles fixed on
+one miscompile fixed (§16). N1–N6 (byte results, zero-page pointers used
+in place, inline long ops, compare branches, byte-indexed arrays, the entry
+swap of zero-page parameters) done 2026-12-19 on branch
+`claude/project-thread-2pmuev` (§17).
+Inherited miscompiles fixed on
 the way (§8, §10.3, §12.3; the §10.3 fix is also on master, 2d83aee).
 
 ## 1. Goal
@@ -108,6 +112,12 @@ benchmark checksums unchanged, and the cycle/byte deltas recorded here.
 | G6 | Static frames for non-recursive functions | 3.1 | high | high | needs a call graph across modules (ld65) |
 | G7 | Arguments in zero page | 3.5 | high on call-heavy code | high | ABI change: runtime, libraries, user asm |
 | G8 | Inlining small static functions | 3.6 | medium | high | cc65 has no IR to inline from |
+
+N1–N6 (§17), added 2026-12-19, are peephole passes outside this table: 8-bit
+results of int arithmetic, zero-page pointers used in place (the cheap half
+of G5), inline long add/sub/and/or/xor, branches on compare flags, more
+byte-indexed array accesses (extends G1) and a shorter entry for functions
+whose parameters live in zero page.
 
 Order: G1, G2 (cheap, exact, immediately measurable), then G3 (the big
 one), then G4/G5. G6–G8 are deliberately last: each is a project of its
@@ -582,3 +592,233 @@ miscompile needs a code shape no known program produces, and
 `corpus/retained_label_marks.c` (which fails at `-Ors` at 12bcdc6) passes on
 master. Side effect: interp +11.5% cycles (a store through `sreg` across a
 label is no longer allowed), same size and checksum; baseline regenerated.
+
+## 17. N1–N6: byte results, zero-page pointers, inline longs, compare branches, indexed arrays, parameter entry
+
+Igor (2026-12-19) asked what else could improve the generated code, then to
+do the four cheapest items of the answer. Re-reading the `-Ors` output of
+the benchmarks after the merge showed four patterns that need neither an ABI
+change nor a new intermediate representation, only peephole passes over the
+emitted code. They live in a new file, `compiler/cc65/coptnarrow.c`; one
+change is in `coptstop.c`. Every pass has an `--disable-opt` name.
+
+### 17.1 N1: 8-bit results of int arithmetic
+
+C promotes `u8` operands to `int`, so `s = s * 5 + 17` with `u8 s` becomes
+`jsr mulax5 / ldy #$11 / jsr incaxy` even though only the low byte is kept.
+The low byte of a sum, difference or product depends only on the low bytes
+of the operands, so when X (the high byte) is not used afterwards:
+
+- **`OptNarrowX`**: `jsr incaxN`/`decaxN` (and `incaxy`/`decaxy` with a
+  known Y) become `clc / adc #n` or `sec / sbc #n` (`ina`/`dea` for 1);
+  `jsr mulaxN` (N = 3, 5, 6, 7, 9, 10) becomes shifts plus one add or
+  subtract of the operand saved in `ptr1`, which the helper changes too.
+  The multiply is 4 bytes longer than the call, so it only runs at
+  `--codesize` 100 and up (the default); the add/subtract forms are shorter
+  than the calls and always run. Not done if the next instruction tests the
+  flags the call left.
+- **`OptStackOps`, `tossubax`** (`coptstop.c`): with a rhs that is not a
+  direct load (`*a - *b`) and X unused after the op, the lhs low byte is
+  stored to zero page instead of pushed and the difference is formed as
+  `eor #$FF / sec / adc zp` (lhs + ~rhs + 1).
+
+### 17.2 N2: zero-page pointers used in place
+
+For `p++` cc65 copies the old pointer to `regsave`, adds 1 through A/X,
+stores it back, and then uses `regsave`, often copied on to `ptr1`, as the
+pointer. With G3 most pointer locals and parameters live in zero page, so
+the copy is unnecessary:
+
+- **`OptPtrPostInc`** matches `lda zp / ldx zp+1 / sta regsave / stx
+  regsave+1`, the step (`ina/bne/inx`, `clc/adc #n/bcc/inx`, `jsr incaxN`,
+  `jsr decaxN`) and the store back. It renames the following uses of
+  `regsave` to the pointer itself and inserts the step after the last use:
+  `inc zp / bne / inc zp+1` for +1, `lda zp / bne / dec zp+1 / dec zp` for
+  −1, an add or subtract through A otherwise. Conditions: A and X are not
+  used after the original sequence; nothing between it and the inserted step
+  touches the pointer, jumps, calls or has a label; `regsave` is dead
+  afterwards; the step's flag and register changes are not used where it is
+  inserted (it picks the latest such point). Matches are taken from the end
+  of the function backwards, so `*d++ = *s++` handles `s` first.
+- **`OptPtrAlias`**: a copy of a zero-page pointer into `ptr1`/`ptr2` that
+  is only used as `(ptr1)` / `(ptr1),y` before `ptr1` dies uses the original
+  pointer instead; the stores go, the loads are left to `OptUnusedLoads`.
+
+`*d++ = *s++` is now `lda (s),y / sta (d),y` and two in-place increments.
+
+### 17.3 N3: inline long operations
+
+`x ^= x << 13` or `acc += x` with `long` locals in zero page went through
+`pusheax` and `tosxoreax`/`tosaddeax`, or `laddeq` with the address in
+`ptr1`. **`OptLongOps`**:
+
+- `<load m into EAX> / jsr pusheax / <rhs> / jsr tos{add,sub,and,or,xor}eax`
+  with m a static, global or zero-page long (`lda m+3 / sta sreg+1 / lda m+2
+  / sta sreg / ldx m+1 / lda m`, not a hardware address, no label on the
+  push) becomes `<rhs> / clc / adc m / pha / txa / adc m+1 / tax / lda sreg
+  / adc m+2 / sta sreg / lda sreg+1 / adc m+3 / sta sreg+1 / pla`
+  (subtraction: each rhs byte complemented, carry set). The rhs must not
+  change m, use the C stack, branch, or call anything but the EAX helpers
+  (shifts, `axlong`, `negeax`, `compleax`). The load and the push go if the
+  rhs does not read EAX.
+- `ldy #<(m) / sty ptr1 / ldy #>(m) / jsr laddeq` (`lsubeq`) becomes the
+  same byte sequence storing each byte back to m; the result stays in EAX
+  only if it is used.
+
+Tried and dropped: a lhs computed into EAX (not loaded from a variable)
+saved to `ptr1`/`ptr2` instead of pushed. It saved 7.9k cycles in bubble and
+2k in strops at `-Oi`, but the SDK examples (built with `--codesize 500`)
+grew by 547 bytes, almost all in the one-shot timing code of suzybench and
+suzyasyncbench.
+
+The no-label check on the push came from the audit: a `?:` whose arms both
+reach the push (lynxsmith seeds 12, 19, 20, 21) was miscompiled before it,
+now `no_merge` in `corpus/narrow_ops.c`.
+
+### 17.4 N4: branching on the compare
+
+G4's byte-vs-int compare (§12.1) ends in `jsr boolugt / bra L` on one path
+and a 0/1 value computed from the carry on the other, with `L: beq T`.
+`OptBoolTrans` only folds a boolean helper directly followed by its test.
+
+- **`OptBoolBranch`**: `jsr boolXX / bra L` where `L` holds a `beq`/`bne`
+  gets that test copied in front of the jump, which then goes to the
+  instruction after the test. Registers and flags are as before on every
+  path; `OptBoolTrans` then branches on the compare flags.
+- **`OptCarryBranch`**: `lda #$00 / rol a [/ eor #$01] / beq T` becomes
+  `bcc T` (`bcs T`) when A and N/Z are not used afterwards on either path.
+
+`j < 63 - i` in bubble's inner loop is now `cmp ptr1 / beq / bcs` on the
+common path.
+
+### 17.5 Tests and measurements
+
+- `tests/compiler/narrow_ops.py` pins the shapes (and fails on the master
+  compiler); `tests/compiler/corpus/narrow_ops.c` (t_narrow_ops) executes
+  them at every level against the O0 and host oracles: byte products and
+  sums around 128 and 255, copies, backwards fills and swaps over
+  page-crossing buffers with 1-, 2- and 4-byte steps, long add/sub/and/or/
+  xor on locals, statics and globals, `?:` arms meeting at the push, and
+  merged compares.
+- Audit on sim65: corpus clean; lynxsmith seeds 1–70 × 30 functions clean
+  (after the 17.3 fix). `hw_store_order.py --seeds 20` and the other
+  shape tests pass. No pass reorders stores; `OptLongOps` refuses hardware
+  addresses.
+
+`-Ors` benchmarks against master (ac781fd):
+
+| bench | cycles | bytes | Δ cycles | Δ bytes |
+|---|---:|---:|---:|---:|
+| arraysum | 61793 | 382 | 0.0% | 0 |
+| bubble | 327187 | 428 | −12.3% | −68 |
+| crc16 | 176643 | 292 | −2.1% | −10 |
+| fib | 376803 | 94 | 0.0% | 0 |
+| fixmul | 35731 | 368 | −7.2% | −48 |
+| interp | 257926 | 619 | −2.5% | −27 |
+| sieve | 36955 | 146 | 0.0% | 0 |
+| sprites | 357266 | 637 | −12.2% | −31 |
+| strops | 62415 | 774 | −29.2% | −64 |
+| xorshift | 36635 | 279 | −46.5% | −92 |
+| **total** | **1729354** | **4019** | **−8.8%** | **−7.8%** |
+
+Against llvm-mos `-Os`: 1.94× cycles, 1.57× bytes at `-Ors` (was 2.13× /
+1.70×); 1.85× / 1.51× at `-Oirs` (master 1812237 cycles / 4210 bytes,
+now 1645221 / 3867). By item: N1 most of fixmul and 4k cycles of bubble;
+N2 strops and crc16; N3 xorshift, sprites and interp; N4 the rest of
+bubble. The SDK examples' CODE (38 map files, `--codesize 500`) is 186
+bytes smaller (157646 → 157460); 7 programs shrink, none grow.
+
+What was left at the top after N1–N4: arraysum (6.3×, `k * i` strength
+reduction and a 16-bit index), bubble (4.0×, the int `63 - i` and the store
+`a[j] = a[j + 1]` through `ptr1`), fib (call overhead, G7). N5 and N6
+below followed the same day.
+
+### 17.6 N5: more byte-indexed array accesses
+
+G1 (§9) turns `a[i]` with a byte index into `lda a,y` when the index is a
+plain variable. Two shapes still went through `ptr1`: an index that is an
+expression already in A (`prog[pc++]`, `a[j + 1]` once `+1` is folded into
+the address) and any store whose value needs A (`a[j] = a[j + 1]`).
+
+- **`OptIdxLoad`**: `sta ptr1 / lda #$00 / clc / adc #>(S) / sta ptr1+1 /
+  ldy #<(S) [/ ldx #n] / lda (ptr1),y` (index in A, the address of `S` made
+  in `ptr1`) becomes `tay [/ ldx #n] / lda S,y`, with `ldy #<(S)` added
+  after it if Y is used later and the flags allow. Needs `ptr1` dead
+  afterwards.
+- **`OptIdxStore`**: `lda #<(S) / ldx #>(S) [/ ldy #n] / clc / adc idx /
+  bcc L / inx / L: sta ptr1 / stx ptr1+1 / <value> / sta (ptr1)` (or
+  `(ptr1),y` with Y = 0) becomes `ldx idx / <value> / sta S,x`; `idx` is a
+  zero-page or absolute byte or a C stack byte (`lda (sp),y / tax`). The
+  value code must not change X or `ptr1`, branch or have labels; X and
+  `ptr1` must be dead after the store; `idx` must not be a hardware
+  address. Only the address computation goes, so the store itself is not
+  reordered.
+
+Int arrays with a byte index (arraysum, `w[i] = k`) are not done: the
+offset `2 * i` needs 9 bits, and an exact form is the 16-bit add that is
+there now.
+
+### 17.7 N6: the entry swap of zero-page parameters
+
+A function whose parameters are promoted to the zplocals pool (G3) pushes
+its last parameter from A/X and then swaps each parameter's stack slot with
+its zero-page byte (`ldy #off / ldx #idx / jsr regswap1|2`, or the inline
+1-byte form from `--codesize` 165). **`OptParamSwap`** does the swap of the
+pushed parameter (stack offset 0) in A/X before the push:
+
+```
+ldx ZP / sta ZP / txa / jsr pusha                          ; 1 byte
+ldy ZP / sta ZP / lda ZP+1 / stx ZP+1 / tax / tya / jsr pushax   ; 2 bytes
+```
+
+The frame is the same as before (the slot holds the old zero-page value,
+zero page holds the parameter), so the caller, the epilogue that restores
+zero page from the slots, recursion and inline assembly that reads
+parameters by stack offset all see what they saw before. The 1-byte form
+is 1–6 bytes shorter and 10–34 cycles faster per call (the larger numbers
+against the `regswap1` call, the smaller against the inline swap); the
+2-byte form is 3 bytes longer and about 54 cycles faster, so it only runs from
+`--codesize` 165. Conditions: the push is the function's first
+instruction, the offset-0 swap is the last in the chain of entry swaps,
+and A, X and Y are not used after the chain (they hold different values
+afterwards). Works for `regbank` (`register`, `--zp-locals 0`) as well as
+`zplocals`.
+
+A shorter exit was looked at and left: the epilogue already copies the
+saved bytes back with `lda (sp),y / sta zp` and drops the frame with one
+`incspN`, which is as short as the frame allows without changing the ABI.
+
+### 17.8 Tests and measurements for N5 and N6
+
+`narrow_ops.py` also pins `a[j] = a[j + 1]` and `prog[pc++]` as indexed
+accesses and both entry swaps (the 2-byte one compiled at `--codesize 500`);
+`corpus/narrow_ops.c` adds swaps, a byte-code interpreter with a jump table,
+and promoted parameters in plain, `register` and recursive functions. Audit
+on sim65: corpus clean, lynxsmith seeds 1–50 × 30 functions clean, all
+shape tests and `hw_store_order.py --seeds 20` pass.
+
+`-Ors` benchmarks (Δ against N1–N4, then against master ac781fd):
+
+| bench | cycles | bytes | Δ cycles | Δ bytes | Δ cycles vs master | Δ bytes vs master |
+|---|---:|---:|---:|---:|---:|---:|
+| arraysum | 61971 | 369 | +0.3% | −13 | +0.3% | −13 |
+| bubble | 311938 | 417 | −4.7% | −11 | −16.4% | −79 |
+| crc16 | 176643 | 292 | 0.0% | 0 | −2.1% | −10 |
+| fib | 376803 | 94 | 0.0% | 0 | 0.0% | 0 |
+| fixmul | 35731 | 368 | 0.0% | 0 | −7.2% | −48 |
+| interp | 227446 | 610 | −11.8% | −9 | −14.1% | −36 |
+| sieve | 36955 | 146 | 0.0% | 0 | 0.0% | 0 |
+| sprites | 357266 | 637 | 0.0% | 0 | −12.2% | −31 |
+| strops | 62415 | 774 | 0.0% | 0 | −29.2% | −64 |
+| xorshift | 36635 | 279 | 0.0% | 0 | −46.5% | −92 |
+| **total** | **1683803** | **3986** | **−2.6%** | **−0.8%** | **−11.2%** | **−8.6%** |
+
+arraysum's 13 bytes are N6 (its entry, and `regswap1` no longer linked);
+its 178 extra cycles are most likely a layout effect: the only code change
+is the shorter, faster entry of `sum`, which runs once, so the extra cycles
+come from moved addresses (page crossings), not slower code. Against llvm-mos
+`-Os`: 1.89× cycles, 1.56× bytes at `-Ors`; 1.80× / 1.51× at `-Oirs`
+(1598356 cycles / 3852 bytes). The SDK examples' CODE is now 330 bytes
+smaller than master (157646 → 157316), 144 of them from N5/N6; 17
+programs shrink, breakout and tetris grow 3 bytes each (the 2-byte entry
+swap).

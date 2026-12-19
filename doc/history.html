@@ -137,11 +137,28 @@ fixed on the branch, and one, in code shared with master, was exposed
 by the branch in the starship example. The random program generator used by
 the audit was extended with pointer loops that cross 256-byte pages after
 one of these bugs showed it could not produce them.</p>
+<p>On 19 December 2026 four more steps followed, peephole passes that need
+neither an ABI change nor a new intermediate form (N1&ndash;N4): arithmetic
+whose result is kept as a byte is done in 8 bits; <code>*p++</code> on a
+pointer in zero page uses the pointer directly and steps it in place;
+<code>long</code> <code>+&nbsp;-&nbsp;&amp;&nbsp;|&nbsp;^</code> with a
+variable as left operand are inline; and compares whose result merges with
+another path branch on the flags. At <code>-Ors</code> the benchmarks got
+8.8% faster in total (xorshift 46%, strops 29%, bubble and sprites 12%) and
+7.8% smaller, which puts lynxcc at 1.9&times; llvm-mos's run time and
+1.6&times; its size. The examples' code is 186 bytes smaller.</p>
+<p>Two more followed the same day (N5, N6): array accesses with a byte index
+that is an expression (<code>prog[pc++]</code>, <code>a[j] = a[j+1]</code>)
+use indexed addressing instead of a pointer, and a function whose
+parameters live in zero page moves its last parameter there before pushing
+it instead of swapping it afterwards. interp got 12% faster and bubble 5%;
+the benchmarks are now 11% faster and 8.6% smaller than before N1, and the
+examples' code is 330 bytes smaller.</p>
 <p>The remaining gap to llvm-mos is mostly structural: cc65 compiles one
 function at a time with no intermediate representation, so it cannot inline
 small functions, give non-recursive functions static frames, or pass
 arguments in zero page without an ABI change. Further optimiser work was
-paused on 16.12.2026; the full design and measurements are in
+paused on 16.12.2026 apart from those four steps; the full design and measurements are in
 <code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code>.</p>
 
 <h2 id="sect-5">5. Licensing</h2>
