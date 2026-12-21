@@ -166,6 +166,25 @@ At <code>-Ors</code> the benchmarks got 12% faster (bubble 45%, crc16 and
 strops 24%, arraysum 15%) and 4% smaller, 1.66&times; llvm-mos's run time
 and 1.49&times; its size, and the examples' code is another 664 bytes
 smaller.</p>
+<p>All steps together, from the start of the work on 15 December 2026 to
+S1&ndash;S5 (cycles per benchmark run at <code>-Ors</code>; at the Lynx's
+4&nbsp;MHz, 4000 cycles take about 1&nbsp;ms):</p>
+<div class="table-wrap"><table class="grid">
+<thead><tr><th>Benchmark</th><th>Cycles before</th><th>Cycles now</th><th>Speed-up</th><th>Size change</th></tr></thead>
+<tbody>
+<tr><td>strops</td><td>266006</td><td>47718</td><td>5.6&times;</td><td>&minus;20%</td></tr>
+<tr><td>bubble</td><td>949656</td><td>170400</td><td>5.6&times;</td><td>&minus;48%</td></tr>
+<tr><td>sprites</td><td>1185975</td><td>357266</td><td>3.3&times;</td><td>&minus;26%</td></tr>
+<tr><td>crc16</td><td>442597</td><td>134625</td><td>3.3&times;</td><td>&minus;29%</td></tr>
+<tr><td>xorshift</td><td>94002</td><td>36635</td><td>2.6&times;</td><td>&minus;7%</td></tr>
+<tr><td>sieve</td><td>86820</td><td>36955</td><td>2.3&times;</td><td>&minus;40%</td></tr>
+<tr><td>interp</td><td>306310</td><td>227446</td><td>1.3&times;</td><td>&minus;17%</td></tr>
+<tr><td>arraysum</td><td>69935</td><td>52858</td><td>1.3&times;</td><td>+4%</td></tr>
+<tr><td>fixmul</td><td>45369</td><td>35731</td><td>1.3&times;</td><td>&minus;26%</td></tr>
+<tr><td>fib</td><td>376803</td><td>376803</td><td>1.0&times;</td><td>unchanged</td></tr>
+<tr><td><strong>Total</strong></td><td>3823473</td><td>1476437</td><td><strong>2.6&times;</strong></td><td><strong>&minus;23%</strong> (4953 &rarr; 3817 bytes)</td></tr>
+</tbody>
+</table></div>
 <p>The remaining gap to llvm-mos is mostly structural: cc65 compiles one
 function at a time with no intermediate representation, so it cannot inline
 small functions, give non-recursive functions static frames, or pass

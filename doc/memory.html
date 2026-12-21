@@ -222,6 +222,20 @@ heap floor and is reclaimed once <code>main()</code> begins allocating.</figcapt
   <code>lynx_load</code>), not linked into the program image.</p>
 </dd>
 </dl>
+<p><strong>Zero page.</strong> The Lynx linker configurations split the 256
+bytes of page&nbsp;0 in two:</p>
+<div class="table-wrap"><table class="grid">
+<thead><tr><th>Addresses</th><th>Size</th><th>Linker area</th><th>Used for</th></tr></thead>
+<tbody>
+<tr><td><code>$00</code>&ndash;<code>$DF</code></td><td>224 bytes</td><td><code>ZP</code></td><td>the C runtime's pseudo-registers and register variables, library variables, and your own <code>__zeropage</code> and <code>ZEROPAGE</code> variables</td></tr>
+<tr><td><code>$E0</code>&ndash;<code>$FF</code></td><td>32 bytes</td><td><code>ZPLOC</code></td><td>reserved for the <code>zplocals</code> pool, where the compiler keeps busy local variables with <code>-Or</code></td></tr>
+</tbody></table></div>
+<p>Do not use fixed addresses in <code>$E0</code>&ndash;<code>$FF</code> from
+assembly: compiled functions save and restore the bytes they use, but overwrite
+them in between. To use that range yourself, build <em>all</em> C code,
+the library included, with <code>--zp-locals&nbsp;0</code>. See
+<a href="cc65.html#zp-locals">cc65 &sect;9.1</a> and
+<a href="migrating.html">Migrating</a>.</p>
 <h2 id="sect-2">2. Memory-mapped I/O and the display overlay</h2>
 <p>The map in <a href="#sect-1">&sect;1</a> has an apparent impossibility in it:
 screen buffer&nbsp;0 occupies <code>$E018&ndash;$FFF7</code>, yet that same range is
