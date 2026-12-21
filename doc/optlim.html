@@ -129,6 +129,22 @@ stock cc65 2.19. The full design, measurements, and verification plan are in
   inlined too. Part of the llvm-mos gap work,
   <code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code> G4.</p>
 </dd>
+<dt>Byte multiplies, element addresses, longs, shifts and counters without the stack</dt>
+<dd>
+<p>Peephole passes that keep the C ABI (S1&ndash;S5):
+  <code>arr[i]</code> with an element size that is not a power of two (a
+  23-byte SCB) multiplies the index through <code>mula0y</code>/<code>mulaxy</code>
+  instead of pushing it for <code>tosmula0</code>, and the same element
+  address used again in straight-line code is not computed again; a
+  <code>long</code> with a constant, plus a byte, or times a byte
+  (<code>muleaxy</code>) is done without <code>pusheax</code>;
+  <code>v&nbsp;=&nbsp;v&nbsp;&lt;&lt;&nbsp;1</code> and the other 16-bit shifts
+  by 1&ndash;4 of a variable that is written back shift it in place;
+  <code>while&nbsp;(n--)</code> on a 16-bit <code>n</code> decrements it in
+  place without saving the old value; and <code>j&nbsp;&lt;&nbsp;63&nbsp;-&nbsp;i</code>
+  takes the sign of <code>63&nbsp;-&nbsp;i</code> from the carry.
+  <code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code> &sect;18.</p>
+</dd>
 </dl>
 <h2 id="sect-2">2. Limitations</h2>
 <dl>

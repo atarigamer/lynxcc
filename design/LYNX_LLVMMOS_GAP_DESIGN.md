@@ -16,7 +16,11 @@ G3 size tuning, the loop-first scan fix and a G1 miscompile fix (§14) done. Opt
 one miscompile fixed (§16). N1–N6 (byte results, zero-page pointers used
 in place, inline long ops, compare branches, byte-indexed arrays, the entry
 swap of zero-page parameters) done 2026-12-19 on branch
-`claude/project-thread-2pmuev` (§17).
+`claude/project-thread-2pmuev` (§17). S1–S5 (byte multiplies without the
+stack and element addresses computed once, long ops with a constant or a
+byte, in-place 16-bit shifts, `while (n--)` counters, the sign of
+`c - byte` from the carry) done 2026-12-21 on branch
+`claude/project-thread-caehyd` (§18).
 Inherited miscompiles fixed on
 the way (§8, §10.3, §12.3; the §10.3 fix is also on master, 2d83aee).
 
@@ -118,6 +122,11 @@ results of int arithmetic, zero-page pointers used in place (the cheap half
 of G5), inline long add/sub/and/or/xor, branches on compare flags, more
 byte-indexed array accesses (extends G1) and a shorter entry for functions
 whose parameters live in zero page.
+
+S1–S5 (§18), added 2026-12-21, are more passes of the same kind (in
+`coptinline.c`), plus three runtime helpers that take the right operand in
+Y instead of on the C stack (`mula0y`, `mulaxy`, `muleaxy`). Like N1–N6
+they keep the C ABI; the helpers are new entry points, not changed ones.
 
 Order: G1, G2 (cheap, exact, immediately measurable), then G3 (the big
 one), then G4/G5. G6–G8 are deliberately last: each is a project of its
@@ -822,3 +831,192 @@ come from moved addresses (page crossings), not slower code. Against llvm-mos
 smaller than master (157646 → 157316), 144 of them from N5/N6; 17
 programs shrink, breakout and tetris grow 3 bytes each (the 2-byte entry
 swap).
+
+## 18. S1–S5: byte multiplies, element addresses, long ops, in-place shifts, counters, carry signs
+
+Igor (2026-12-21) asked what else could be optimised without breaking
+existing code. The review compiled every C file of the SDK examples at the
+examples' flags (`-Ors --codesize 500`) and counted the runtime calls left
+in the output; the top items that keep the ABI, the runtime entry points and
+user assembly as they are became S1–S5, and Igor asked for all five. Loop
+rotation and trims of the zero-page-locals entry/exit code were offered
+separately (they reshape every loop or every function for a smaller gain
+per site) and are not done. G6–G8 and routing plain `*` to Suzy stay out:
+each would break existing code (ABI, link-time frames, interrupt handlers
+or user code that use Suzy's math registers).
+
+The passes are in `compiler/cc65/coptinline.c`, each with an
+`--disable-opt` name. All of them refuse numeric (hardware) addresses
+(`CE_IsIOAccess`, design/LYNX_HW_REGISTER_ORDER_DESIGN.md), and every
+transform checks that the registers and flags it leaves differently are not
+read afterwards. Two helpers there, `NZLive` and `CarryLive`, are like
+`NZUsedAt`/`CUsedAt` in `coptnarrow.c` but follow unconditional jumps and
+treat a call, a tail jump or a return as "not read" — except a call to
+`booleq` … `booluge`, which turn the flags into 0/1 and so read them.
+
+### 18.1 S1: struct arrays with element sizes that are not a power of two
+
+`scb[i].field` with a 23-byte SCB compiled to `jsr pusha0 / lda #$17 /
+jsr tosmula0`: push the index, pop it again in the helper, then an 8×8
+multiply loop. The examples had 93 of these (racer, invaders, raycaster,
+tetris, breakout), and racer computed `rumbscb[b]` up to four times in a
+row.
+
+- **OptMulByte** (group 7, after the size passes that make `pusha0` and
+  `tosmula0`): `jsr pusha0 (pushax) / lda op / jsr tosmula0 (tosumula0)`
+  with `op` immediate, zero page or absolute becomes `ldy op / jsr mula0y`
+  (`jsr mulaxy` for an int left operand). The new runtime entry points
+  (`runtime/rt/mula0y.s`, `mulaxy.s`) set up `ptr1`/`ptr4` and jump into
+  the existing loops of `mul8.s` (`mul8x8`, `mul8x16a`, now exported), so
+  the result is the same; only the stack traffic goes: about 90 cycles a
+  call (arraysum: 100 calls of `mulaxy`, −9113 cycles) and 1–3 bytes a
+  site. The low 16 bits of a product do not depend on
+  signedness, so the signed and unsigned helpers are treated alike.
+- **OptAddrReuse** (group 7, before OptMulByte): an element address
+  computed into `ptr1` — index loads, the multiply (the form above or
+  `mulaxN`, N = 3, 5, 6, 7, 9, 10), `clc / adc #<(sym) / sta ptr1 / txa /
+  adc #>(sym) / sta ptr1+1` — and the identical computation again further
+  down the same straight-line code, with no label, branch, call, write to
+  `ptr1` or write to the index in between, loses the second copy. The index
+  must be a zero-page local or register variable (their address is never
+  taken, so only a direct store changes them) or a byte on the C stack
+  (`lda (sp)`, `ldy #n / lda (sp),y`; then any write that could reach the
+  stack ends the search, except stores through `ptr1` itself, which go to
+  the element). A, X, Y and the flags the second copy would have left must
+  be unused. A global index is never reused: a store through any pointer
+  might change it.
+- **Inline shift-and-add was tried and dropped.** For a 23-byte element it
+  is 39 bytes a site; allowed at `--codesize 500`, it made the examples'
+  CODE 1.5 KB larger (racer +618, invaders +434). The constant factors
+  where inline code is small (3, 5, 6, 7, 9, 10) already get `mulaxN` from
+  the code generator.
+
+### 18.2 S2: long operations with a constant or a byte
+
+N3 inlined long ops whose left operand is a variable. What was left went
+through `pusheax` and a `tos…eax` helper with the operand in EAX:
+
+- **OptLongConst**: `jsr pusheax / <constant loads> / jsr tosaddeax`
+  (`tossubeax`, `tosandeax`, `tosoreax`, `tosxoreax`), where the loads are
+  immediates, transfers, `inx`-style steps and stores to `sreg` only and
+  the register info knows all four bytes at the call. The left operand is
+  still in EAX before the loads, so the push and the loads go and the
+  operation is done on A, X, `sreg`, `sreg+1` in place (`[clc|sec] / op #b0
+  / tay / txa / op #b1 / tax / lda sreg / op #b2 / sta sreg / … / tya`).
+  Bytes that and/or/xor leave unchanged are skipped. The new code is
+  inserted before the old is deleted, so a label on the push (a `?:`
+  merging into it) moves onto the new code; an early version deleted first
+  and left the label behind the operation, which `narrow_ops.c`'s
+  `no_merge` caught as a divergence.
+- **OptLongAddByte**: `jsr pusheax / [ldy op] / lda mem / ldx #$00 /
+  jsr axulong / jsr tosaddeax` (ldx and lda in either order) becomes
+  `[ldy op] / clc / adc mem / bcc L / inx / bne L / inc sreg / bne L /
+  inc sreg+1 / L:` — the checksum loops' `sum = sum * 3 + a[i]`.
+- **OptLongMulByte**: a long times a byte, `jsr pusheax / ldx #$00 / lda op
+  / jsr tos(u)mul0ax` or, before the size passes, the constant form with
+  `tos(u)muleax`, becomes `ldy op / jsr muleaxy`. The new helper
+  (`runtime/rt/muleaxy.s`) is a 32×8 shift-and-add that loops only over the
+  set bits of Y and needs no stack; the generic 32×32 helper it replaces
+  runs 32 iterations.
+
+### 18.3 S3: shifts of a variable written back, done in place
+
+- **OptShiftInPlace** (group 1, before cc65 inlines shift helpers at high
+  `--codesize`, and group 3): `lda v / ldx v+1 / jsr aslaxN (shlaxN,
+  shraxN, asraxN)`, N = 1..4, where v is a zero-page local, register
+  variable or static and both bytes of v are written again before either is
+  read on the way on (followed through unconditional jumps, stopping at
+  calls, returns and conditional branches; for a static, also at any
+  indexed or indirect access), shifts v in memory (`asl v / rol v+1`;
+  `lsr v+1 / ror v`; `lda v+1 / cmp #$80 / ror v+1 / ror v`) and then loads
+  it. If it is stored straight back, the load and the store go too. The
+  flags end as the helper leaves them (N/Z of the high byte, C the last bit
+  out); only `tmp1` differs, so it must not be read afterwards. This is
+  crc16's `crc = (crc << 1) ^ k` in both arms of the `?:`.
+- **OptNoOpByte**: `lda #$00 / eor v (ora v) / sta v`, left by
+  `v ^= (u16) b << 8`, does not change v and is removed (or becomes
+  `lda v` if A or the flags are used).
+
+### 18.4 S4: `while (n--)` on a 16-bit counter
+
+**OptPostDecTest**: `lda v / ldx v+1 / sta regsave / stx regsave+1 /
+jsr decax1 (or the inline sec / sbc #$01 / bcs / dex) / sta v / stx v+1 /
+lda regsave / ora regsave+1 / bne T` becomes
+
+    lda v / bne L / dec v+1 / L: dec v
+    lda v / and v+1 / cmp #$FF / bne T
+
+The old value was zero exactly when the new one is `$FFFF`, so n still ends
+as `$FFFF` after the loop. Only done if A, X and `regsave` are unused on
+both paths after the branch. 16 instead of 20 bytes, about 20 instead of 55
+cycles.
+
+Doing this turned up stale register information in N2: OptPtrPostInc
+renamed operands from `regsave` to the pointer with `CE_SetArg`, which does
+not recompute an entry's Use/Chg, so `lda (zplocals+30),y` still claimed to
+read `regsave`. That was only conservative (it blocked OptPostDecTest in
+crc16), but the entries now get their info refreshed.
+
+### 18.5 S5: the sign of `c - byte` from the carry
+
+`j < 63 - i` (N4 already branches on the flags) still built the high byte
+of `63 - i` to test its sign: `pha / lda #$00 / sbc #$00 / tax / pla /
+cpx #$00 / bne L` with `L: cpx #$80 / bcs T`. X is `$FF` exactly when the
+carry of the low-byte subtract is clear, and from L always goes on to T, so
+**OptCarrySign** replaces the seven instructions by `bcc T` when X and the
+flags are unused on both paths. `txa` stands for `lda #$00` when the
+register info knows X is zero; inside loops where it cannot prove that, the
+pattern stays (the bubble benchmark's loop qualifies, the shape test's
+variant of it shows the case that does not).
+
+### 18.6 Tests and measurements
+
+- `tests/compiler/inline_ops.py` pins the shapes (23-byte elements through
+  `mula0y` with one address computation per iteration, also for a 5-byte
+  element through `mulax5`; long × 3 through `muleaxy`, long + byte and
+  long ^/& constant in place; crc16's in-place shift, `len--` and no
+  `eor #0`; `63 - i` from the carry). `tests/compiler/corpus/inline_ops.c`
+  (`t_inline_ops`) executes them at every level against the O0 and host
+  oracles: element writes with the index, the pointer or an aliasing pointer
+  changed in between, byte and int indexes, long constants with `$00`/`$FF`
+  bytes and carries through all four, long × byte with 0, 1, 255 and signed
+  negative longs, every shift kind on locals, statics and register
+  variables (and kept when the old value is still read), counters on all
+  three kinds of variable read after the loop, and `c - byte` compares with
+  the byte above c.
+- The audit gained a level, `Ocs` = `-Ors --codesize 500` (the SDK
+  examples' flags, design/LYNX_COMPILER_AUDIT_DESIGN.md), since several
+  passes see different code there.
+- `byte_int_compare.py` and `promotion_fixes.py` were updated for the
+  intended shape changes (no `eor` on the unchanged low byte; `mula0y` for a
+  byte product).
+- Audit on sim65: corpus clean at all five levels; lynxsmith seeds 1–50 ×
+  30 functions clean; all shape tests and `hw_store_order.py --seeds 20`
+  pass.
+
+`-Ors` benchmarks (against master d6da3e5):
+
+| bench | cycles | bytes | Δ cycles | Δ bytes | main pass |
+|---|---:|---:|---:|---:|---|
+| arraysum | 52858 | 386 | −14.7% | +17 | S1 (`k * i` through `mulaxy`) |
+| bubble | 170400 | 285 | −45.4% | −132 | S2 (`sum * 3 + a[i]`), S5 |
+| crc16 | 134625 | 265 | −23.8% | −27 | S3, S4 |
+| fib | 376803 | 94 | 0.0% | 0 | |
+| fixmul | 35731 | 368 | 0.0% | 0 | |
+| interp | 227446 | 610 | 0.0% | 0 | |
+| sieve | 36955 | 146 | 0.0% | 0 | |
+| sprites | 357266 | 637 | 0.0% | 0 | |
+| strops | 47718 | 747 | −23.5% | −27 | S2 (checksum loop) |
+| xorshift | 36635 | 279 | 0.0% | 0 | |
+| **total** | **1476437** | **3817** | **−12.3%** | **−4.2%** | |
+
+arraysum's 17 bytes are `mulaxy` (20 bytes) linked for one call site.
+Against llvm-mos `-Os`: 1.66× cycles, 1.49× bytes at `-Ors` (was 1.89× /
+1.56×); 1.61× / 1.48× at `-Oirs` (1432260 cycles / 3780 bytes).
+
+The SDK examples' CODE (38 map files) is 664 bytes smaller than master
+(157316 → 156652): suzybench −303 (S2), racer −171, invaders −120,
+breakout −62, raycaster −32 (S1), and five more shrink. Nine programs grow
+by 2–17 bytes, mostly those with only one or two byte multiplies, which now
+link `mula0y` or `mulaxy` (11 and 20 bytes) next to `mul8.s`.
+

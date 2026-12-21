@@ -62,7 +62,9 @@ Compile the *same* self-checking program at multiple optimization settings
 and compare results at runtime:
 
 - levels: no `-O`; `-O`; `-Oi`; `-Ors` (register vars exercise a whole
-  extra allocator path); optionally `--codesize` extremes
+  extra allocator path); `Ocs` = `-Ors --codesize 500`, the SDK examples'
+  flags, which several peephole passes see differently (added with S1–S5,
+  design/LYNX_LLVMMOS_GAP_DESIGN.md §18)
 - oracle: the unoptimized build. Any divergence between levels is a bug in
   the compiler (or, rarely, UB in the test program — the generator's job is
   to prevent that)
@@ -225,7 +227,7 @@ tests/compiler/
                             read CRC table)
         hostrun.py          host twin oracle (T2), -DAUDIT_HOST -fwrapv
         differential.py     T1 driver + T4 localisation: per-function CRC
-                            compare across O0/-O/-Oi/-Ors, host-oracle
+                            compare across O0/-O/-Oi/-Ors/Ocs, host-oracle
                             cross-check, --bisect (delta-debug over
                             --disable-opt), --asm-diff triage
     corpus/                 directed T7 cases (execution-checked)

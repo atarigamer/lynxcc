@@ -77,7 +77,7 @@ CHECKS = [
      "signed compare (overflow fix-up) for int + unsigned char"),
     ("-Ors", "_mask_mod", r"and\s+#\$03",
      "(uchar & uchar) % 4 is still AND #3"),
-    ("-Ors", "_prod_shr", r"tosumula0|tosumulax|umul",
+    ("-Ors", "_prod_shr", r"tosumula0|tosumulax|umul|mula0y",
      "uchar * uchar still uses the unsigned multiply"),
 ]
 

@@ -53,6 +53,13 @@ are done inline instead of through the runtime helpers, so
 <code>x&nbsp;^=&nbsp;x&nbsp;&lt;&lt;&nbsp;13</code> or
 <code>acc&nbsp;+=&nbsp;x</code> cost a few cycles per byte. Multiplies,
 divides and compares of longs still call the runtime.</p>
+<p>lynxcc: a <code>long</code> combined with a constant
+(<code>x&nbsp;&amp;&nbsp;0xFFFF</code>, <code>t1&nbsp;-&nbsp;1</code>) or plus
+an <code>unsigned&nbsp;char</code> (<code>sum&nbsp;+&nbsp;a[i]</code>) is also
+done in place, whatever the left operand is, and a <code>long</code> times an
+8-bit value (<code>sum&nbsp;*&nbsp;3</code>, <code>x&nbsp;*&nbsp;k</code> with an
+<code>unsigned&nbsp;char</code> variable <code>k</code>) uses a short runtime loop over
+the set bits of the byte instead of the general 32-bit multiply.</p>
 <h2 id="sect-5">5. Use unsigned types wherever possible</h2>
 <p>The 6502 CPU has no opcodes to handle signed values greater than 8 bit. So
 sign extension, test of signedness etc. has to be done with extra code. As a
@@ -83,6 +90,14 @@ doing the multiplication, the compiler will do a strength reduction, that is,
 replace the multiplication by a shift if possible. For the values 2, 4 and 8,
 there are even more specialized subroutines available. So, array access is
 fastest when using one of these sizes.</p>
+<p>lynxcc: for other sizes, such as a 23-byte sprite control block, an
+<code>unsigned&nbsp;char</code> or <code>int</code> index is multiplied by a
+runtime loop that takes the size in a register, without pushing the index on
+the C stack, and <code>scb[i].hpos&nbsp;=&nbsp;x;&nbsp;scb[i].hsize&nbsp;=&nbsp;w;</code>
+computes the element address once when <code>i</code> is a local or a
+parameter and nothing in between can change it. Taking a pointer
+(<code>SCB_REHV_PAL*&nbsp;s&nbsp;=&nbsp;&amp;scb[i];</code>) is still the
+fastest way when several fields are set across branches or calls.</p>
 <h2 id="sect-8">8. Expressions are evaluated from left to right</h2>
 <p>Since cc65 is not building an explicit expression tree when parsing an
 expression, constant subexpressions may not be detected and optimized properly

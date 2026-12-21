@@ -40,7 +40,7 @@
 
 
 
-static int NZUsedAt (CodeSeg* S, unsigned I)
+int NZUsedAt (CodeSeg* S, unsigned I)
 /* Return true if the N or Z flag as it is before entry I may be read by I or
 ** a later entry before an instruction sets both again. Conservative: a
 ** label, a jump, a return or the end of the segment count as a use.
@@ -343,7 +343,7 @@ static int ReadsOnly (const CodeEntry* E)
 
 
 
-static int CUsedAt (CodeSeg* S, unsigned I)
+int CUsedAt (CodeSeg* S, unsigned I)
 /* Return true if the carry as it is before entry I may be read before it is
 ** set again (conservative, like NZUsedAt).
 */
@@ -612,8 +612,10 @@ unsigned OptPtrPostInc (CodeSeg* S)
             if (E->Arg != 0 && E->AM != AM65_IMM && E->AM != AM65_BRA) {
                 if (strcmp (E->Arg, "regsave") == 0) {
                     CE_SetArg (E, Z.Lo);
+                    CE_ReplaceOPC (E, E->OPC);  /* Refresh Use/Chg */
                 } else if (strcmp (E->Arg, "regsave+1") == 0) {
                     CE_SetArg (E, CS_GetEntry (S, I+1)->Arg);
+                    CE_ReplaceOPC (E, E->OPC);
                 }
             }
         }
@@ -733,6 +735,7 @@ unsigned OptPtrAlias (CodeSeg* S)
             if ((E->AM == AM65_ZP_IND || E->AM == AM65_ZP_INDY) &&
                 strcmp (E->Arg, PtrName) == 0) {
                 CE_SetArg (E, Z.Lo);
+                CE_ReplaceOPC (E, E->OPC);      /* Refresh Use/Chg */
             }
         }
         /* Delete the two stores, the later one first */
