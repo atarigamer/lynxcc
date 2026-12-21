@@ -6,6 +6,7 @@
 
         .export         tosumula0, tosmula0
         .export         mul8x16, mul8x16a
+        .export         mul8x8          ; lynxcc: for mula0y.s, mulaxy.s
         .import         popptr1
         .importzp       ptr1, ptr4
 

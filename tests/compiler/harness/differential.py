@@ -34,7 +34,8 @@ and host-oracle comparison still run.
 
 Usage:
     differential.py [options] file.c [file.c ...]
-        --levels O0,O,Oi,Ors   levels to test (default all; O0 always added)
+        --levels O0,O,Oi,Ors,Ocs   levels to test (default all; O0 always
+                               added; Ocs = -Ors --codesize 500)
         --builddir DIR         work dir (default harness/build)
         --tag NAME             subdirectory tag inside builddir (default batch)
         --max-frames N         emulation frame budget per cart (default 3600)

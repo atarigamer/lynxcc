@@ -46,6 +46,9 @@ LEVELS = {
     "O":   ["-O"],
     "Oi":  ["-Oi"],
     "Ors": ["-Ors"],
+    # The SDK examples' flags: --codesize 500 enables inline code that the
+    # default size factor does not (design/LYNX_LLVMMOS_GAP_DESIGN.md sec. 18).
+    "Ocs": ["-Ors", "--codesize", "500"],
 }
 
 

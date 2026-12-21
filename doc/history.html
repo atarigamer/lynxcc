@@ -154,11 +154,23 @@ parameters live in zero page moves its last parameter there before pushing
 it instead of swapping it afterwards. interp got 12% faster and bubble 5%;
 the benchmarks are now 11% faster and 8.6% smaller than before N1, and the
 examples' code is 330 bytes smaller.</p>
+<p>On 21 December 2026 five more followed (S1&ndash;S5), again without
+changing the ABI: byte multiplies, as in arrays of 23-byte sprite control
+blocks, no longer push the index on the C stack, and an element address used
+twice in a row is computed once; <code>long</code> operations with a
+constant or a byte, and <code>long</code> times a byte, work on the value in
+registers; 16-bit shifts of a variable that is written back are done in
+place; <code>while&nbsp;(n--)</code> decrements <code>n</code> in place; and
+<code>j&nbsp;&lt;&nbsp;63&nbsp;-&nbsp;i</code> takes the sign from the carry.
+At <code>-Ors</code> the benchmarks got 12% faster (bubble 45%, crc16 and
+strops 24%, arraysum 15%) and 4% smaller, 1.66&times; llvm-mos's run time
+and 1.49&times; its size, and the examples' code is another 664 bytes
+smaller.</p>
 <p>The remaining gap to llvm-mos is mostly structural: cc65 compiles one
 function at a time with no intermediate representation, so it cannot inline
 small functions, give non-recursive functions static frames, or pass
 arguments in zero page without an ABI change. Further optimiser work was
-paused on 16.12.2026 apart from those four steps; the full design and measurements are in
+paused on 16.12.2026 apart from the steps above; the full design and measurements are in
 <code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code>.</p>
 
 <h2 id="sect-5">5. Licensing</h2>

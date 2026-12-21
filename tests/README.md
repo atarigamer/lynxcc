@@ -28,6 +28,7 @@ tests/
 │   ├── byte_int_compare.py   # asm-shape-pinned inline byte-vs-int compares
 │   ├── zp_locals_tuning.py   # asm-shape-pinned zplocals promotion tuning
 │   ├── narrow_ops.py         # asm-shape-pinned N1-N6 peephole passes
+│   ├── inline_ops.py         # asm-shape-pinned S1-S5 peephole passes
 │   ├── audit.py              # CI stage: corpus + fixed-seed generator
 │   ├── corpus/               # directed execution-checked test functions
 │   │   └── known/            # repros for known, not-yet-fixed miscompiles
@@ -80,12 +81,18 @@ loop gets its parameters promoted (same design, sec. 14), and
 `narrow_ops.py`, pinning byte-wide results of int arithmetic, zero-page
 pointers used in place for `*p++`, inline long add/sub/and/or/xor,
 branches on compare flags, byte-indexed array loads and stores without
-`ptr1`, and the entry swap of zero-page parameters (same design, sec. 17).
+`ptr1`, and the entry swap of zero-page parameters (same design, sec. 17),
+and `inline_ops.py`, pinning byte multiplies through `mula0y` with element
+addresses computed once, long ops with a constant or a byte on EAX in place
+or through `muleaxy`, 16-bit shifts done in place, `while (n--)` without
+`regsave`, and the sign of `c - byte` taken from the carry (same design,
+sec. 18).
 
 Then comes the **compiler audit** (`design/LYNX_COMPILER_AUDIT_DESIGN.md`):
 `audit.py` builds batch carts of self-checking test functions — the directed
 corpus in `compiler/corpus/` plus a fixed-seed batch from the `lynxsmith`
-generator — at every optimization level (no `-O`, `-O`, `-Oi`, `-Ors`), runs
+generator — at every optimization level (no `-O`, `-O`, `-Oi`, `-Ors`, and
+`-Ors --codesize 500` as the examples are built), runs
 each build on headless GearLynx — or, when GearLynx or its BIOS is absent
 (CI, cloud sessions), on the vendored upstream `sim65` in `emu/sim65/`
 (Suzy-operator files are skipped there) — and compares the per-function CRC

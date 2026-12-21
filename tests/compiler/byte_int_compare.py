@@ -54,13 +54,13 @@ CHECKS = [
                    "cpx #0 / bne / cmp zp / boolugt"),
     ("_lt_sub",    r"cpx\s+#\$80", "rhs sign test on the high byte path"),
     ("_ult_sum",   r"cmp\s+(ptr1|sreg|ptr2)\s*\n\s*jsr\s+boolugt", "unsigned inline compare"),
-    ("_xor_store", r"eor\s+_crc\s*\n\s*sta\s+_crc", "xor inlined past the p++ store"),
+    ("_xor_store", r"eor\s+_crc\+1\s*\n\s*sta\s+_crc\+1", "xor inlined past the p++ store"),
 ]
 
 ABSENT = [
     ("_lt_sub",    r"tos\w+|pusha0"),
     ("_ult_sum",   r"tos\w+|pusha0"),
-    ("_xor_store", r"tosxorax|pushax"),
+    ("_xor_store", r"tosxorax|pushax|lda\s+#\$00\s*\n\s*eor"),   # low byte ^ 0: S3
     ("_join",      r"tos\w+"),
 ]
 

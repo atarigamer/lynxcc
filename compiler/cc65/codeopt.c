@@ -54,6 +54,7 @@
 #include "codeopt.h"
 #include "coptadd.h"
 #include "coptc02.h"
+#include "coptinline.h"
 #include "coptnarrow.h"
 #include "coptcmp.h"
 #include "coptind.h"
@@ -804,6 +805,15 @@ static OptFunc DOptJumpTarget3  = { OptJumpTarget3,  "OptJumpTarget3",  100, 0, 
 static OptFunc DOptLoad1        = { OptLoad1,        "OptLoad1",        100, 0, 0, 0, 0, 0 };
 static OptFunc DOptLoad2        = { OptLoad2,        "OptLoad2",        200, 0, 0, 0, 0, 0 };
 static OptFunc DOptLoad3        = { OptLoad3,        "OptLoad3",          0, 0, 0, 0, 0, 0 };
+static OptFunc DOptAddrReuse    = { OptAddrReuse,    "OptAddrReuse",      0, 0, 0, 0, 0, 0 };
+static OptFunc DOptNoOpByte     = { OptNoOpByte,     "OptNoOpByte",       0, 0, 0, 0, 0, 0 };
+static OptFunc DOptShiftInPlace = { OptShiftInPlace, "OptShiftInPlace",   0, 0, 0, 0, 0, 0 };
+static OptFunc DOptPostDecTest  = { OptPostDecTest,  "OptPostDecTest",    0, 0, 0, 0, 0, 0 };
+static OptFunc DOptCarrySign    = { OptCarrySign,    "OptCarrySign",      0, 0, 0, 0, 0, 0 };
+static OptFunc DOptLongConst    = { OptLongConst,    "OptLongConst",      0, 0, 0, 0, 0, 0 };
+static OptFunc DOptLongAddByte  = { OptLongAddByte,  "OptLongAddByte",    0, 0, 0, 0, 0, 0 };
+static OptFunc DOptLongMulByte  = { OptLongMulByte,  "OptLongMulByte",    0, 0, 0, 0, 0, 0 };
+static OptFunc DOptMulByte      = { OptMulByte,      "OptMulByte",        0, 0, 0, 0, 0, 0 };
 static OptFunc DOptLongOps      = { OptLongOps,      "OptLongOps",        0, 0, 0, 0, 0, 0 };
 static OptFunc DOptNarrowX      = { OptNarrowX,      "OptNarrowX",        0, 0, 0, 0, 0, 0 };
 static OptFunc DOptNegAX1       = { OptNegAX1,       "OptNegAX1",       165, 0, 0, 0, 0, 0 };
@@ -879,6 +889,7 @@ static OptFunc* OptFuncs[] = {
     &DOptAdd4,
     &DOptAdd5,
     &DOptAdd6,
+    &DOptAddrReuse,
     &DOptBNegA1,
     &DOptBNegA2,
     &DOptBNegAX1,
@@ -889,6 +900,7 @@ static OptFunc* OptFuncs[] = {
     &DOptBoolTrans,
     &DOptBranchDist,
     &DOptCarryBranch,
+    &DOptCarrySign,
     &DOptCmp1,
     &DOptCmp2,
     &DOptCmp3,
@@ -917,11 +929,17 @@ static OptFunc* OptFuncs[] = {
     &DOptLoad1,
     &DOptLoad2,
     &DOptLoad3,
+    &DOptLongAddByte,
+    &DOptLongConst,
+    &DOptLongMulByte,
     &DOptLongOps,
+    &DOptMulByte,
     &DOptNarrowX,
     &DOptNegAX1,
     &DOptNegAX2,
+    &DOptNoOpByte,
     &DOptParamSwap,
+    &DOptPostDecTest,
     &DOptPrecalc,
     &DOptPtrAlias,
     &DOptPtrLoad1,
@@ -956,6 +974,7 @@ static OptFunc* OptFuncs[] = {
     &DOptShift4,
     &DOptShift5,
     &DOptShift6,
+    &DOptShiftInPlace,
     &DOptSize1,
     &DOptSize2,
     &DOptStackOps,
@@ -1299,6 +1318,7 @@ static unsigned RunOptGroup1 (CodeSeg* S)
     Changes += RunOptFunc (S, &DOptSub3, 1);
     Changes += RunOptFunc (S, &DOptStore4, 1);
     Changes += RunOptFunc (S, &DOptStore5, 1);
+    Changes += RunOptFunc (S, &DOptShiftInPlace, 1);   /* Before inlining */
     Changes += RunOptFunc (S, &DOptShift1, 1);
     Changes += RunOptFunc (S, &DOptShift2, 1);
     Changes += RunOptFunc (S, &DOptShift5, 1);
@@ -1352,6 +1372,12 @@ static unsigned RunOptGroup3 (CodeSeg* S)
         C += RunOptFunc (S, &DOptPtrPostInc, 1);
         C += RunOptFunc (S, &DOptPtrAlias, 1);
         C += RunOptFunc (S, &DOptLongOps, 1);
+        C += RunOptFunc (S, &DOptLongConst, 1);
+        C += RunOptFunc (S, &DOptLongAddByte, 1);
+        C += RunOptFunc (S, &DOptLongMulByte, 1);
+        C += RunOptFunc (S, &DOptShiftInPlace, 1);
+        C += RunOptFunc (S, &DOptNoOpByte, 1);
+        C += RunOptFunc (S, &DOptPostDecTest, 1);
         C += RunOptFunc (S, &DOptIdxLoad, 1);
         C += RunOptFunc (S, &DOptIdxStore, 1);
         C += RunOptFunc (S, &DOptParamSwap, 1);
@@ -1369,6 +1395,7 @@ static unsigned RunOptGroup3 (CodeSeg* S)
         C += RunOptFunc (S, &DOptBoolBranch, 1);
         C += RunOptFunc (S, &DOptBoolTrans, 1);
         C += RunOptFunc (S, &DOptCarryBranch, 1);
+        C += RunOptFunc (S, &DOptCarrySign, 1);
         C += RunOptFunc (S, &DOptJumpTarget1, 1);
         C += RunOptFunc (S, &DOptJumpTarget2, 1);
         C += RunOptFunc (S, &DOptCondBranches1, 1);
@@ -1522,6 +1549,13 @@ static unsigned RunOptGroup7 (CodeSeg* S)
         Changes += RunOptFunc (S, &DOptTransfers1, 1);
         Changes += RunOptFunc (S, &DOptTransfers3, 1);
     }
+
+    /* S1: element addresses computed once, byte multiplies without the C
+    ** stack. Run after the size passes, which turn "ldx #0 / jsr pushax"
+    ** into pusha0 and the multiply into tosmula0.
+    */
+    Changes += RunOptFunc (S, &DOptAddrReuse, 1);
+    Changes += RunOptFunc (S, &DOptMulByte, 1);
 
     /* Adjust branch distances */
     Changes += RunOptFunc (S, &DOptBranchDist, 3);

@@ -32,6 +32,19 @@
 
 
 
+int NZUsedAt (CodeSeg* S, unsigned I);
+/* Return true if the N or Z flag as it is before entry I may be read before
+** an instruction sets both again (conservative: labels, jumps, calls and
+** returns count as a use). Also used by coptinline.c.
+*/
+
+int CUsedAt (CodeSeg* S, unsigned I);
+/* Return true if the carry as it is before entry I may be read before it is
+** set again (conservative, like NZUsedAt). Also used by coptinline.c.
+*/
+
+
+
 unsigned OptNarrowX (CodeSeg* S);
 /* N1: incaxN/decaxN/mulaxN whose result high byte is unused become 8-bit
 ** inline code.
