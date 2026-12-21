@@ -20,7 +20,7 @@ swap of zero-page parameters) done 2026-12-19 on branch
 stack and element addresses computed once, long ops with a constant or a
 byte, in-place 16-bit shifts, `while (n--)` counters, the sign of
 `c - byte` from the carry) done 2026-12-21 on branch
-`claude/project-thread-caehyd` (§18).
+`claude/project-thread-caehyd`, merged into master 2026-12-22 (§18).
 Inherited miscompiles fixed on
 the way (§8, §10.3, §12.3; the §10.3 fix is also on master, 2d83aee).
 

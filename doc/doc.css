@@ -116,6 +116,29 @@ body{
 }
 .topbar .nav a:hover{background:var(--panel-2);color:var(--ink)}
 .topbar .nav a.active{color:var(--accent);font-weight:600}
+.gh-link{
+  flex:none;display:flex;align-items:center;gap:7px;height:34px;padding:0 12px;
+  border:1px solid var(--accent);border-radius:8px;
+  color:var(--ink);background:var(--panel-2);
+  font-size:13.5px;font-weight:600;text-decoration:none;white-space:nowrap;
+}
+.gh-link:hover{background:var(--accent);color:var(--panel)}
+.gh-link svg{width:18px;height:18px;fill:currentColor;flex:none}
+/* narrow screens: icon only, so the bar does not get wider */
+@media (max-width:760px){
+  .gh-link{width:38px;padding:0;justify-content:center}
+  .gh-link span{display:none}
+}
+/* phones: logo and buttons on one row, the menus on a second one */
+@media (max-width:560px){
+  .topbar{flex-wrap:wrap;height:auto;gap:4px 10px;padding:8px 14px 4px;justify-content:flex-end}
+  .topbar .brand{margin-right:auto}
+  .topbar .nav{order:1;width:100%;justify-content:space-between}
+  .topbar .nav .dropbtn{padding:6px 4px}
+  .topbar .nav .dropdown{position:static}
+  .topbar .nav .dropdown-menu{left:14px;right:14px;top:100%;max-height:70vh;overflow-y:auto}
+  body .doc h2,body .doc h3,body .doc h4,body .sample{scroll-margin-top:100px}
+}
 .theme-toggle{
   flex:none;cursor:pointer;border:1px solid var(--border);
   background:var(--panel-2);color:var(--ink);
@@ -294,9 +317,16 @@ a.card{
   transition:transform .12s ease,border-color .12s ease;
 }
 a.card:hover{transform:translateY(-2px);border-color:var(--accent)}
-a.card .t{font-weight:700;color:var(--accent-2);font-size:1.02rem;margin-right:1rem}
-.grid-cards>.card>.t{margin-right:1rem}
-a.card .d{color:var(--ink-soft);font-size:.9rem;margin-top:.3em;line-height:1.45}
+/* small line icon in the tile's top left corner, beside the title */
+a.card .ic{
+  float:left;width:34px;height:34px;padding:7px;margin:0 11px 6px 0;
+  border-radius:8px;background:var(--panel-2);color:var(--accent);
+  fill:none;stroke:currentColor;stroke-width:2;
+  stroke-linecap:round;stroke-linejoin:round;
+}
+a.card .t{display:flex;align-items:center;min-height:34px;margin-bottom:8px;
+  font-weight:700;color:var(--accent-2);font-size:1.02rem;line-height:1.25}
+a.card .d{display:block;clear:left;color:var(--ink-soft);font-size:.9rem;margin-top:.3em;line-height:1.45}
 a.card .file{display:block;margin-top:.5em;font-size:.78rem;color:var(--ink-faint);
   font-family:ui-monospace,Menlo,monospace}
 

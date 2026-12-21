@@ -99,6 +99,16 @@ Implemented so far:
   inlines the small `incsp1`/`incsp2` stack drops when the model shows the inline
   body beats the call. Default `-O` output is unchanged.
 
+- **Optimiser work of December 2026**
+  ([LYNX_LLVMMOS_GAP_DESIGN.md](design/LYNX_LLVMMOS_GAP_DESIGN.md)): busy
+  locals and parameters kept in zero page, byte-sized indexing, compares and
+  arithmetic, inline `long` operations and more. The ten benchmarks in
+  `tests/bench` run 2.6× faster in total and are 23% smaller at `-Ors`, with no
+  change to the C calling convention. The compiler reserves the top 32 bytes of
+  zero page, `$E0`–`$FF`, for these locals; assembly that uses fixed addresses
+  there must move them (see [doc/migrating.html](doc/migrating.html)) or build
+  with `--zp-locals 0`.
+
 Explored and reverted: additional 65C02 peephole passes (§2.2) — the patterns
 do not occur in compiler output, zero diffs on a 48-file corpus. All seven
 design steps (§2.1–§2.7) are now implemented.
