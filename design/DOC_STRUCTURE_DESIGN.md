@@ -69,6 +69,20 @@ Each page contains, in place of the old markup:
 The `<title>` stays per-page in `<head>` (it cannot be a component) and follows
 the convention **`lynxcc - <descriptor>`**.
 
+## GitHub link and tile icons
+
+- `TOPBAR_HTML` carries a `.gh-link` button (GitHub mark plus "GitHub") between
+  the menus and the search button, on every page. Below 760px it shows the mark
+  only, and below 560px the menus move to a second row. The repository URL is
+  written there once.
+- Every `a.card` tile in `index.html` starts with an inline
+  `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">`, a Lucide line icon
+  that suits the page it links to. `doc.css` sets size, padding and colour
+  (`currentColor`, so both themes work). A new tile needs an icon too; copy the
+  shapes from the Lucide SVG without its own attributes.
+- The SVGs are inline because the pages must work from `file://` with no build
+  step. Their licences are in `doc/licenses.html` §4.6.
+
 ## Editing the nav or footer
 
 Change the nav links/labels or the footer text in `doc/doc.js` only

@@ -19,6 +19,7 @@ See doc/licenses.html.
 <li class="lvl1"><a href="#sect-2">2. The cc65 toolchain</a></li>
 <li class="lvl1"><a href="#sect-3">3. Atari Lynx support</a></li>
 <li class="lvl1"><a href="#sect-4">4. Compiler optimisations inspired by llvm-mos</a></li>
+<li class="lvl2"><a href="#sect-4-1">4.1. The results in charts</a></li>
 <li class="lvl1"><a href="#sect-5">5. Licensing</a></li>
 </ul></nav>
 
@@ -83,7 +84,8 @@ unchanged. Each step was measured with a set of ten small benchmark programs
 (<code>tests/bench/</code>) run on sim65 against llvm-mos <code>-Os</code>. Each
 step was also checked for correctness by the differential compiler audit,
 which compares the results of the same programs at every <code>-O</code>
-level, both on the simulator and on the GearLynx emulator.</p>
+level, both on the simulator and on the GearLynx emulator. For the results at a
+glance, see the <a href="#sect-4-1">charts</a>.</p>
 <p>The steps, in order:</p>
 <ul>
 <li><strong>Byte-array indexing (G1).</strong> <code>arr[i&nbsp;+&nbsp;k]</code>
@@ -191,6 +193,264 @@ small functions, give non-recursive functions static frames, or pass
 arguments in zero page without an ABI change. Further optimiser work was
 paused on 16.12.2026 apart from the steps above; the full design and measurements are in
 <code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code>.</p>
+
+<h3 id="sect-4-1">4.1. The results in charts</h3>
+<p>How far each step narrowed the gap to llvm-mos at <code>-Ors</code>:</p>
+<figure style="margin:1.2em 0;text-align:center">
+<svg viewBox="0 0 720 332" style="width:100%;height:auto;max-width:700px"
+     role="img" aria-label="Bar chart: total cycles relative to llvm-mos fall from 4.30 times at the start to 1.66 times after S1 to S5; code size falls from 1.94 to 1.49 times">
+<rect x="75" y="38.6227" width="39.5" height="193.377" rx="2" fill="var(--ink-faint)" fill-opacity="0.5"/>
+<text x="94.75" y="32.6227" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="12" fill="var(--ink)" text-anchor="middle" font-weight="600">4.30&times;</text>
+<text x="94.75" y="248" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11" fill="var(--ink)" text-anchor="middle" font-weight="600">Start</text>
+<text x="94.75" y="262" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="9.5" fill="var(--ink-soft)" text-anchor="middle">15 Dec</text>
+<text x="94.75" y="324" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="11" fill="var(--ink)" text-anchor="middle">1.94&times;</text>
+<rect x="140.5" y="43.8275" width="39.5" height="188.173" rx="2" fill="var(--accent-2)" fill-opacity="0.75"/>
+<text x="160.25" y="37.8275" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="12" fill="var(--ink)" text-anchor="middle" font-weight="600">4.18&times;</text>
+<text x="160.25" y="248" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11" fill="var(--ink)" text-anchor="middle" font-weight="600">G1</text>
+<text x="160.25" y="262" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="9.5" fill="var(--ink-soft)" text-anchor="middle">Byte array</text>
+<text x="160.25" y="274" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="9.5" fill="var(--ink-soft)" text-anchor="middle">indexes</text>
+<text x="160.25" y="324" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="11" fill="var(--ink)" text-anchor="middle">1.92&times;</text>
+<rect x="206" y="64.6201" width="39.5" height="167.38" rx="2" fill="var(--accent-2)" fill-opacity="0.75"/>
+<text x="225.75" y="58.6201" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="12" fill="var(--ink)" text-anchor="middle" font-weight="600">3.72&times;</text>
+<text x="225.75" y="248" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11" fill="var(--ink)" text-anchor="middle" font-weight="600">G2</text>
+<text x="225.75" y="262" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="9.5" fill="var(--ink-soft)" text-anchor="middle">Byte</text>
+<text x="225.75" y="274" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="9.5" fill="var(--ink-soft)" text-anchor="middle">compares</text>
+<text x="225.75" y="324" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="11" fill="var(--ink)" text-anchor="middle">1.87&times;</text>
+<rect x="271.5" y="89.646" width="39.5" height="142.354" rx="2" fill="var(--accent-2)" fill-opacity="0.75"/>
+<text x="291.25" y="83.646" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="12" fill="var(--ink)" text-anchor="middle" font-weight="600">3.16&times;</text>
+<text x="291.25" y="248" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11" fill="var(--ink)" text-anchor="middle" font-weight="600">G3</text>
+<text x="291.25" y="262" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="9.5" fill="var(--ink-soft)" text-anchor="middle">Zero-page</text>
+<text x="291.25" y="274" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="9.5" fill="var(--ink-soft)" text-anchor="middle">locals</text>
+<text x="291.25" y="324" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="11" fill="var(--ink)" text-anchor="middle">1.92&times;</text>
+<rect x="337" y="99.5595" width="39.5" height="132.441" rx="2" fill="var(--accent-2)" fill-opacity="0.75"/>
+<text x="356.75" y="93.5595" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="12" fill="var(--ink)" text-anchor="middle" font-weight="600">2.94&times;</text>
+<text x="356.75" y="248" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11" fill="var(--ink)" text-anchor="middle" font-weight="600">G4</text>
+<text x="356.75" y="262" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="9.5" fill="var(--ink-soft)" text-anchor="middle">Byte against</text>
+<text x="356.75" y="274" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="9.5" fill="var(--ink-soft)" text-anchor="middle">int</text>
+<text x="356.75" y="324" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="11" fill="var(--ink)" text-anchor="middle">1.90&times;</text>
+<rect x="402.5" y="133.518" width="39.5" height="98.4824" rx="2" fill="var(--accent-2)" fill-opacity="0.75"/>
+<text x="422.25" y="127.518" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="12" fill="var(--ink)" text-anchor="middle" font-weight="600">2.19&times;</text>
+<text x="422.25" y="248" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11" fill="var(--ink)" text-anchor="middle" font-weight="600">G3b</text>
+<text x="422.25" y="262" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="9.5" fill="var(--ink-soft)" text-anchor="middle">Inner-block</text>
+<text x="422.25" y="274" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="9.5" fill="var(--ink-soft)" text-anchor="middle">locals</text>
+<text x="422.25" y="324" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="11" fill="var(--ink)" text-anchor="middle">1.74&times;</text>
+<rect x="468" y="136.12" width="39.5" height="95.8804" rx="2" fill="var(--accent-2)" fill-opacity="0.75"/>
+<text x="487.75" y="130.12" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="12" fill="var(--ink)" text-anchor="middle" font-weight="600">2.13&times;</text>
+<text x="487.75" y="248" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11" fill="var(--ink)" text-anchor="middle" font-weight="600">Tuning</text>
+<text x="487.75" y="262" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="9.5" fill="var(--ink-soft)" text-anchor="middle">Smaller code,</text>
+<text x="487.75" y="274" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="9.5" fill="var(--ink-soft)" text-anchor="middle">bug fixes</text>
+<text x="487.75" y="324" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="11" fill="var(--ink)" text-anchor="middle">1.70&times;</text>
+<rect x="533.5" y="144.536" width="39.5" height="87.4644" rx="2" fill="var(--accent-2)" fill-opacity="0.75"/>
+<text x="553.25" y="138.536" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="12" fill="var(--ink)" text-anchor="middle" font-weight="600">1.94&times;</text>
+<text x="553.25" y="248" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11" fill="var(--ink)" text-anchor="middle" font-weight="600">N1&ndash;N4</text>
+<text x="553.25" y="262" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="9.5" fill="var(--ink-soft)" text-anchor="middle">Byte results,</text>
+<text x="553.25" y="274" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="9.5" fill="var(--ink-soft)" text-anchor="middle">pointers,</text>
+<text x="553.25" y="286" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="9.5" fill="var(--ink-soft)" text-anchor="middle">longs,</text>
+<text x="553.25" y="298" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="9.5" fill="var(--ink-soft)" text-anchor="middle">branches</text>
+<text x="553.25" y="324" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="11" fill="var(--ink)" text-anchor="middle">1.57&times;</text>
+<rect x="599" y="146.839" width="39.5" height="85.1606" rx="2" fill="var(--accent-2)" fill-opacity="0.75"/>
+<text x="618.75" y="140.839" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="12" fill="var(--ink)" text-anchor="middle" font-weight="600">1.89&times;</text>
+<text x="618.75" y="248" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11" fill="var(--ink)" text-anchor="middle" font-weight="600">N5&ndash;N6</text>
+<text x="618.75" y="262" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="9.5" fill="var(--ink-soft)" text-anchor="middle">Array access,</text>
+<text x="618.75" y="274" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="9.5" fill="var(--ink-soft)" text-anchor="middle">function</text>
+<text x="618.75" y="286" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="9.5" fill="var(--ink-soft)" text-anchor="middle">entry</text>
+<text x="618.75" y="324" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="11" fill="var(--ink)" text-anchor="middle">1.56&times;</text>
+<rect x="664.5" y="157.327" width="39.5" height="74.6728" rx="2" fill="var(--accent-2)" fill-opacity="0.75"/>
+<text x="684.25" y="151.327" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="12" fill="var(--ink)" text-anchor="middle" font-weight="600">1.66&times;</text>
+<text x="684.25" y="248" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11" fill="var(--ink)" text-anchor="middle" font-weight="600">S1&ndash;S5</text>
+<text x="684.25" y="262" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="9.5" fill="var(--ink-soft)" text-anchor="middle">Multiplies,</text>
+<text x="684.25" y="274" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="9.5" fill="var(--ink-soft)" text-anchor="middle">longs, shifts,</text>
+<text x="684.25" y="286" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="9.5" fill="var(--ink-soft)" text-anchor="middle">counters</text>
+<text x="684.25" y="324" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="11" fill="var(--ink)" text-anchor="middle">1.49&times;</text>
+<line x1="8" y1="232" x2="717" y2="232" stroke="var(--ink-faint)" stroke-width="1"/>
+<line x1="8" y1="187" x2="717" y2="187" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="8" y="170" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--accent)" font-weight="600">llvm-mos</text>
+<text x="8" y="182" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--accent)">1.00&times;</text>
+<text x="8" y="324" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-soft)" font-weight="600">Code size</text>
+</svg>
+<figcaption style="color:var(--ink-faint);font-size:.85rem;margin-top:.4em">Total cycles of the ten benchmarks relative to llvm-mos after each step; lower is better. The bottom row is code size, also relative to llvm-mos.</figcaption>
+</figure>
+<p>The key wins:</p>
+<figure style="margin:1.2em 0;text-align:center">
+<svg viewBox="0 0 720 238" style="width:100%;height:auto;max-width:700px"
+     role="img" aria-label="Key results: 2.6 times faster, 23 percent smaller, and the share of the saving each group of optimisations gave">
+<rect x="8" y="6" width="170" height="58" rx="6" fill="var(--panel-2)" stroke="var(--border)"/>
+<text x="93" y="32" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="17" fill="var(--accent-2)" text-anchor="middle" font-weight="600">2.6&times; faster</text>
+<text x="93" y="51" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-soft)" text-anchor="middle">3.82 M &rarr; 1.48 M cycles</text>
+<rect x="186" y="6" width="170" height="58" rx="6" fill="var(--panel-2)" stroke="var(--border)"/>
+<text x="271" y="32" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="17" fill="var(--accent-2)" text-anchor="middle" font-weight="600">23% smaller</text>
+<text x="271" y="51" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-soft)" text-anchor="middle">4953 &rarr; 3817 bytes</text>
+<rect x="364" y="6" width="170" height="58" rx="6" fill="var(--panel-2)" stroke="var(--border)"/>
+<text x="449" y="32" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="17" fill="var(--accent-2)" text-anchor="middle" font-weight="600">80% of the gap</text>
+<text x="449" y="51" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-soft)" text-anchor="middle">extra cycles over llvm-mos cut</text>
+<rect x="542" y="6" width="170" height="58" rx="6" fill="var(--panel-2)" stroke="var(--border)"/>
+<text x="627" y="32" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="17" fill="var(--accent-2)" text-anchor="middle" font-weight="600">2 of 10</text>
+<text x="627" y="51" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-soft)" text-anchor="middle">sieve, strops beat llvm-mos</text>
+<text x="8" y="92" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-faint)" font-weight="600">Optimisation</text>
+<text x="222" y="92" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-faint)" font-weight="600">Steps</text>
+<text x="290" y="92" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-faint)" font-weight="600">Share of all cycles saved</text>
+<text x="712" y="92" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-faint)" text-anchor="end" font-weight="600">Biggest benchmark gains</text>
+<line x1="8" y1="99" x2="712" y2="99" stroke="var(--border)" stroke-width="1"/>
+<text x="8" y="122" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10.5" fill="var(--ink)">Local variables kept in zero page</text>
+<text x="222" y="122" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-soft)">G3, G3b</text>
+<rect x="290" y="110" width="188.821" height="16" rx="2" fill="var(--accent-2)" fill-opacity="0.75"/>
+<text x="484.821" y="122" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="11" fill="var(--ink)" font-weight="600">50%</text>
+<text x="712" y="122" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-soft)" text-anchor="end">sprites &minus;60%, crc16 &minus;53%</text>
+<text x="8" y="148" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10.5" fill="var(--ink)">Byte-sized indexes, compares and maths</text>
+<text x="222" y="148" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-soft)">G1, G2, G4</text>
+<rect x="290" y="136" width="114.959" height="16" rx="2" fill="var(--accent-2)" fill-opacity="0.75"/>
+<text x="410.959" y="148" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="11" fill="var(--ink)" font-weight="600">30%</text>
+<text x="712" y="148" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-soft)" text-anchor="end">bubble &minus;32%, then &minus;31%</text>
+<text x="8" y="174" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10.5" fill="var(--ink)">Inline longs, pointers, arrays, entry code</text>
+<text x="222" y="174" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-soft)">N1&ndash;N6</text>
+<rect x="290" y="162" width="34.3164" height="16" rx="2" fill="var(--accent-2)" fill-opacity="0.75"/>
+<text x="330.316" y="174" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="11" fill="var(--ink)" font-weight="600">9%</text>
+<text x="712" y="174" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-soft)" text-anchor="end">xorshift &minus;46%, strops &minus;29%</text>
+<text x="8" y="200" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10.5" fill="var(--ink)">Multiplies, longs, shifts, counters</text>
+<text x="222" y="200" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-soft)">S1&ndash;S5</text>
+<rect x="290" y="188" width="33.5739" height="16" rx="2" fill="var(--accent-2)" fill-opacity="0.75"/>
+<text x="329.574" y="200" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="11" fill="var(--ink)" font-weight="600">9%</text>
+<text x="712" y="200" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-soft)" text-anchor="end">bubble &minus;45%, crc16 &minus;24%</text>
+<text x="8" y="226" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10.5" fill="var(--ink)">Size tuning and bug fixes</text>
+<text x="222" y="226" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-soft)">Tuning</text>
+<rect x="290" y="214" width="8.32976" height="16" rx="2" fill="var(--accent-2)" fill-opacity="0.75"/>
+<text x="304.33" y="226" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="11" fill="var(--ink)" font-weight="600">2%</text>
+<text x="712" y="226" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-soft)" text-anchor="end">strops &minus;47%</text>
+</svg>
+<figcaption style="color:var(--ink-faint);font-size:.85rem;margin-top:.4em">What the work achieved, and which optimisations the saving came from (shares follow the order the steps were built in).</figcaption>
+</figure>
+<p>The same work without llvm-mos in the picture: the time the ten benchmark
+tasks take on a Lynx, before and now. The cycles are measured on sim65; the
+times assume the CPU's nominal 4&nbsp;MHz, so 4000 cycles are 1&nbsp;ms. A real
+Lynx averages about 3.6&nbsp;MHz, which makes both times longer by the same
+factor.</p>
+<figure style="margin:1.2em 0;text-align:center">
+<svg viewBox="0 0 720 344" style="width:100%;height:auto;max-width:700px"
+     role="img" aria-label="Bar chart of the time each of the ten benchmark tasks takes before and after the optimiser work; together 956 ms before and 369 ms now">
+<text x="8" y="16" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-faint)" font-weight="600">Task</text>
+<rect x="250" y="7" width="14" height="10" rx="2" fill="var(--ink-faint)" fill-opacity="0.5"/>
+<text x="269" y="16" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-soft)" font-weight="600">Before</text>
+<rect x="318" y="7" width="14" height="10" rx="2" fill="var(--accent-2)" fill-opacity="0.75"/>
+<text x="337" y="16" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-soft)" font-weight="600">Now</text>
+<text x="640" y="16" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-faint)" text-anchor="end" font-weight="600">Processor cycles</text>
+<text x="712" y="16" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-faint)" text-anchor="end" font-weight="600">Faster by</text>
+<line x1="8" y1="24" x2="712" y2="24" stroke="var(--border)" stroke-width="1"/>
+<text x="8" y="42" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11" fill="var(--ink)">Move 16 objects for 50 frames</text>
+<text x="8" y="53" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="9" fill="var(--ink-faint)">sprites</text>
+<rect x="250" y="32" width="230" height="10" rx="2" fill="var(--ink-faint)" fill-opacity="0.5"/>
+<text x="485" y="41" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink-soft)">296 ms</text>
+<text x="640" y="41" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink-soft)" text-anchor="end">1,185,975</text>
+<rect x="250" y="44" width="69.2858" height="10" rx="2" fill="var(--accent-2)" fill-opacity="0.75"/>
+<text x="324.286" y="53" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink)" font-weight="600">89 ms</text>
+<text x="640" y="53" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink)" text-anchor="end" font-weight="600">357,266</text>
+<text x="712" y="48" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="13" fill="var(--accent-2)" text-anchor="end" font-weight="600">3.3&times;</text>
+<text x="8" y="73" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11" fill="var(--ink)">Sort 64 numbers</text>
+<text x="8" y="84" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="9" fill="var(--ink-faint)">bubble</text>
+<rect x="250" y="63" width="184.17" height="10" rx="2" fill="var(--ink-faint)" fill-opacity="0.5"/>
+<text x="439.17" y="72" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink-soft)">237 ms</text>
+<text x="640" y="72" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink-soft)" text-anchor="end">949,656</text>
+<rect x="250" y="75" width="33.0462" height="10" rx="2" fill="var(--accent-2)" fill-opacity="0.75"/>
+<text x="288.046" y="84" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink)" font-weight="600">43 ms</text>
+<text x="640" y="84" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink)" text-anchor="end" font-weight="600">170,400</text>
+<text x="712" y="79" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="13" fill="var(--accent-2)" text-anchor="end" font-weight="600">5.6&times;</text>
+<text x="8" y="104" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11" fill="var(--ink)">Check 256 bytes for errors</text>
+<text x="8" y="115" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="9" fill="var(--ink-faint)">crc16</text>
+<rect x="250" y="94" width="85.8343" height="10" rx="2" fill="var(--ink-faint)" fill-opacity="0.5"/>
+<text x="340.834" y="103" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink-soft)">111 ms</text>
+<text x="640" y="103" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink-soft)" text-anchor="end">442,597</text>
+<rect x="250" y="106" width="26.1083" height="10" rx="2" fill="var(--accent-2)" fill-opacity="0.75"/>
+<text x="281.108" y="115" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink)" font-weight="600">34 ms</text>
+<text x="640" y="115" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink)" text-anchor="end" font-weight="600">134,625</text>
+<text x="712" y="110" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="13" fill="var(--accent-2)" text-anchor="end" font-weight="600">3.3&times;</text>
+<text x="8" y="135" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11" fill="var(--ink)">Function calls (Fibonacci)</text>
+<text x="8" y="146" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="9" fill="var(--ink-faint)">fib</text>
+<rect x="250" y="125" width="73.0746" height="10" rx="2" fill="var(--ink-faint)" fill-opacity="0.5"/>
+<text x="328.075" y="134" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink-soft)">94 ms</text>
+<text x="640" y="134" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink-soft)" text-anchor="end">376,803</text>
+<rect x="250" y="137" width="73.0746" height="10" rx="2" fill="var(--accent-2)" fill-opacity="0.75"/>
+<text x="328.075" y="146" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink)" font-weight="600">94 ms</text>
+<text x="640" y="146" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink)" text-anchor="end" font-weight="600">376,803</text>
+<text x="712" y="141" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="13" fill="var(--ink-faint)" text-anchor="end" font-weight="600">same</text>
+<text x="8" y="166" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11" fill="var(--ink)">Run a tiny script 120 times</text>
+<text x="8" y="177" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="9" fill="var(--ink-faint)">interp</text>
+<rect x="250" y="156" width="59.4037" height="10" rx="2" fill="var(--ink-faint)" fill-opacity="0.5"/>
+<text x="314.404" y="165" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink-soft)">77 ms</text>
+<text x="640" y="165" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink-soft)" text-anchor="end">306,310</text>
+<rect x="250" y="168" width="44.1093" height="10" rx="2" fill="var(--accent-2)" fill-opacity="0.75"/>
+<text x="299.109" y="177" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink)" font-weight="600">57 ms</text>
+<text x="640" y="177" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink)" text-anchor="end" font-weight="600">227,446</text>
+<text x="712" y="172" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="13" fill="var(--accent-2)" text-anchor="end" font-weight="600">1.3&times;</text>
+<text x="8" y="197" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11" fill="var(--ink)">Copy, reverse, compare text</text>
+<text x="8" y="208" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="9" fill="var(--ink-faint)">strops</text>
+<rect x="250" y="187" width="51.5874" height="10" rx="2" fill="var(--ink-faint)" fill-opacity="0.5"/>
+<text x="306.587" y="196" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink-soft)">67 ms</text>
+<text x="640" y="196" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink-soft)" text-anchor="end">266,006</text>
+<rect x="250" y="199" width="9.25411" height="10" rx="2" fill="var(--accent-2)" fill-opacity="0.75"/>
+<text x="264.254" y="208" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink)" font-weight="600">12 ms</text>
+<text x="640" y="208" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink)" text-anchor="end" font-weight="600">47,718</text>
+<text x="712" y="203" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="13" fill="var(--accent-2)" text-anchor="end" font-weight="600">5.6&times;</text>
+<text x="8" y="228" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11" fill="var(--ink)">Make 64 random numbers</text>
+<text x="8" y="239" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="9" fill="var(--ink-faint)">xorshift</text>
+<rect x="250" y="218" width="18.2301" height="10" rx="2" fill="var(--ink-faint)" fill-opacity="0.5"/>
+<text x="273.23" y="227" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink-soft)">24 ms</text>
+<text x="640" y="227" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink-soft)" text-anchor="end">94,002</text>
+<rect x="250" y="230" width="7.10475" height="10" rx="2" fill="var(--accent-2)" fill-opacity="0.75"/>
+<text x="262.105" y="239" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink)" font-weight="600">9 ms</text>
+<text x="640" y="239" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink)" text-anchor="end" font-weight="600">36,635</text>
+<text x="712" y="234" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="13" fill="var(--accent-2)" text-anchor="end" font-weight="600">2.6&times;</text>
+<text x="8" y="259" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11" fill="var(--ink)">Find primes below 250</text>
+<text x="8" y="270" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="9" fill="var(--ink-faint)">sieve</text>
+<rect x="250" y="249" width="16.8373" height="10" rx="2" fill="var(--ink-faint)" fill-opacity="0.5"/>
+<text x="271.837" y="258" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink-soft)">22 ms</text>
+<text x="640" y="258" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink-soft)" text-anchor="end">86,820</text>
+<rect x="250" y="261" width="7.1668" height="10" rx="2" fill="var(--accent-2)" fill-opacity="0.75"/>
+<text x="262.167" y="270" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink)" font-weight="600">9 ms</text>
+<text x="640" y="270" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink)" text-anchor="end" font-weight="600">36,955</text>
+<text x="712" y="265" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="13" fill="var(--accent-2)" text-anchor="end" font-weight="600">2.3&times;</text>
+<text x="8" y="290" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11" fill="var(--ink)">Fill and add up 100 numbers</text>
+<text x="8" y="301" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="9" fill="var(--ink-faint)">arraysum</text>
+<rect x="250" y="280" width="13.5627" height="10" rx="2" fill="var(--ink-faint)" fill-opacity="0.5"/>
+<text x="268.563" y="289" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink-soft)">17 ms</text>
+<text x="640" y="289" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink-soft)" text-anchor="end">69,935</text>
+<rect x="250" y="292" width="10.2509" height="10" rx="2" fill="var(--accent-2)" fill-opacity="0.75"/>
+<text x="265.251" y="301" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink)" font-weight="600">13 ms</text>
+<text x="640" y="301" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink)" text-anchor="end" font-weight="600">52,858</text>
+<text x="712" y="296" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="13" fill="var(--accent-2)" text-anchor="end" font-weight="600">1.3&times;</text>
+<text x="8" y="321" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="11" fill="var(--ink)">Multiply an 8&times;8 grid</text>
+<text x="8" y="332" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="9" fill="var(--ink-faint)">fixmul</text>
+<rect x="250" y="311" width="8.79856" height="10" rx="2" fill="var(--ink-faint)" fill-opacity="0.5"/>
+<text x="263.799" y="320" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink-soft)">11 ms</text>
+<text x="640" y="320" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink-soft)" text-anchor="end">45,369</text>
+<rect x="250" y="323" width="6.92943" height="10" rx="2" fill="var(--accent-2)" fill-opacity="0.75"/>
+<text x="261.929" y="332" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink)" font-weight="600">9 ms</text>
+<text x="640" y="332" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="10" fill="var(--ink)" text-anchor="end" font-weight="600">35,731</text>
+<text x="712" y="327" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="13" fill="var(--accent-2)" text-anchor="end" font-weight="600">1.3&times;</text>
+</svg>
+<figcaption style="color:var(--ink-faint);font-size:.85rem;margin-top:.4em">Time per task before (15 December 2026) and after S1&ndash;S5, at 4&nbsp;MHz. All ten together: 956&nbsp;ms before, 369&nbsp;ms now.</figcaption>
+</figure>
+<p>What that means for a game's frame rate:</p>
+<figure style="margin:1.2em 0;text-align:center">
+<svg viewBox="0 0 720 200" style="width:100%;height:auto;max-width:700px"
+     role="img" aria-label="Moving 100 objects per frame took 37.1 ms, at most 27 frames per second, and now takes 11.2 ms, which fits within the 16.7 ms of a 60 fps frame">
+<text x="8" y="40" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-soft)" font-weight="600">Before</text>
+<text x="8" y="61" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="20" fill="var(--ink)" font-weight="600">27 fps</text>
+<rect x="150" y="30" width="459.565" height="34" rx="2" fill="var(--ink-faint)" fill-opacity="0.5"/>
+<text x="616.565" y="51" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="11" fill="var(--ink)" font-weight="600">37.1 ms</text>
+<text x="8" y="92" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-soft)" font-weight="600">Now</text>
+<text x="8" y="113" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="20" fill="var(--accent-2)" font-weight="600">60 fps</text>
+<rect x="150" y="82" width="138.441" height="34" rx="2" fill="var(--accent-2)" fill-opacity="0.75"/>
+<text x="295.441" y="103" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="11" fill="var(--ink)" font-weight="600">11.2 ms</text>
+<line x1="356.667" y1="20" x2="356.667" y2="124" stroke="var(--accent)" stroke-width="2"/>
+<text x="356.667" y="14" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--accent)" text-anchor="middle" font-weight="600">Limit for 60 fps: 16.7 ms</text>
+<rect x="8" y="138" width="348" height="54" rx="6" fill="var(--panel-2)" stroke="var(--border)"/>
+<text x="22" y="161" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="16" fill="var(--accent-2)" font-weight="600">45 &rarr; 150</text>
+<text x="22" y="180" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10.5" fill="var(--ink-soft)">objects a game can move and still hold 60 fps (approximate)</text>
+<rect x="364" y="138" width="348" height="54" rx="6" fill="var(--panel-2)" stroke="var(--border)"/>
+<text x="378" y="161" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="16" fill="var(--accent-2)" font-weight="600">26 ms saved</text>
+<text x="378" y="180" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10.5" fill="var(--ink-soft)">on every frame when moving 100 objects</text>
+</svg>
+<figcaption style="color:var(--ink-faint);font-size:.85rem;margin-top:.4em">A game that moves 100 objects every frame, calculated from the <code>sprites</code> benchmark. It counts moving the objects, not drawing them.</figcaption>
+</figure>
 
 <h2 id="sect-5">5. Licensing</h2>
 <p>This page records authorship only; it does not change any license. cc65 and its binutils are Copyright &copy; 1998&ndash;2012 Ullrich von Bassewitz and others, distributed under the usual cc65 (zlib-style) terms. The full notice for every component is collected on the consolidated <a href="licenses.html">Licenses and copyright notices</a> page.</p>
