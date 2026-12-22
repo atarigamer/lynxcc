@@ -415,13 +415,31 @@ inherited from the upstream cc65&nbsp;2.19 base this SDK forked from.</div><nav 
 </tr>
 <tr>
 <td style="white-space:nowrap">2026-12-22</td>
+<td><code>codegen.c</code>, <code>expr.c</code></td>
+<td>A <strong>signed char divided in place</strong> by a power of two
+  (<code>sc&nbsp;/=&nbsp;2</code>) gave &minus;128 for &minus;1: the rounding
+  fix of 2026-07-19 did not carry into the high byte. A byte array indexed by a
+  comparison that is always true or false
+  (<code>arr[sc&nbsp;&gt;=&nbsp;255]</code>) read the subscript from address
+  zero, and <code>((0&nbsp;!=&nbsp;1)&nbsp;&lt;&lt;&nbsp;9)&nbsp;?&nbsp;a&nbsp;:&nbsp;b</code>
+  chose <code>b</code>; both are inherited from cc65&nbsp;2.19. All at every
+  optimization level.</td>
+<td>execution tests <code>corpus/sdiv_pow2.c</code> and
+  <code>corpus/implicit_convert.c</code></td>
+</tr>
+
+<tr>
+<td style="white-space:nowrap">2026-12-22</td>
 <td><code>coptstop.c</code>, <code>codeseg.c</code>,<br><code>codeinfo.c</code></td>
 <td>The inlining of <strong>stack operations</strong> read an operand from
   memory again after it had changed
   (<code>0&nbsp;-&nbsp;g++</code>), or removed a load that was still in use
   (<code>0&nbsp;-&nbsp;(v&nbsp;=&nbsp;1)</code>). Register tracking also
   took X for zero at some jump targets, and did not know that many runtime
-  helpers change <code>tmp1</code> or Y. Mostly inherited from
+  helpers change <code>tmp1</code> or Y. The
+  inlined 16-bit store through a pointer also returned the wrong Y, and a load
+  was removed although the exit branch of a loop still used it.
+  Mostly inherited from
   cc65&nbsp;2.19.</td>
 <td><code>design/LYNX_NATURAL_FUZZ_DESIGN.md</code> &sect;4;
   execution test <code>corpus/implicit_convert.c</code>;

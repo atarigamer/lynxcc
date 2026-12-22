@@ -1285,9 +1285,15 @@ static unsigned Opt_staxspidx (StackOpData* D)
     InsertEntry (D, X, D->OpIndex+4);
 
     /* If we remove staxspidx, we must restore the Y register to what the
-    ** function would return.
+    ** function would return, which is the offset passed in (the optimizer
+    ** relies on this and may have removed a load of Y after the call).
     */
-    X = NewCodeEntry (OP65_LDY, AM65_IMM, "$00", 0, D->OpEntry->LI);
+    if (RegValIsKnown (D->OpEntry->RI->In.RegY)) {
+        const char* Arg = MakeHexArg (D->OpEntry->RI->In.RegY);
+        X = NewCodeEntry (OP65_LDY, AM65_IMM, Arg, 0, D->OpEntry->LI);
+    } else {
+        X = NewCodeEntry (OP65_DEY, AM65_IMP, 0, 0, D->OpEntry->LI);
+    }
     InsertEntry (D, X, D->OpIndex+5);
 
     /* Remove the push and the call to the staxspidx function */
@@ -2404,6 +2410,20 @@ unsigned OptStackOps (CodeSeg* S)
                     /* Track load insns */
                     CheckLoads (S, &Data.Lhs, E);
                     TrackLoads (&Data.Lhs, E, I);
+                    if ((E->Info & OF_CBRA) != 0) {
+                        /* The code at the branch target may read a register
+                        ** loaded here, so that load must stay.
+                        */
+                        unsigned Used = (E->JumpTo == 0)? REG_AX :
+                            GetRegInfo (S, CS_GetEntryIndex (S, E->JumpTo->Owner),
+                                        REG_AX);
+                        if ((Used & REG_A) != 0) {
+                            Data.Lhs.A.Flags |= LI_DONT_REMOVE;
+                        }
+                        if ((Used & REG_X) != 0) {
+                            Data.Lhs.X.Flags |= LI_DONT_REMOVE;
+                        }
+                    }
                 }
                 break;
 

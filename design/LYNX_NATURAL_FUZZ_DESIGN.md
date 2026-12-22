@@ -66,6 +66,9 @@ it at every level, including without `-O`.
 | `expr.c`, `typeconv.c` | `c /= (u16)14`, `i >>= u`, constant casts, constant folding, compares of a constant | The operation ran in the type of the left side, or a folded value was not reduced to its type |
 | `expr.c` | `!x`, `a && b`, `a \|\| b` | The result had the type of the operand instead of `int` |
 | `expr.c`, `assignment.c`, `loadexpr.c` | Bit-fields: `s.g += n`, `if (s.g)`, `++s.g` | Neighbouring fields were changed, or only one byte of a field that crosses a byte was tested |
+| `expr.c` | `((0 != 1) << 9) ? a : b` | A folded comparison was marked as tested, so only the low byte of the constant counted |
+| `expr.c` | `arr[sc >= 255]` with a byte array | The subscript was constant but had code in front, and was used as an address |
+| `codegen.c` | `sc /= 2` with `sc == -1` | The 8-bit rounding step did not carry into X, result -128 (lynxcc's own fix of 2026-07-19 was incomplete) |
 | `shiftexpr.c` | `(x << 0) + y` | The operand was marked as loaded although its load had been removed |
 | `coptcmp.c`, `copttest.c` | `if (--i)`, `if (i = c)` | A label moved to the wrong instruction; the store was removed |
 | `coptcmp.c` | A jump to another function after a constant compare | The compiler crashed |
@@ -73,6 +76,8 @@ it at every level, including without `-O`.
 | `coptcmp.c`, `coptneg.c` | A boolean that is also used after the branch | A/X were assumed to be dead |
 | `coptind.c` and others | `if (f () & 0xFF)`; loads before a run of stores | The flags were needed later, or never described A (after a function call) |
 | `coptstop.c` | `0 - (v = 1)`, `0 - g++`, `x - (c ? y : y)`, `ldaxysp` with one half still in use | An operand was read from memory again although it had changed, or was removed while in use |
+| `coptstop.c` | A loop condition between a load and a push | The load was removed although the code at the branch target still used the register |
+| `coptstop.c` | A 16-bit store through a pushed address | The inlined `staxspidx` left 0 in Y instead of the offset, which later code reused |
 | `codeseg.c` | A zero branch that is a jump target | X was assumed to be zero on both paths |
 | `codeinfo.c` | Runtime helpers | The table did not say that they change `tmp1` or Y |
 

@@ -162,6 +162,44 @@ static u8 ic_known (void)
 }
 #pragma static-locals (pop)
 
+/* A subscript that is constant, but only after code was generated for it */
+static const u8 ic_tab[4] = { 11, 22, 33, 44 };
+static u8 ic_index (void)
+{
+    return (u8) (ic_tab[ic_sc >= 255] + ic_tab[ic_sc != 300]);
+}
+
+/* A 16-bit store through a pointer with an offset, followed by a load from
+** the stack at the same offset
+*/
+struct ic_pair { u8 a; i16 b; };
+static struct ic_pair ic_ps[2];
+static u16 ic_store (u16 v)
+{
+    u16 k = v;
+    ic_ps[k].b = (0 >> (ic_i & 15));
+    ic_i = k;
+    return ic_i;
+}
+
+/* A constant whose low byte is zero, made from a comparison */
+static u8 ic_shifted (void)
+{
+    return (u8) ((((0 != 1) << 9) ? 1 : 2) + (((0 <= 0) << 8) ? 4 : 8));
+}
+
+/* The loop leaves through a branch that relies on X, which the body reloads */
+static u32 ic_wide (u32 v)      { return v; }
+static u32 ic_loop (void)
+{
+    u8 v = 50;
+    u8 k = 0;
+    for (k = 0; k < 9; ++k) {
+        v |= ((-128) - ((i16) v));
+    }
+    return ic_wide (0);
+}
+
 u32 t_implicit_convert (void)
 {
     static const u16 vals[] = {
@@ -187,6 +225,10 @@ u32 t_implicit_convert (void)
         ic_sum = (i16) v;
         crc = crcstep (crc, ic_known ());
         crc = crcstep (crc, (u16) ic_sum);
+        crc = crcstep (crc, ic_index ());
+        crc = crcstep (crc, ic_store (i & 1));
+        crc = crcstep (crc, ic_shifted ());
+        crc = crcstep (crc, ic_loop ());
     }
     return crc;
 }

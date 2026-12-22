@@ -272,7 +272,7 @@ int run (void) {
     {
         int x = 0, y = 0;
         char s[10];
-        UNS u = 0;
+        unsigned u = 0;             /* %x writes a full unsigned on the host */
         pn (sscanf ("12 -34 ab ff", "%d %d %s %x", &x, &y, s, &u));
         pn (x);
         pn (y);

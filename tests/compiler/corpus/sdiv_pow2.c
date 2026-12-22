@@ -18,7 +18,9 @@
 ** 2026-07-19 and FIXED the same day in compiler/cc65/codegen.c g_div:
 ** negative 8/16-bit dividends get (2^k)-1 added before the shift;
 ** signed 32-bit dividends use the runtime divide. History in
-** doc/compilerbugs.html; upstream reference in
+** doc/compilerbugs.html. The 8-bit version of that fix, used by "sc /= 2",
+** left X at $FF when the add carried out, so -1 / 2 gave -128 (fixed
+** 2026-12-22). Upstream reference in
 ** tests/compiler/upstream/FIXES.md.
 */
 
@@ -50,6 +52,16 @@ u32 t_sdiv_pow2 (void)
         c = (i8) nums[i];
         crc = crcstep (crc, (u32) (u16) (i16) (i8) ((i8) c / 2));
         crc = crcstep (crc, (u32) (u16) (i16) (i8) ((i8) c / 64));
+    }
+
+    /* Compound assignment divides in 8 bits: every small negative value */
+    for (i = 0; i < 140; ++i) {
+        c = (i8) (i - 135);
+        c /= 2;
+        crc = crcstep (crc, (u32) (u16) (i16) c);
+        c = (i8) (i - 135);
+        c /= 16;
+        crc = crcstep (crc, (u32) (u16) (i16) c);
     }
 
     /* 32-bit: signed constant power-of-two goes through the runtime */

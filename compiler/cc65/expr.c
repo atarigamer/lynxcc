@@ -1295,7 +1295,12 @@ static void ArrayRef (ExprDesc* Expr)
             ** where LoadExpr already sign-extended it into AX. See
             ** design/LYNX_LLVMMOS_GAP_DESIGN.md sec. 8.
             */
-            if ((ED_IsLocConst (&Subscript) || ED_IsLocStack (&Subscript)) &&
+            /* The subscript must be a variable. A constant gets here if code
+            ** was generated for it, as for the compare in arr[sc >= 255], and
+            ** must not be used as an address.
+            */
+            if (ED_IsLVal (&Subscript)                                      &&
+                (ED_IsLocConst (&Subscript) || ED_IsLocStack (&Subscript)) &&
                 CheckedSizeOf (ElementType) == SIZEOF_CHAR &&
                 (CheckedSizeOf (Subscript.Type) != SIZEOF_CHAR ||
                  IsSignUnsigned (Subscript.Type))) {
@@ -2896,8 +2901,12 @@ static void hie_compare (const GenDesc* Ops,    /* List of generators */
         /* Result type is always int */
         Expr->Type = type_int;
 
-Done:   /* Condition codes are set */
-        ED_TestDone (Expr);
+Done:   /* Condition codes are set. Not for a constant: it isn't loaded yet, and
+        ** may still change, as in "((0 != 1) << 9)? a : b".
+        */
+        if (!ED_IsConstAbs (Expr)) {
+            ED_TestDone (Expr);
+        }
     }
 }
 
