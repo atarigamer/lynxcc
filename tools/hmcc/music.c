@@ -215,7 +215,7 @@ int mus_Com_SFX(musStream *target)
 {
 	u16p8 sfxDelay,sfxDivider;
 	char *tSubTok;
-	short split = 0;
+	int split = 0;
 	int success;
 
 	if((tSubTok = strtok(NULL,MUS_WhiteSpace)) == NULL) return -1;
@@ -253,7 +253,7 @@ int mus_Com_SFX(musStream *target)
 
 	if(sfxDelay.hiByte)
 	{
-		split = (sfxDelay.hiByte << 8) | sfxDelay.loByte;
+		split = ((sfxDelay.hiByte << 8) & 0xFF00) | (sfxDelay.loByte & 0xFF);
 		split -= 255;
 		sfxDelay.hiByte = (split >> 8) & 0xFF;
 		sfxDelay.loByte = split & 0xFF;
@@ -522,7 +522,7 @@ int mus_ParseSrc(FILE *infile, char *infileName)
 					}
 					if(mainBlockFound[currentBlockSet])
 					{
-						fprintf(stderr,"%s%s,%s",ERR_MDoubleMain,infileName,mus_scanLine);
+						fprintf(stderr,"%s%s,%d\n",ERR_MDoubleMain,infileName,mus_scanLine);
 						success = -1;
 						break;
 					}
@@ -614,7 +614,7 @@ int mus_tryAddNote(char *noteToken, musStream *target)
 	}
 	if((cInstrument = InstFX_GetInst(instrumentName)) == NULL)
 	{
-		fprintf(stderr,"%s%s\n",ERR_MInstUndef,cInstrument);
+		fprintf(stderr,"%s%s\n",ERR_MInstUndef,instrumentName);
 		return -1;
 	}
 	divider = Note_FreqtoDiv(noteFreq,(cInstrument->tuning));

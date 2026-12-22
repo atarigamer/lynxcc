@@ -69,6 +69,7 @@ int main(int argc, char **argv)
 	char *mus_bin = NULL;
 	FILE *mus_binf = NULL;
 	int ix;
+	int result = EXIT_FAILURE; /* lynxcc port: report errors to make */
 
 	/****
 	 * First, some usage here and there...
@@ -76,7 +77,7 @@ int main(int argc, char **argv)
 	if((argc < 3) || (argc > 8))
 	{
 		fprintf(stderr,"%s",ERR_Usage);
-		return 0;
+		return EXIT_FAILURE;
 	}
 	if(argc > 3)
 	{
@@ -89,7 +90,7 @@ int main(int argc, char **argv)
 	if(parse16p8(&rBaseAddress,argv[1]) || rBaseAddress.decByte)
 	{
 		fprintf(stderr,"%s",ERR_InvBase);
-		return 0;
+		return EXIT_FAILURE;
 	}
 	baseAddress = ((rBaseAddress.loByte & 0xFF) | ((rBaseAddress.hiByte << 8) & 0xFF00));
 	if(!tracks) baseSFXAddress = baseAddress;
@@ -151,6 +152,7 @@ int main(int argc, char **argv)
 		fwrite(instfx_bin,1,instfx_binSize,instfx_binf);
 		fclose(instfx_binf);
 		/*All done with the SFX bin...*/
+		result = EXIT_SUCCESS;
 		goto cleanup;
 	 }
 
@@ -178,6 +180,7 @@ int main(int argc, char **argv)
 		fwrite(mus_bin,1,mus_binSize,mus_binf);
 		fclose(mus_binf);
 	}
+	result = EXIT_SUCCESS;
 
 	/****
 	 * Done!
@@ -191,5 +194,5 @@ cleanup:
 
 	InstFX_FreeTable();
 	mus_FreeTable();
-	return 0;
+	return result;
 }

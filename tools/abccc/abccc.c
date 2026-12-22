@@ -46,6 +46,9 @@ enum {
  * tuning; abccc maps each ABC note to a table index of 12 semitones / octave.
  * Uppercase middle-octave C (O0) -> index BASE_C. */
 #define BASE_C 36
+
+/* envelope slots a stream can define: 1-63 (the player's table has 64) */
+#define MAX_ENV 63
 static const int semis[7] = { 9, 11, 0, 2, 4, 5, 7 }; /* A B C D E F G */
 
 /* --- output buffer ------------------------------------------------------- */
@@ -82,14 +85,37 @@ static void verr(const char *msg) { fprintf(stderr, "%s: %s\n", prog, msg); erro
 static int T = 6;     /* tempo: frames per duration unit */
 static int Obase = 0; /* octave base added to every note */
 static int Vval = 127, Rval = 4, Hval = 4, Kval = 4; /* AHD */
+static int Xval = 1;    /* LFSR feedback taps (9 bits); 1 = square */
+static int Ival = 0;    /* integrate bit */
 static int loopdepth = 0;
 static int next_env = 1;       /* next envelope slot number */
 static int ahd_emitted = 0;    /* whether the current AHD instrument is live */
 static int cur_dur = -1;       /* SetDur value currently in effect (compact) */
 static int compact = 1;
 
+/* The control byte holds the integrate bit (5) and the 9th feedback tap (7), so
+** I and X must be sent together. */
+static void emit_integ(void) {
+    emit(OP_SETINTEG);
+    emit((uint8_t)((Ival ? 0x20 : 0x00) | ((Xval & 0x100) ? 0x80 : 0x00)));
+}
+
+/* check an inline command's argument against its largest value */
+static int range(char cmd, int n, int max) {
+    if (n > max) {
+        fprintf(stderr, "%s: %c%d is out of range (0-%d)\n", prog, cmd, n, max);
+        errors++;
+        n = max;
+    }
+    return n;
+}
+
 /* emit (or re-emit) the AHD instrument as a volume envelope (design sec. 2.1) */
 static void emit_ahd(void) {
+    if (next_env > MAX_ENV) {
+        fprintf(stderr, "%s: too many instrument changes (the player has %d envelope slots)\n", prog, MAX_ENV);
+        exit(1);
+    }
     int env = next_env++;
     int blk = new_block();
     int ac = (Vval + Rval - 1) / (Rval ? Rval : 1); /* attack segments */
@@ -98,8 +124,9 @@ static void emit_ahd(void) {
     if (dc < 1) dc = 1;
     if (ac > 255) ac = 255;
     if (dc > 255) dc = 255;
-    /* instrument: square tone (feedback $01), start at vol 0, ceiling V */
-    emit(OP_SETINSTR); emit(0x00); emit(0x00); emit(0x01); emit(0x00); emit((uint8_t)Vval);
+    /* instrument: feedback taps X (default $01, square), start at vol 0,
+    ** ceiling V */
+    emit(OP_SETINSTR); emit(0x00); emit(0x00); emit((uint8_t)(Xval & 0xFF)); emit(0x00); emit((uint8_t)Vval);
     /* define + select the volume envelope */
     emit(OP_DEFENVVOL); emit((uint8_t)env); emit_blockptr(blk);
     emit(OP_SETENVVOL); emit((uint8_t)env);
@@ -186,18 +213,15 @@ static void compile(const char *s) {
             i++; int n = read_num(s, &i);
             if (n < 0) { verr("command needs a numeric argument"); continue; }
             switch (c) {
-                case 'V': Vval=n; ahd_emitted=0; break;
-                case 'R': Rval=n; ahd_emitted=0; break;
-                case 'H': Hval=n; ahd_emitted=0; break;
-                case 'K': Kval=n; ahd_emitted=0; break;
+                case 'V': Vval=range('V', n, 127); ahd_emitted=0; break;
+                case 'R': Rval=range('R', n, 127); ahd_emitted=0; break;
+                case 'H': Hval=range('H', n, 255); ahd_emitted=0; break;
+                case 'K': Kval=range('K', n, 127); ahd_emitted=0; break;
                 case 'T': T=n; break;   /* takes effect via emit_note's lazy SetDur */
                 case 'O': Obase=n; break;
-                case 'I': emit(OP_SETINTEG); emit(n ? 0x20 : 0x00); break; /* integrate bit5 */
-                case 'X': /* taps: low 8 -> instrument feedback; 9th -> integ bit7 */
-                    emit(OP_SETINSTR); emit(0x00); emit(0x00); emit((uint8_t)(n & 0xFF)); emit(0x00); emit((uint8_t)Vval);
-                    emit(OP_SETINTEG); emit((n & 0x100) ? 0x80 : 0x00);
-                    ahd_emitted = 0;
-                    break;
+                case 'I': Ival=n; emit_integ(); break;
+                case 'X': /* taps: the low 8 go out with the next note's instrument */
+                    Xval=range('X', n, 511); emit_integ(); ahd_emitted=0; break;
             }
             continue;
         }
