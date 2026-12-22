@@ -37,9 +37,11 @@ unsigned long __fastcall__ strtoul (const char* nptr, char** endptr, int base)
     */
     if (base == 0) {
         if (*S == '0') {
-            ++S;
-            if (*S == 'x' || *S == 'X') {
-                ++S;
+            /* Keep a leading zero that isn't followed by an x: it is a digit
+            ** of the number, and the only one of "0".
+            */
+            if (S[1] == 'x' || S[1] == 'X') {
+                S += 2;
                 base = 16;
             } else {
                 base = 8;

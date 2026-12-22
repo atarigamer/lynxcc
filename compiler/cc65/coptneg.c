@@ -135,7 +135,8 @@ unsigned OptBNegA2 (CodeSeg* S)
             CE_IsCallTo (L[0], "bnega")         &&
             !CE_HasLabel (L[0])                 &&
             (L[1]->Info & OF_ZBRA) != 0         &&
-            !CE_HasLabel (L[1])) {
+            !CE_HasLabel (L[1])                 &&
+            !RegAXUsed (S, I+2)) {
 
             /* Invert the branch */
             CE_ReplaceOPC (L[1], GetInverseBranch (L[1]->OPC));
@@ -238,7 +239,8 @@ unsigned OptBNegAX2 (CodeSeg* S)
             CS_GetEntries (S, L+1, I+1, 3)      &&
             CE_IsCallTo (L[1], "ldaxysp")       &&
             CE_IsCallTo (L[2], "bnegax")        &&
-            (L[3]->Info & OF_ZBRA) != 0) {
+            (L[3]->Info & OF_ZBRA) != 0         &&
+            GetRegInfo (S, I+3, REG_AXY) == REG_NONE) {
 
             CodeEntry* X;
 
@@ -310,7 +312,8 @@ unsigned OptBNegAX3 (CodeSeg* S)
             CE_IsCallTo (L[1], "bnegax")        &&
             !CE_HasLabel (L[1])                 &&
             (L[2]->Info & OF_ZBRA) != 0         &&
-            !CE_HasLabel (L[2])) {
+            !CE_HasLabel (L[2])                 &&
+            !RegAXUsed (S, I+3)) {
 
             /* ldx --> ora */
             CE_ReplaceOPC (L[0], OP65_ORA);
@@ -369,7 +372,8 @@ unsigned OptBNegAX4 (CodeSeg* S)
             strncmp (L[0]->Arg,"bnega",5) == 0  &&
             !CE_HasLabel (L[0])                 &&
             (L[1]->Info & OF_ZBRA) != 0         &&
-            !CE_HasLabel (L[1])) {
+            !CE_HasLabel (L[1])                 &&
+            !RegAXUsed (S, I+2)) {
 
             CodeEntry* X;
 

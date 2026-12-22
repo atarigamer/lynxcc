@@ -58,7 +58,9 @@ unsigned OptTest1 (CodeSeg* S)
 **     cmp     #$00
 **     beq/bne ...
 **
-** which may be optimized further by another step.
+** which may be optimized further by another step. The store is removed only if
+** xxx is the scratch location tmp1. OptCmp2 may have replaced that by the high
+** byte of a variable, as in "if (i = c)", where the store must stay.
 **
 ** If A is zero, the sequence may be changed to
 **
@@ -94,9 +96,11 @@ unsigned OptTest1 (CodeSeg* S)
                 CodeEntry* N = NewCodeEntry (OP65_CMP, AM65_IMM, "$00", 0, L[0]->LI);
                 CS_InsertEntry (S, N, I+2);
 
-                /* Remove the two other insns */
+                /* Remove the ora, and the store if it isn't needed */
                 CS_DelEntry (S, I+1);
-                CS_DelEntry (S, I);
+                if (strcmp (L[0]->Arg, "tmp1") == 0) {
+                    CS_DelEntry (S, I);
+                }
 
                 /* We had changes */
                 ++Changes;
@@ -108,9 +112,11 @@ unsigned OptTest1 (CodeSeg* S)
                 CodeEntry* N = NewCodeEntry (OP65_TXA, AM65_IMP, 0, 0, L[1]->LI);
                 CS_InsertEntry (S, N, I+2);
 
-                /* Remove the two other insns */
+                /* Remove the ora, and the store if it isn't needed */
                 CS_DelEntry (S, I+1);
-                CS_DelEntry (S, I);
+                if (strcmp (L[0]->Arg, "tmp1") == 0) {
+                    CS_DelEntry (S, I);
+                }
 
                 /* We had changes */
                 ++Changes;

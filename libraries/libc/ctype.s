@@ -87,6 +87,6 @@ __ctypeidx:
         ct_mix  CT_LOWER_IDX, CT_LOWER_IDX               ; 120/78 _____x_____, 121/79 _____y_____
         ct_mix  CT_LOWER_IDX, CT_NONE_IDX                ; 122/7a _____z_____, 123/7b _____{_____
         ct_mix  CT_NONE_IDX, CT_NONE_IDX                 ; 124/7c _____|_____, 125/7d _____}_____
-        ct_mix  CT_NONE_IDX, CT_WS_IDX                   ; 126/7e _____~_____, 127/7f ____DEL____
+        ct_mix  CT_NONE_IDX, CT_CTRL_IDX                 ; 126/7e _____~_____, 127/7f ____DEL____
 
 .endrepeat

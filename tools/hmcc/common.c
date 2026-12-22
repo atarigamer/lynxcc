@@ -50,7 +50,7 @@ int parse16p8(struct u16p8 *dest, char *src)
 	{
 		for(scanRes = 0; scanRes < (signed int)strlen(src);scanRes++) if(src[scanRes] == '.') break;
 		upperWord = parseBinString(src+1);
-		lowerWord = parseBinString(src+scanRes+1);
+		lowerWord = (src[scanRes] == '.') ? parseBinString(src+scanRes+1) : 0;
 
 		if(upperWord < 0) return -1;
 		if(lowerWord < 0) lowerWord = 0;
@@ -105,7 +105,7 @@ int parseBinString(char *src)
 			break;
 		}
 	}
-	if(i > 15) tWord = 65535;
+	if(i > 16) tWord = 65535;
 	return tWord;
 }
 
@@ -124,7 +124,7 @@ char* altFileExt(char *inFileName,char *newExt)
 	for(dotOff = strlen(inFileName)-1; dotOff > -1; dotOff--)
 	{
 		if(inFileName[dotOff] == '.') break;
-		else if(inFileName[dotOff] == '.' || inFileName[dotOff] == '.')
+		else if(inFileName[dotOff] == '/' || inFileName[dotOff] == '\\')
 		{
 			dotOff = -1;
 			break;
@@ -133,7 +133,7 @@ char* altFileExt(char *inFileName,char *newExt)
 	if(dotOff < 0)
 	{
 		strSz = strlen(inFileName)+strlen(newExt)+2;
-		dotOff = strlen(inFileName)-1;
+		dotOff = strlen(inFileName);
 	}
 	else strSz = dotOff+strlen(newExt)+2;
 	extOff = dotOff+1;

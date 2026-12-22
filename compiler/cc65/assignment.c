@@ -42,6 +42,7 @@
 #include "expr.h"
 #include "loadexpr.h"
 #include "scanner.h"
+#include "stackptr.h"
 #include "stdnames.h"
 #include "typecmp.h"
 #include "typeconv.h"
@@ -161,37 +162,14 @@ void Assignment (ExprDesc* Expr)
 
     } else if (ED_IsBitField (Expr)) {
 
-        CodeMark AndPos;
-        CodeMark PushPos;
+        unsigned BitOffs  = Expr->BitOffs;
+        unsigned BitWidth = Expr->BitWidth;
+        unsigned Mask     = (0x0001U << BitWidth) - 1U;
+        int      AddrOffs;
 
-        unsigned Mask;
-        unsigned Flags;
-
-        /* If the bit-field fits within one byte, do the following operations
-        ** with bytes.
-        */
-        if (Expr->BitOffs / CHAR_BITS == (Expr->BitOffs + Expr->BitWidth - 1) / CHAR_BITS) {
-            Expr->Type = type_uchar;
-        }
-
-        /* Determine code generator flags */
-        Flags = TypeOf (Expr->Type);
-
-        /* Assignment to a bit field. Get the address on stack for the store. */
+        /* Get the address on stack for the store */
         PushAddr (Expr);
-
-        /* Load the value from the location */
-        Expr->Flags &= ~E_BITFIELD;
-        LoadExpr (CF_NONE, Expr);
-
-        /* Mask unwanted bits */
-        Mask = (0x0001U << Expr->BitWidth) - 1U;
-        GetCodePos (&AndPos);
-        g_and (Flags | CF_CONST, ~(Mask << Expr->BitOffs));
-
-        /* Push it on stack */
-        GetCodePos (&PushPos);
-        g_push (Flags, 0);
+        AddrOffs = StackPtr;
 
         /* Read the expression on the right side of the '=' */
         MarkedExprWithCheck (hie1, &Expr2);
@@ -209,40 +187,44 @@ void Assignment (ExprDesc* Expr)
 
             /* Get the value and apply the mask */
             unsigned Val = (unsigned) (Expr2.IVal & Mask);
+            ExprDesc Unit = *Expr;
 
-            /* Since we will do the OR with a constant, we can remove the push */
-            RemoveCode (&PushPos);
+            /* Access just a byte if the field fits into one */
+            Unit.Flags &= ~E_BITFIELD;
+            Unit.Type   = (BitOffs + BitWidth <= CHAR_BITS)?
+                          type_uchar : type_uint;
 
-            /* If the value is equal to the mask now, all bits are one, and we
-            ** can remove the mask operation from above.
+            /* Load the storage unit. No code was generated for the value, so
+            ** an address is still in the primary.
             */
-            if (Val == Mask) {
-                RemoveCode (&AndPos);
+            LoadExpr (CF_NONE, &Unit);
+
+            /* Clear the bits of the field unless all of them get set */
+            if (Val != Mask) {
+                g_and (TypeOf (Unit.Type) | CF_CONST,
+                       ~(Mask << BitOffs) & 0xFFFFU);
             }
 
-            /* Generate the or operation */
-            g_or (Flags | CF_CONST, Val << Expr->BitOffs);
+            /* Set the new ones and store the result */
+            g_or (TypeOf (Unit.Type) | CF_CONST, Val << BitOffs);
+            Store (&Unit, 0);
+
+            /* The value of the expression is that of the field */
+            ED_MakeRValExpr (Expr);
+            ED_MakeBitField (Expr, BitOffs, BitWidth);
 
         } else {
 
             /* If necessary, load the value into the primary register */
             LoadExpr (CF_NONE, &Expr2);
 
-            /* Apply the mask */
-            g_and (Flags | CF_CONST, Mask);
-
-            /* Shift it into the right position */
-            g_asl (Flags | CF_CONST, Expr->BitOffs);
-
-            /* Or both values */
-            g_or (Flags, 0);
+            /* Merge it into the storage unit */
+            StoreBitField (Expr, AddrOffs);
         }
 
-        /* Generate a store instruction */
-        Store (Expr, 0);
-
-        /* Restore the expression type */
+        /* Value is in the primary, LoadExpr extracts it if used */
         Expr->Type = ltype;
+        return;
 
     } else {
 

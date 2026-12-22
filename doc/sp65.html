@@ -261,9 +261,10 @@ reference page.</p>
   <a href="#packed-vs-literal">diagram below</a> for how the two on-cart layouts
   differ.</p>
 <p><code>literal</code> is a totally literal mode with no packing: each scan
-  line stores its pen indices back to back, padded up to whole bytes. If a scan
-  line ends on a pen value whose least significant bit is one, an extra byte is
-  emitted so Suzy's last-pixel hardware bug does not drop the final pixel. If
+  line stores its pen indices back to back, padded up to whole bytes. If the
+  last pixel ends exactly on a byte boundary, a byte of zeroes is
+  added so Suzy's last-pixel hardware bug does not drop that pixel; packed lines
+  are treated the same way. If
   you intend to change literal sprites at runtime, add a one-pixel border of pen
   0 at the far left and far right to avoid edge glitches.</p>
 <p><code>packed</code> packs each scan line with run-length encoding and literal
@@ -383,9 +384,9 @@ pen indices inside a line are laid down:</p>
     <text x="354" y="316" font-size="9.5" fill="var(--ink-faint)">16 pens &times; 2 bits, MSB-first, padded to whole bytes</text>
     <rect x="624" y="274" width="60" height="56" fill="var(--panel-2)" stroke="var(--border)" stroke-dasharray="3 3"/>
     <text x="654" y="296" font-size="10" fill="var(--ink-soft)">pad?</text>
-    <text x="654" y="314" font-size="9" fill="var(--ink-faint)">if LSB=1</text>
+    <text x="654" y="314" font-size="9" fill="var(--ink-faint)">if full</text>
   </g>
-  <text x="24" y="352" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-soft)">No per-pixel overhead, but no compression. A trailing pad byte is added only when a line ends on an odd pen value (Suzy last-pixel bug).</text>
+  <text x="24" y="352" font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" fill="var(--ink-soft)">No per-pixel overhead, but no compression. A trailing pad byte is added when the pixels fill the last byte (Suzy last-pixel bug).</text>
 </svg>
 <figcaption style="color:var(--ink-faint);font-size:.85rem;margin-top:.4em">For a line with long runs the packed form is shorter; for noisy lines the literal form can win, which is why <code>packed</code> chooses run vs literal coding run by run.</figcaption>
 </figure>

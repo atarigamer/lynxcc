@@ -30,6 +30,7 @@
         .export         ser_rxin, ser_rxout, ser_txin, ser_txout
         .export         ser_ctl, ser_stat, ser_txdone
 
+        .import         irqpend
         .interruptor    ser_irq, 29     ; Export as high priority IRQ handler
 
 ;----------------------------------------------------------------------------
@@ -59,7 +60,7 @@ ser_txdone:     .res    1               ; $80 while a transmit is in progress
 ; Due to this bug you have to disable the interrupt before clearing it.
 
 ser_irq:
-        lda     INTSET          ; Poll all pending interrupts
+        lda     irqpend         ; Interrupts latched by IRQStub; Poll all pending interrupts
         and     #SERIAL_INTERRUPT
         bne     @L0
         clc

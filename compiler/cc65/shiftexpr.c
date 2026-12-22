@@ -62,6 +62,7 @@ void ShiftExpr (struct ExprDesc* Expr)
 /* Parse the << and >> operators. */
 {
     ExprDesc Expr2;
+    ExprDesc Lhs;                       /* The lhs before it was loaded */
     CodeMark Mark1;
     CodeMark Mark2;
     token_t Tok;                        /* The operator token */
@@ -112,6 +113,7 @@ void ShiftExpr (struct ExprDesc* Expr)
         /* Get the lhs on stack */
         GetCodePos (&Mark1);
         ltype = TypeOf (Expr->Type);
+        Lhs = *Expr;
         if (ED_IsConstAbs (Expr)) {
             /* Constant value */
             GetCodePos (&Mark2);
@@ -161,8 +163,23 @@ void ShiftExpr (struct ExprDesc* Expr)
             /* If the shift count is zero, nothing happens */
             if (Expr2.IVal == 0) {
 
-                /* Result is already in Expr, remove the generated code */
+                /* Remove the generated code. The operand is still promoted:
+                ** reading an unsigned char lvalue "c >> 0" with the type of
+                ** the result would fetch two bytes. Start over with the lhs as
+                ** it was: loading it has cleared the flags that ask for the
+                ** extraction of a bit-field or the extension of a char.
+                */
                 RemoveCode (&Mark1);
+                *Expr = Lhs;
+                if (!ED_IsConstAbs (Expr)) {
+                    const Type* OldType = Expr->Type;
+                    LoadExpr (CF_NONE, Expr);
+                    if (SizeOf (OldType) < SizeOf (ResultType)) {
+                        g_typecast (TypeOf (ResultType),
+                                    TypeOf (OldType) | CF_FORCECHAR);
+                    }
+                    ED_MakeRValExpr (Expr);
+                }
 
                 /* Done */
                 goto Next;
@@ -171,12 +188,14 @@ void ShiftExpr (struct ExprDesc* Expr)
             /* If the left hand side is a constant, the result is constant */
             if (ED_IsConstAbs (Expr)) {
 
-                /* Evaluate the result */
+                /* Evaluate the result, in the range of the promoted type */
                 switch (Tok) {
                     case TOK_SHL: Expr->IVal <<= Expr2.IVal; break;
                     case TOK_SHR: Expr->IVal >>= Expr2.IVal; break;
                     default: /* Shutup gcc */                break;
                 }
+
+                Expr->IVal = LimitConst (Expr->IVal, ResultType);
 
                 /* Both operands are constant, remove the generated code */
                 RemoveCode (&Mark1);
@@ -189,11 +208,13 @@ void ShiftExpr (struct ExprDesc* Expr)
             ** lhs has a const address, and the shift count is larger than 8,
             ** we can load just the high byte as a char with the correct
             ** signedness, and reduce the shift count by 8. If the remaining
-            ** shift count is zero, we're done.
+            ** shift count is zero, we're done. The value of a bit-field is
+            ** not found at that address.
             */
             if (Tok == TOK_SHR &&
                 IsTypeInt (Expr->Type) &&
                 ED_IsLVal (Expr) &&
+                !ED_IsBitField (Expr) &&
                 (ED_IsLocConst (Expr) || ED_IsLocStack (Expr)) &&
                 Expr2.IVal >= 8) {
 

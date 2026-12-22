@@ -63,10 +63,14 @@ real length in frames is <code>number &times; T</code>.</p>
 <tr><td><code>K</code></td><td>Kill / decay</td><td>per-frame decay decrement</td><td>4</td></tr>
 <tr><td><code>T</code></td><td>Tempo</td><td>frames per duration unit</td><td>6</td></tr>
 <tr><td><code>O</code></td><td>Octave base</td><td>added to each note's octave</td><td>0</td></tr>
-<tr><td><code>I</code></td><td>Integrate</td><td>0 = square, 1 = integrate/triangle</td><td>&mdash;</td></tr>
-<tr><td><code>X</code></td><td>XOR taps</td><td>LFSR feedback taps (timbre / noise)</td><td>&mdash;</td></tr>
+<tr><td><code>I</code></td><td>Integrate</td><td>0 = square, 1 = integrate/triangle</td><td>0</td></tr>
+<tr><td><code>X</code></td><td>XOR taps</td><td>LFSR feedback taps (timbre / noise), 0&ndash;511; stays in effect until the next <code>X</code></td><td>1 (square)</td></tr>
 </tbody>
 </table></div>
+<p>An argument out of range is an error (<code>R</code> and <code>K</code> go up to
+127, <code>H</code> to 255). Changing <code>V</code>, <code>R</code>, <code>H</code>,
+<code>K</code> or <code>X</code> makes the next note define a new envelope; a tune can
+have 63 of them, the size of the player's table.</p>
 <h3 id="sect-2-3">2.3. Repeats and structure</h3>
 <p>For structure, <code>|:</code> opens a repeat (optionally followed by a count,
 <code>|:3</code>) and <code>:|</code> closes it; spaces are ignored. Bar lines

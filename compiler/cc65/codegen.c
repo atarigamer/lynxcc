@@ -2777,13 +2777,16 @@ void g_div (unsigned flags, unsigned long val)
 
                 case CF_CHAR:
                     if (flags & CF_FORCECHAR) {
-                        /* Signed char in A (8-bit wrap keeps the sum
-                        ** correct even when the add carries out) */
+                        /* Signed char in A, its sign extension in X. If the
+                        ** add carries out, the sum is zero or positive and
+                        ** X must become zero for the shift (-1 / 2 == 0) */
                         Label = GetLocalLabel ();
                         AddCodeLine ("cmp #$80");
                         AddCodeLine ("bcc %s", LocalLabelName (Label));
                         AddCodeLine ("clc");
                         AddCodeLine ("adc #$%02X", (unsigned char) Mask);
+                        AddCodeLine ("bcc %s", LocalLabelName (Label));
+                        AddCodeLine ("inx");
                         g_defcodelabel (Label);
                         break;
                     }

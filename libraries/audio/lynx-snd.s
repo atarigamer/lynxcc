@@ -17,6 +17,7 @@
         .export         _snd_stop_channel
         .export         _snd_pause
         .export         _snd_continue
+        .import         irqpend
         .interruptor    snd_handler
         .import         popa
         .importzp       ptr1
@@ -76,6 +77,17 @@ SndEnvWaveOff:          .res    4
 SndEnvWaveLoop:         .res    4
 SndEnvWaveParts:        .res    4
 SndEnvWaveParts2:       .res    4
+
+; Data pointers of the envelopes each channel has selected.  The tables below are
+; shared by all channels and every stream numbers its envelopes from 1 (abccc
+; output and all SFX library effects), so a playing channel must not look its
+; envelope up by number again: another channel may have redefined it since.
+SndCurVolLo:            .res    4
+SndCurVolHi:            .res    4
+SndCurFrqLo:            .res    4
+SndCurFrqHi:            .res    4
+SndCurWaveLo:           .res    4
+SndCurWaveHi:           .res    4
 
 MAX_INSTRUMENTS         .set    64
 SndEnvVolPtrLo:         .res    MAX_INSTRUMENTS
@@ -214,7 +226,7 @@ init0:  stz     SndActive,x
 ;
 
 snd_handler:
-        lda     INTSET
+        lda     irqpend         ; Interrupts latched by IRQStub
         and     #SND_INTERRUPT
         bne     @L0
         clc
@@ -536,23 +548,39 @@ SndDo:
 ;
 
 SndDefEnvVol:
-        phx
         lda (SndPtrTmp),y               ; env #
-        tax
-
-        iny
+        sta SndTmp
+        eor SndEnvVol,x                 ; redefining this channel's own envelope?
+        asl                             ; (ignore the "finished" bit)
+        _IFEQ
+                iny
+                lda (SndPtrTmp),y
+                sta SndCurVolLo,x
+                iny
+                lda (SndPtrTmp),y
+                sta SndCurVolHi,x
+        _ENDIF
+        phx
+        ldx SndTmp
+        ldy #2
         lda (SndPtrTmp),y
         sta SndEnvVolPtrLo,x
         iny
         lda (SndPtrTmp),y
-        sta SndEnvVolPtrHi,x            ; Ptr to [cnt,inc]
-
-        ldy #$84
+        sta SndEnvVolPtrHi,x            ; Ptr to the envelope data
         plx
+        ldy #$84
         rts
 
 SndSetEnvVol:
         lda (SndPtrTmp),y               ; # env
+        and #$7f
+        tay
+        lda SndEnvVolPtrLo,y
+        sta SndCurVolLo,x
+        lda SndEnvVolPtrHi,y
+        sta SndCurVolHi,x
+        tya
 
 SndSetEnvVol1:
         and #$7f
@@ -562,11 +590,9 @@ SndSetEnvVol1:
                 rts
         _ENDIF
 
-        tay
-
-        lda SndEnvVolPtrLo,y
+        lda SndCurVolLo,x
         sta SndEnvPtr
-        lda SndEnvVolPtrHi,y
+        lda SndCurVolHi,x
         sta SndEnvPtr+1
 
         lda (SndEnvPtr)
@@ -593,22 +619,39 @@ SndSetEnvVol1:
 ;
 
 SndDefEnvFrq:
-        phx
         lda (SndPtrTmp),y               ; env #
-        tax
-
-        iny
+        sta SndTmp
+        eor SndEnvFrq,x                 ; redefining this channel's own envelope?
+        asl                             ; (ignore the "finished" bit)
+        _IFEQ
+                iny
+                lda (SndPtrTmp),y
+                sta SndCurFrqLo,x
+                iny
+                lda (SndPtrTmp),y
+                sta SndCurFrqHi,x
+        _ENDIF
+        phx
+        ldx SndTmp
+        ldy #2
         lda (SndPtrTmp),y
         sta SndEnvFrqPtrLo,x
         iny
         lda (SndPtrTmp),y
-        sta SndEnvFrqPtrHi,x            ; Ptr to [inc,cnt]
+        sta SndEnvFrqPtrHi,x            ; Ptr to the envelope data
         plx
         ldy #$84
         rts
 
 SndSetEnvFrq:
         lda (SndPtrTmp),y               ; # env
+        and #$7f
+        tay
+        lda SndEnvFrqPtrLo,y
+        sta SndCurFrqLo,x
+        lda SndEnvFrqPtrHi,y
+        sta SndCurFrqHi,x
+        tya
 
 SndSetEnvFrq1:
         and #$7f
@@ -618,11 +661,9 @@ SndSetEnvFrq1:
                 rts
         _ENDIF
 
-        tay
-
-        lda SndEnvFrqPtrLo,y
+        lda SndCurFrqLo,x
         sta SndEnvPtr
-        lda SndEnvFrqPtrHi,y
+        lda SndCurFrqHi,x
         sta SndEnvPtr+1
 
         lda (SndEnvPtr)
@@ -649,23 +690,39 @@ SndSetEnvFrq1:
 ;
 
 SndDefEnvWave:
-
-        phx
         lda (SndPtrTmp),y               ; env #
-        tax
-
-        iny
+        sta SndTmp
+        eor SndEnvWave,x                 ; redefining this channel's own envelope?
+        asl                             ; (ignore the "finished" bit)
+        _IFEQ
+                iny
+                lda (SndPtrTmp),y
+                sta SndCurWaveLo,x
+                iny
+                lda (SndPtrTmp),y
+                sta SndCurWaveHi,x
+        _ENDIF
+        phx
+        ldx SndTmp
+        ldy #2
         lda (SndPtrTmp),y
         sta SndEnvWavePtrLo,x
         iny
         lda (SndPtrTmp),y
-        sta SndEnvWavePtrHi,x            ; Ptr to [inc,cnt]
+        sta SndEnvWavePtrHi,x            ; Ptr to the envelope data
         plx
         ldy #$84
         rts
 
 SndSetEnvWave:
         lda (SndPtrTmp),y               ; # env
+        and #$7f
+        tay
+        lda SndEnvWavePtrLo,y
+        sta SndCurWaveLo,x
+        lda SndEnvWavePtrHi,y
+        sta SndCurWaveHi,x
+        tya
 
 SndSetEnvWave1:
         and #$7f
@@ -675,11 +732,9 @@ SndSetEnvWave1:
                 rts
         _ENDIF
 
-        tay
-
-        lda SndEnvWavePtrLo,y
+        lda SndCurWaveLo,x
         sta SndEnvPtr
-        lda SndEnvWavePtrHi,y
+        lda SndCurWaveHi,x
         sta SndEnvPtr+1
 
         lda (SndEnvPtr)
@@ -895,9 +950,9 @@ vol99:               rts
                 lda SndNotePlaying,x
                 beq vol99
 
-                lda SndEnvVolPtrLo,y
+                lda SndCurVolLo,x
                 sta SndEnvPtr
-                lda SndEnvVolPtrHi,y
+                lda SndCurVolHi,x
                 sta SndEnvPtr+1
 
                 dec SndEnvVolCnt,x
@@ -989,9 +1044,9 @@ frq99:               rts
                 lda SndNotePlaying,x
                 beq frq99
 
-                lda SndEnvFrqPtrLo,y
+                lda SndCurFrqLo,x
                 sta SndEnvPtr
-                lda SndEnvFrqPtrHi,y
+                lda SndCurFrqHi,x
                 sta SndEnvPtr+1
 
                 dec SndEnvFrqCnt,x
@@ -1111,9 +1166,9 @@ wav99:               rts
                 beq wav99
 
 
-                lda SndEnvWavePtrLo,y
+                lda SndCurWaveLo,x
                 sta SndEnvPtr
-                lda SndEnvWavePtrHi,y
+                lda SndCurWaveHi,x
                 sta SndEnvPtr+1
 
                 dec SndEnvWaveCnt,x
@@ -1260,6 +1315,8 @@ start1:
         stz SndEnvVol,x
         stz SndEnvFrq,x
         stz SndEnvWave,x
+        stz SndMode,x           ; same defaults as snd_init, not what the
+        stz SndInteg,x          ; previous stream on this channel left behind
         sta SndActive,x
         stz SndReqStop,x
         plp
@@ -1327,6 +1384,7 @@ act0:   ldy SndActive,x
         _ENDIF
         dex
         bpl act0
+        ldx #0                  ; high byte of the (char) result
         rts
 
 _snd_pause:

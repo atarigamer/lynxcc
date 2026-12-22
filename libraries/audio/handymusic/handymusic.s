@@ -92,6 +92,7 @@ HANDYMUSIC_MAX_SAMPLES  = 8
 ; its own 60 Hz hook; the game just calls init/play/stop).  A second interruptor
 ; services the timer-3 PCM stream (§4.4); it never claims the interrupt, so the
 ; VBL tick still runs on the same IRQ pass.
+        .import         irqpend
         .interruptor    handymusic_vbl_irq
         .interruptor    handymusic_pcm_irq
 
@@ -326,7 +327,7 @@ _handymusic_pcm_playing:
 ; claims the interrupt (returns carry clear).
 ;
 handymusic_vbl_irq:
-        lda     INTSET
+        lda     irqpend         ; Interrupts latched by IRQStub
         and     #VBL_INTERRUPT
         beq     @done
         jsr     HandyMusic_Main
@@ -343,7 +344,7 @@ handymusic_vbl_irq:
 handymusic_pcm_irq:
         lda     HandyMusic_Sample_Playing
         beq     @done                           ; nothing streaming
-        lda     INTSET
+        lda     irqpend         ; Interrupts latched by IRQStub
         and     #TIMER3_INTERRUPT
         beq     @done                           ; not our timer
         lda     (HandyMusic_Sample_Pointer)      ; next PCM byte (65SC02 (zp))
@@ -387,9 +388,11 @@ HandyMusic_PlayPCM:
         sta     HandyMusic_Channel_NoWriteBack  ; capture channel 0
         stz     Lynx_Audio_TimerCont            ; stop ch0 timer ($FD25)
         stz     TIM3CTLA                        ; disable T3 if already running
+        lda     HandyMusic_Sample_Playing       ; ch0 attenuation is already
+        bne     @force                          ; backed up while one plays
         lda     Lynx_Audio_Atten_0             ; back up + force ch0 attenuation
         sta     HandyMusic_Sample_PanBackup
-        lda     #$FF
+@force: lda     #$FF
         sta     Lynx_Audio_Atten_0
         sta     HandyMusic_Sample_Playing       ; mark streaming
         lda     #125                            ; 125 us backup -> ~8 kHz
@@ -851,8 +854,8 @@ HandyMusic_Pause:
         dex
         bpl     @backupregs
         cli
-        plx
         ply
+        plx
 @return:
         rts
 
@@ -878,8 +881,8 @@ HandyMusic_UnPause:
         inc     HandyMusic_Enable               ; HandyMusic + IRQs on
         stz     HandyMusic_SFX_PlayRequest      ; Kill SFX requests from pause
         cli
-        plx
         ply
+        plx
 @return:
         rts
 

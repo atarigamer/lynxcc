@@ -98,6 +98,13 @@ enum {
     */
     E_NONNEG            = 0x2000,
 
+    /* The char rvalue in the primary has its value in the low byte only: the
+    ** high byte must be zero- or sign-extended if it is used. Set by the op=
+    ** operators, whose result is mostly not used, and resolved by LoadExpr.
+    ** Cleared by ED_MakeRValExpr and ED_MakeLValExpr.
+    */
+    E_NEED_EXT          = 0x4000,
+
 };
 
 /* Forward */

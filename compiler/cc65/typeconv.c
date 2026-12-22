@@ -114,26 +114,17 @@ static void DoConversion (ExprDesc* Expr, const Type* NewType)
         ** to handle sign extension correctly.
         */
 
-        /* Get the current and new size of the value */
-        unsigned OldBits = OldSize * 8;
-        unsigned NewBits = NewSize * 8;
+        if (IsClassInt (NewType)) {
 
-        /* Check if the new datatype will have a smaller range. If it
-        ** has a larger range, things are OK, since the value is
-        ** internally already represented by a long.
-        */
-        if (NewBits <= OldBits) {
+            /* Bring the value into the range of the new type. This is needed
+            ** for a larger type, too: (unsigned)(signed char)-24 is 65512.
+            */
+            Expr->IVal = LimitConst (Expr->IVal, NewType);
+
+        } else if (NewSize <= OldSize) {
 
             /* Cut the value to the new size */
-            Expr->IVal &= (0xFFFFFFFFUL >> (32 - NewBits));
-
-            /* If the new type is signed, sign extend the value */
-            if (IsSignSigned (NewType)) {
-                if (Expr->IVal & (0x01UL << (NewBits-1))) {
-                    /* Beware: Use the safe shift routine here. */
-                    Expr->IVal |= shl_l (~0UL, NewBits);
-                }
-            }
+            Expr->IVal &= (0xFFFFFFFFUL >> (32 - NewSize * 8));
         }
 
     } else {
@@ -152,6 +143,12 @@ static void DoConversion (ExprDesc* Expr, const Type* NewType)
 
             /* Value is now a rvalue in the primary */
             ED_MakeRValExpr (Expr);
+
+        } else if (NewSize == SIZEOF_CHAR &&
+                   IsSignSigned (OldType) != IsSignSigned (NewType)) {
+
+            /* The high byte in the primary was made for the old signedness */
+            Expr->Flags |= E_NEED_EXT;
         }
     }
 

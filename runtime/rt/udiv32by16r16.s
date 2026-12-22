@@ -35,13 +35,14 @@ L0:     asl     ptr1
         rol     sreg+1
 
         tax
+        bcs     L2              ; 17 bit remainder: always larger than rhs
         cmp     ptr3
         lda     sreg+1
         sbc     ptr3+1
         bcc     L1
 
         sta     sreg+1
-        txa
+L3:     txa
         sbc     ptr3
         tax
         inc     ptr1
@@ -54,3 +55,12 @@ L1:     txa
         ldx     ptr1+1
         rts
 
+; The remainder has a 17th bit after the shift, which happens only for a rhs
+; larger than $8000. The subtraction is done without the compare.
+
+L2:     cmp     ptr3
+        lda     sreg+1
+        sbc     ptr3+1
+        sta     sreg+1
+        sec
+        bra     L3

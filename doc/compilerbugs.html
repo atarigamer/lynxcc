@@ -28,7 +28,9 @@ inherited from the upstream cc65&nbsp;2.19 base this SDK forked from.</div><nav 
   <em>and</em> against the same source compiled with a host C compiler. Any
   disagreement is a compiler bug. The audit combines a directed test corpus
   (<code>tests/compiler/corpus/</code>), a random-program generator
-  (<code>lynxsmith</code>), and mining of the fixes upstream cc65 made after
+  (<code>lynxsmith</code>), a second generator for code with implicit
+  conversions that brings its own 16-bit interpreter
+  (<code>design/LYNX_NATURAL_FUZZ_DESIGN.md</code>), and mining of the fixes upstream cc65 made after
   the 2.19 release (<code>tests/compiler/upstream/FIXES.md</code>).</p>
 <p>Every bug on this page has an <em>execution-checked</em> regression test
   that runs in CI (<code>tests/run.sh</code>). Open bugs live in
@@ -369,6 +371,79 @@ inherited from the upstream cc65&nbsp;2.19 base this SDK forked from.</div><nav 
   check is the same on master, where no trigger is known.</td>
 <td><code>design/LYNX_LLVMMOS_GAP_DESIGN.md</code> &sect;16;
   execution test <code>corpus/retained_label_marks.c</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-22</td>
+<td><code>expr.c</code>, <code>typeconv.c</code>,<br><code>shiftexpr.c</code></td>
+<td><strong>Implicit conversions</strong> were wrong in several places, at every
+  optimization level: compound assignments ran in the type of the left side
+  (<code>c&nbsp;/=&nbsp;(unsigned)14</code>,
+  <code>i&nbsp;&gt;&gt;=&nbsp;u</code>), cast and folded constants were not
+  reduced to their type, <code>!x</code>, <code>&amp;&amp;</code> and
+  <code>||</code> did not yield an <code>int</code>, and
+  <code>(x&nbsp;&lt;&lt;&nbsp;0)&nbsp;+&nbsp;y</code> lost
+  <code>x</code>. Inherited from cc65&nbsp;2.19.</td>
+<td><code>design/LYNX_NATURAL_FUZZ_DESIGN.md</code> &sect;4;
+  execution test <code>corpus/implicit_convert.c</code>;
+  random programs <code>tests/compiler/natural_fuzz.py</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-22</td>
+<td><code>assignment.c</code>, <code>expr.c</code>,<br><code>loadexpr.c</code></td>
+<td><strong>Bit-fields</strong>: compound assignment and
+  <code>++</code>/<code>--</code> could change neighbouring fields, and
+  <code>if&nbsp;(s.g)</code> tested only part of a field that crosses a byte
+  boundary. Inherited from cc65&nbsp;2.19.</td>
+<td><code>design/LYNX_NATURAL_FUZZ_DESIGN.md</code> &sect;4;
+  execution test <code>corpus/implicit_convert.c</code>;
+  random programs <code>tests/compiler/natural_fuzz.py</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-22</td>
+<td><code>coptcmp.c</code>, <code>copttest.c</code>,<br><code>coptind.c</code>, <code>coptneg.c</code></td>
+<td><strong>Values used directly as a condition</strong> at
+  <code>-O</code> and above: <code>if&nbsp;(--i)</code> of a 16-bit variable
+  tested the wrong bytes, <code>if&nbsp;(i&nbsp;=&nbsp;c)</code> dropped the
+  store to the high byte, <code>if&nbsp;(f()&nbsp;&amp;&nbsp;0xFF)</code> used
+  flags the call does not set, and a boolean also needed after the branch could
+  be lost. One compare against a constant crashed the compiler, and another was
+  removed although an addition still needed its carry. Inherited from
+  cc65&nbsp;2.19.</td>
+<td><code>design/LYNX_NATURAL_FUZZ_DESIGN.md</code> &sect;4;
+  execution test <code>corpus/implicit_convert.c</code>;
+  random programs <code>tests/compiler/natural_fuzz.py</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-22</td>
+<td><code>codegen.c</code>, <code>expr.c</code></td>
+<td>A <strong>signed char divided in place</strong> by a power of two
+  (<code>sc&nbsp;/=&nbsp;2</code>) gave &minus;128 for &minus;1: the rounding
+  fix of 2026-07-19 did not carry into the high byte. A byte array indexed by a
+  comparison that is always true or false
+  (<code>arr[sc&nbsp;&gt;=&nbsp;255]</code>) read the subscript from address
+  zero, and <code>((0&nbsp;!=&nbsp;1)&nbsp;&lt;&lt;&nbsp;9)&nbsp;?&nbsp;a&nbsp;:&nbsp;b</code>
+  chose <code>b</code>; both are inherited from cc65&nbsp;2.19. All at every
+  optimization level.</td>
+<td>execution tests <code>corpus/sdiv_pow2.c</code> and
+  <code>corpus/implicit_convert.c</code></td>
+</tr>
+
+<tr>
+<td style="white-space:nowrap">2026-12-22</td>
+<td><code>coptstop.c</code>, <code>codeseg.c</code>,<br><code>codeinfo.c</code></td>
+<td>The inlining of <strong>stack operations</strong> read an operand from
+  memory again after it had changed
+  (<code>0&nbsp;-&nbsp;g++</code>), or removed a load that was still in use
+  (<code>0&nbsp;-&nbsp;(v&nbsp;=&nbsp;1)</code>). Register tracking also
+  took X for zero at some jump targets, and did not know that many runtime
+  helpers change <code>tmp1</code> or Y. The
+  inlined 16-bit store through a pointer also returned the wrong Y, and a load
+  was removed although the exit branch of a loop still used it.
+  Mostly inherited from
+  cc65&nbsp;2.19.</td>
+<td><code>design/LYNX_NATURAL_FUZZ_DESIGN.md</code> &sect;4;
+  execution test <code>corpus/implicit_convert.c</code>;
+  random programs <code>tests/compiler/natural_fuzz.py</code></td>
 </tr>
 </tbody>
 </table></div>

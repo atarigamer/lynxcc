@@ -78,7 +78,7 @@ _mikey_snd_octave:
 ; non-zero = integrated waveform.  Other control bits are preserved.
 ;
 _mikey_snd_integrate:
-        lsr     a               ; val bit0 -> carry
+        cmp     #1              ; val != 0 -> carry
         php
         jsr     get_channel
 

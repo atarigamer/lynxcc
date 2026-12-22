@@ -17,9 +17,12 @@
 #                   if bin/cc65 is not built.
 #   3. compiler audit: differential -O testing, executed on GearLynx when
 #                   present, else on the vendored sim65 (tests/emu/sim65).
-#   4. bench/       code-quality benchmarks on sim65: cycles + bytes per
+#   4. random programs with implicit conversions, and library code checked
+#                   against known results. Both execute on sim65 and SKIP
+#                   when it is not built.
+#   5. bench/       code-quality benchmarks on sim65: cycles + bytes per
 #                   program, checksums pinned against the committed baseline.
-#   5. integration/ boot the built examples on headless GearLynx and diff a
+#   6. integration/ boot the built examples on headless GearLynx and diff a
 #                   screenshot against tests/golden/. SKIPS itself (still exit 0)
 #                   when the emulator or BIOS is absent, so CI without GearLynx
 #                   stays green on the unit gate alone.
@@ -50,6 +53,7 @@ python3 "$HERE/compiler/byte_int_compare.py"
 python3 "$HERE/compiler/zp_locals_tuning.py"
 python3 "$HERE/compiler/narrow_ops.py"
 python3 "$HERE/compiler/inline_ops.py"
+python3 "$HERE/compiler/sp65_check.py"
 
 echo
 echo "== compiler audit =="
@@ -62,6 +66,14 @@ if [ -f "$HERE/../wrk/common/common.a" ]; then
     make -s -C "$HERE/emu/sim65"
 fi
 python3 "$HERE/compiler/audit.py"
+
+echo
+echo "== random programs and library checks =="
+# Programs full of implicit conversions, checked against the generator's own
+# interpreter (design/LYNX_NATURAL_FUZZ_DESIGN.md), and library code checked
+# against the host C library and precomputed results. Both run on sim65.
+python3 "$HERE/compiler/natural_fuzz.py"
+python3 "$HERE/compiler/library_check.py"
 
 echo
 echo "== benchmarks =="

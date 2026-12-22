@@ -14,6 +14,7 @@
 ;
 
         .export         _clock, __clk_tck, clock_count
+        .import         irqpend
         .interruptor    update_clock, 2 ; (low priority)
         .constructor    init_clock
 
@@ -62,7 +63,7 @@ __clk_tck:
 ;
         .segment        "CODE"
 update_clock:
-        lda     INTSET
+        lda     irqpend         ; Interrupts latched by IRQStub
         and     #%00000100
         beq     @NotVBlank      ; Not vertical-blank interrupt
 

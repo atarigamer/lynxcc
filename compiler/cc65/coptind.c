@@ -51,74 +51,89 @@
 
 
 
-static int MemAccess (CodeSeg* S, unsigned From, unsigned To, const CodeEntry* N)
-/* Checks a range of code entries if there are any memory accesses to N->Arg */
+static int MayAccess (const CodeEntry* E, const CodeEntry* N)
+/* Return true if E may access the memory location that N loads or stores.
+** N must have a direct (zero page or absolute) addressing mode.
+*/
 {
-    /* Get the length of the argument */
-    unsigned NLen = strlen (N->Arg);
+    char EB[64], NB[64];
+    long EO, NO;
+    int EK, NK;
+    const ZPInfo* Info = GetZPInfo (N->Arg);
 
-    /* What to check for? */
-    enum {
-        None    = 0x00,
-        Base    = 0x01,         /* Check for location without "+1" */
-        Word    = 0x02,         /* Check for location with "+1" added */
-    } What = None;
-
-
-    /* If the argument of N is a zero page location that ends with "+1", we
-    ** must also check for word accesses to the location without +1.
+    /* A runtime helper may access the tracked zero page locations according to
+    ** its register info, and the other ones (ptr3, tmp2, ...) in any case. No
+    ** function changes the zero page locals and register variables of its
+    ** caller. A variable may be accessed by any function, by the store
+    ** helpers through a pointer.
     */
-    if (N->AM == AM65_ZP && NLen > 2 && strcmp (N->Arg + NLen - 2, "+1") == 0) {
-        What |= Base;
+    if (E->OPC == OP65_JSR) {
+        if (Info == 0) {
+            return 1;
+        }
+        if (Info->ByteUse != REG_NONE) {
+            return ((E->Use | E->Chg) & Info->ByteUse) != 0;
+        }
+        return strncmp (N->Arg, "zplocals", 8) != 0 &&
+               strncmp (N->Arg, "regbank", 7) != 0;
     }
 
-    /* If the argument is zero page indirect, we must also check for accesses
-    ** to "arg+1"
-    */
-    if (N->AM == AM65_ZP_INDY || N->AM == AM65_ZPX_IND || N->AM == AM65_ZP_IND) {
-        What |= Word;
-    }
+    switch (E->AM) {
 
-    /* Walk over all code entries */
-    while (From <= To) {
+        case AM65_ZP:
+        case AM65_ZPX:
+        case AM65_ZPY:
+        case AM65_ABS:
+        case AM65_ABSX:
+        case AM65_ABSY:
+            CE_SplitArg (E->Arg, EB, sizeof (EB), &EO, &EK);
+            CE_SplitArg (N->Arg, NB, sizeof (NB), &NO, &NK);
+            if (strcmp (EB, NB) != 0) {
+                return 0;
+            }
+            /* A store to the high byte isn't moved over an access to the low
+            ** byte. This would be correct, but would hide the 16-bit load or
+            ** store from other steps.
+            */
+            return !EK || !NK || EO == NO || EO == NO-1 ||
+                   (E->AM != AM65_ZP && E->AM != AM65_ABS);
 
-        /* Get the next entry */
-        CodeEntry* E = CS_GetEntry (S, From);
-
-        /* Check if there is an argument and if this argument equals Arg in
-        ** some variants.
-        */
-        if (E->Arg[0] != '\0') {
-
-            unsigned ELen;
-
-            if (strcmp (E->Arg, N->Arg) == 0) {
-                /* Found an access */
+        case AM65_ZP_INDY:
+        case AM65_ZPX_IND:
+        case AM65_ZP_IND:
+            /* Reads the pointer */
+            CE_SplitArg (E->Arg, EB, sizeof (EB), &EO, &EK);
+            CE_SplitArg (N->Arg, NB, sizeof (NB), &NO, &NK);
+            if (strcmp (EB, NB) == 0 && (!EK || !NK || NO == EO || NO == EO+1)) {
                 return 1;
             }
+            /* The pointer may point to a variable, but not to one of the
+            ** compiler's own zero page locations. (sp) is the C stack.
+            */
+            return Info == 0 && strcmp (E->Arg, "sp") != 0 &&
+                   ((E->Info | N->Info) & OF_STORE) != 0;
 
-            ELen = strlen (E->Arg);
-            if ((What & Base) != 0) {
-                if (ELen == NLen - 2 && strncmp (E->Arg, N->Arg, NLen-2) == 0) {
-                    /* Found an access */
-                    return 1;
-                }
-            }
+        default:
+            return 0;
+    }
+}
 
-            if ((What & Word) != 0) {
-                if (ELen == NLen + 2 && strncmp (E->Arg, N->Arg, NLen) == 0 &&
-                    E->Arg[NLen] == '+' && E->Arg[NLen+1] == '1') {
-                    /* Found an access */
-                    return 1;
-                }
-            }
+
+
+static int MemAccess (CodeSeg* S, unsigned From, unsigned To, const CodeEntry* N)
+/* Checks a range of code entries if there may be any memory accesses to the
+** location that is loaded or stored by N.
+*/
+{
+    if (N->AM == AM65_IMM) {
+        return 0;
+    }
+    while (From <= To) {
+        if (MayAccess (CS_GetEntry (S, From), N)) {
+            return 1;
         }
-
-        /* Next entry */
         ++From;
     }
-
-    /* Nothing found */
     return 0;
 }
 
@@ -817,7 +832,7 @@ unsigned OptJumpTarget3 (CodeSeg* S)
             CE_IsConstImm (E)                   &&
             CE_HasLabel (E)                     &&
             (N = CS_GetNextEntry (S, I)) != 0   &&
-            !CE_UseLoadFlags (N)) {
+            !LoadFlagsNeeded (S, I+1)) {
 
             unsigned J;
             int      K;
@@ -1053,7 +1068,7 @@ unsigned OptUnusedLoads (CodeSeg* S)
         /* Check if it's a register load or transfer insn */
         if ((E->Info & (OF_LOAD | OF_XFR | OF_REG_INCDEC)) != 0         &&
             (N = CS_GetNextEntry (S, I)) != 0                           &&
-            !CE_UseLoadFlags (N)) {
+            !LoadFlagsNeeded (S, I+1)) {
 
             /* Check which sort of load or transfer it is */
             unsigned R;
@@ -1174,7 +1189,7 @@ unsigned OptDupLoads (CodeSeg* S)
                 if (RegValIsKnown (In->RegA)          && /* Value of A is known */
                     CE_IsKnownImm (E, In->RegA)       && /* Value to be loaded is known */
                     (N = CS_GetNextEntry (S, I)) != 0 && /* There is a next entry */
-                    !CE_UseLoadFlags (N)) {              /* Which does not use the flags */
+                    !LoadFlagsNeeded (S, I+1)) {              /* Which does not use the flags */
                     Delete = 1;
                 }
                 break;
@@ -1183,7 +1198,7 @@ unsigned OptDupLoads (CodeSeg* S)
                 if (RegValIsKnown (In->RegX)          && /* Value of X is known */
                     CE_IsKnownImm (E, In->RegX)       && /* Value to be loaded is known */
                     (N = CS_GetNextEntry (S, I)) != 0 && /* There is a next entry */
-                    !CE_UseLoadFlags (N)) {              /* Which does not use the flags */
+                    !LoadFlagsNeeded (S, I+1)) {              /* Which does not use the flags */
                     Delete = 1;
                 }
                 break;
@@ -1192,7 +1207,7 @@ unsigned OptDupLoads (CodeSeg* S)
                 if (RegValIsKnown (In->RegY)          && /* Value of Y is known */
                     CE_IsKnownImm (E, In->RegY)       && /* Value to be loaded is known */
                     (N = CS_GetNextEntry (S, I)) != 0 && /* There is a next entry */
-                    !CE_UseLoadFlags (N)) {              /* Which does not use the flags */
+                    !LoadFlagsNeeded (S, I+1)) {              /* Which does not use the flags */
                     Delete = 1;
                 }
                 break;
@@ -1281,7 +1296,7 @@ unsigned OptDupLoads (CodeSeg* S)
                 if (RegValIsKnown (In->RegA)          &&
                     In->RegA == In->RegX              &&
                     (N = CS_GetNextEntry (S, I)) != 0 &&
-                    !CE_UseLoadFlags (N)) {
+                    !LoadFlagsNeeded (S, I+1)) {
                     /* Value is identical and not followed by a branch */
                     Delete = 1;
                 }
@@ -1291,7 +1306,7 @@ unsigned OptDupLoads (CodeSeg* S)
                 if (RegValIsKnown (In->RegA)            &&
                     In->RegA == In->RegY                &&
                     (N = CS_GetNextEntry (S, I)) != 0   &&
-                    !CE_UseLoadFlags (N)) {
+                    !LoadFlagsNeeded (S, I+1)) {
                     /* Value is identical and not followed by a branch */
                     Delete = 1;
                 }
@@ -1301,7 +1316,7 @@ unsigned OptDupLoads (CodeSeg* S)
                 if (RegValIsKnown (In->RegX)            &&
                     In->RegX == In->RegA                &&
                     (N = CS_GetNextEntry (S, I)) != 0   &&
-                    !CE_UseLoadFlags (N)) {
+                    !LoadFlagsNeeded (S, I+1)) {
                     /* Value is identical and not followed by a branch */
                     Delete = 1;
                 }
@@ -1311,7 +1326,7 @@ unsigned OptDupLoads (CodeSeg* S)
                 if (RegValIsKnown (In->RegY)            &&
                     In->RegY == In->RegA                &&
                     (N = CS_GetNextEntry (S, I)) != 0   &&
-                    !CE_UseLoadFlags (N)) {
+                    !LoadFlagsNeeded (S, I+1)) {
                     /* Value is identical and not followed by a branch */
                     Delete = 1;
                 }
@@ -1373,7 +1388,7 @@ unsigned OptStoreLoad (CodeSeg* S)
              (E->OPC == OP65_STY && N->OPC == OP65_LDY))    &&
             strcmp (E->Arg, N->Arg) == 0                    &&
             (X = CS_GetNextEntry (S, I+1)) != 0             &&
-            !CE_UseLoadFlags (X)) {
+            !LoadFlagsNeeded (S, I+2)) {
 
             /* Register has already the correct value, remove the load */
             CS_DelEntry (S, I+1);
@@ -1394,6 +1409,55 @@ unsigned OptStoreLoad (CodeSeg* S)
 
 
 
+int LoadFlagsNeeded (CodeSeg* S, unsigned I)
+/* Return true if N and Z are evaluated by the code at I before they're set
+** again.
+*/
+{
+    while (I < CS_GetEntryCount (S)) {
+        CodeEntry* E = CS_GetEntry (S, I);
+        if (CE_UseLoadFlags (E)) {
+            return 1;
+        }
+        if ((E->Info & (OF_SETF | OF_CALL | OF_RET | OF_UBRA)) != 0) {
+            break;
+        }
+        /* Stores, pushes, clc, sec ... keep the flags */
+        ++I;
+    }
+    return 0;
+}
+
+
+
+static int HasFlagsOfReg (CodeSeg* S, unsigned I, unsigned Reg)
+/* Return true if N and Z always reflect the value of Reg (REG_A, REG_X or
+** REG_Y) when the insn at I is reached. This is not so after a call of a
+** function: "jsr _f / and #$FF / bne L" needs the and.
+*/
+{
+    while (I > 0 && !CE_HasLabel (CS_GetEntry (S, I))) {
+        const CodeEntry* P = CS_GetEntry (S, --I);
+        if ((P->Info & OF_STORE) != 0) {
+            /* Flags are unchanged */
+            continue;
+        }
+        if (P->OPC == OP65_JSR) {
+            return Reg == REG_A && FindBoolCmpCond (P->Arg) != CMP_INV;
+        }
+        if ((P->Info & OF_SETF) == 0) {
+            return 0;
+        }
+        if ((P->Info & OF_XFR) != 0) {
+            return ((P->Use | P->Chg) & Reg) != 0;
+        }
+        return (P->Chg & Reg) != 0;
+    }
+    return 0;
+}
+
+
+
 unsigned OptTransfers1 (CodeSeg* S)
 /* Remove transfers from one register to another and back */
 {
@@ -1404,8 +1468,6 @@ unsigned OptTransfers1 (CodeSeg* S)
     while (I < CS_GetEntryCount (S)) {
 
         CodeEntry* N;
-        CodeEntry* X;
-        CodeEntry* P;
 
         /* Get next entry */
         CodeEntry* E = CS_GetEntry (S, I);
@@ -1422,23 +1484,13 @@ unsigned OptTransfers1 (CodeSeg* S)
                 (E->OPC == OP65_TXA && N->OPC == OP65_TAX && !RegAUsed (S, I+2)) ||
                 (E->OPC == OP65_TYA && N->OPC == OP65_TAY && !RegAUsed (S, I+2))) {
 
-                /* If the next insn is a conditional branch, check if the insn
-                ** preceeding the first xfr will set the flags right, otherwise we
-                ** may not remove the sequence.
+                /* If the flags are used, check if the insn preceeding the first
+                ** xfr will set the flags right, otherwise we may not remove
+                ** the sequence.
                 */
-                if ((X = CS_GetNextEntry (S, I+1)) == 0) {
+                if (LoadFlagsNeeded (S, I+2) &&
+                    !HasFlagsOfReg (S, I, E->Use & REG_AXY)) {
                     goto NextEntry;
-                }
-                if (CE_UseLoadFlags (X)) {
-                    if (I == 0) {
-                        /* No preceeding entry */
-                        goto NextEntry;
-                    }
-                    P = CS_GetEntry (S, I-1);
-                    if ((P->Info & OF_SETF) == 0) {
-                        /* Does not set the flags */
-                        goto NextEntry;
-                    }
                 }
 
                 /* Remove both transfers */
@@ -1983,7 +2035,7 @@ unsigned OptPushPop (CodeSeg* S)
                     (E->AM == AM65_ABS || E->AM == AM65_ZP)     &&
                     !CE_HasLabel (E)                            &&
                     ((N = CS_GetNextEntry (S, I)) == 0          ||
-                     (!CE_UseLoadFlags (N)                      &&
+                     (!LoadFlagsNeeded (S, I+1)                 &&
                       !RegAUsed (S, I+1)))                      &&
                     !MemAccess (S, Push+1, Pop-1, E)) {
 
@@ -2003,7 +2055,7 @@ unsigned OptPushPop (CodeSeg* S)
                     /* Remember we had changes */
                     ++Changes;
 
-                } else if (!CE_UseLoadFlags (E) &&
+                } else if (!LoadFlagsNeeded (S, I) &&
                            (!RegAUsed (S, I) || !ChgA)) {
 
                     /* We can remove the PHA and PLA instructions */
@@ -2029,6 +2081,27 @@ unsigned OptPushPop (CodeSeg* S)
 
     /* Return the number of changes made */
     return Changes;
+}
+
+
+
+static unsigned RemoveAccuNop (CodeSeg* S, unsigned I)
+/* Remove the "and #$FF" or "ora #$00" at I, which does nothing but set the
+** flags. If these are needed and not set by the code before, replace it by a
+** tax if possible. Return the number of changes.
+*/
+{
+    CodeEntry* E = CS_GetEntry (S, I);
+    if (LoadFlagsNeeded (S, I+1) && !HasFlagsOfReg (S, I, REG_A)) {
+        if (!RegXUsed (S, I+1)) {
+            CS_InsertEntry (S, NewCodeEntry (OP65_TAX, AM65_IMP, 0, 0, E->LI), I+1);
+            CS_DelEntry (S, I);
+            return 1;
+        }
+        return 0;
+    }
+    CS_DelEntry (S, I);
+    return 1;
 }
 
 
@@ -2126,8 +2199,7 @@ unsigned OptPrecalc (CodeSeg* S)
             case OP65_AND:
                 if (CE_IsKnownImm (E, 0xFF)) {
                     /* AND with 0xFF, remove */
-                    CS_DelEntry (S, I);
-                    ++Changes;
+                    Changes += RemoveAccuNop (S, I);
                 } else if (CE_IsKnownImm (E, 0x00)) {
                     /* AND with 0x00, replace by lda #$00 */
                     Arg = MakeHexArg (0x00);
@@ -2144,8 +2216,7 @@ unsigned OptPrecalc (CodeSeg* S)
             case OP65_ORA:
                 if (CE_IsKnownImm (E, 0x00)) {
                     /* ORA with zero, remove */
-                    CS_DelEntry (S, I);
-                    ++Changes;
+                    Changes += RemoveAccuNop (S, I);
                 } else if (CE_IsKnownImm (E, 0xFF)) {
                     /* ORA with 0xFF, replace by lda #$ff */
                     Arg = MakeHexArg (0xFF);

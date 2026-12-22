@@ -152,30 +152,30 @@ uintmax_t __fastcall__ strtoumax (const char* nptr, char** endptr, int base);
 #define PRIXPTR                 "X"
 
 /* sscanf() macros for signed integers */
-#define SCNd8                   "hd"
+#define SCNd8                   "hhd"
 #define SCNd16                  "d"
 #define SCNd32                  "ld"
 
-#define SCNdLEAST8              "hd"
+#define SCNdLEAST8              "hhd"
 #define SCNdLEAST16             "d"
 #define SCNdLEAST32             "ld"
 
-#define SCNdFAST8               "hd"
+#define SCNdFAST8               "hhd"
 #define SCNdFAST16              "d"
 #define SCNdFAST32              "ld"
 
 #define SCNdMAX                 "ld"
 #define SCNdPTR                 "d"
 
-#define SCNi8                   "hi"
+#define SCNi8                   "hhi"
 #define SCNi16                  "i"
 #define SCNi32                  "li"
 
-#define SCNiLEAST8              "hi"
+#define SCNiLEAST8              "hhi"
 #define SCNiLEAST16             "i"
 #define SCNiLEAST32             "li"
 
-#define SCNiFAST8               "hi"
+#define SCNiFAST8               "hhi"
 #define SCNiFAST16              "i"
 #define SCNiFAST32              "li"
 
@@ -183,45 +183,45 @@ uintmax_t __fastcall__ strtoumax (const char* nptr, char** endptr, int base);
 #define SCNiPTR                 "i"
 
 /* sscanf() macros for unsigned integers */
-#define SCNo8                   "ho"
+#define SCNo8                   "hho"
 #define SCNo16                  "o"
 #define SCNo32                  "lo"
 
-#define SCNoLEAST8              "ho"
+#define SCNoLEAST8              "hho"
 #define SCNoLEAST16             "o"
 #define SCNoLEAST32             "lo"
 
-#define SCNoFAST8               "ho"
+#define SCNoFAST8               "hho"
 #define SCNoFAST16              "o"
 #define SCNoFAST32              "lo"
 
 #define SCNoMAX                 "lo"
 #define SCNoPTR                 "o"
 
-#define SCNu8                   "hu"
+#define SCNu8                   "hhu"
 #define SCNu16                  "u"
 #define SCNu32                  "lu"
 
-#define SCNuLEAST8              "hu"
+#define SCNuLEAST8              "hhu"
 #define SCNuLEAST16             "u"
 #define SCNuLEAST32             "lu"
 
-#define SCNuFAST8               "hu"
+#define SCNuFAST8               "hhu"
 #define SCNuFAST16              "u"
 #define SCNuFAST32              "lu"
 
 #define SCNuMAX                 "lu"
 #define SCNuPTR                 "u"
 
-#define SCNx8                   "hx"
+#define SCNx8                   "hhx"
 #define SCNx16                  "x"
 #define SCNx32                  "lx"
 
-#define SCNxLEAST8              "hx"
+#define SCNxLEAST8              "hhx"
 #define SCNxLEAST16             "x"
 #define SCNxLEAST32             "lx"
 
-#define SCNxFAST8               "hx"
+#define SCNxFAST8               "hhx"
 #define SCNxFAST16              "x"
 #define SCNxFAST32              "lx"
 

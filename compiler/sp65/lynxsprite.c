@@ -139,31 +139,22 @@ static void AssembleByte(unsigned bits, char val)
         byte = 0;
         return;
     }
-    /* handle end of line */
-    if (bits == 8) {
+    /* handle end of line: write out the last, partially used byte */
+    if (bits == 7 || bits == 8) {
         if (bit_counter != 8) {
             byte <<= bit_counter;
-            OutBuffer[OutIndex++] = byte;
-            if (!OutIndex) {
-                Error ("Sprite is too large for the Lynx");
-            }
-            if (byte & 0x1) {
-                OutBuffer[OutIndex++] = byte;
-                if (!OutIndex) {
-                    Error ("Sprite is too large for the Lynx");
-                }
-            }
+        } else if (bits == 8 && OutIndex < 254) {
+            /* The pixel data ends exactly on a byte boundary. Suzy drops the
+            ** last pixel of such a line, so a byte of zeroes must follow. (A
+            ** line of the maximum size has no room for it.)
+            */
+            byte = 0;
+        } else {
+            return;
         }
-        return;
-    }
-    /* handle end of line for literal */
-    if (bits == 7) {
-        if (bit_counter != 8) {
-            byte <<= bit_counter;
-            OutBuffer[OutIndex++] = byte;
-            if (!OutIndex) {
-                Error ("Sprite is too large for the Lynx");
-            }
+        OutBuffer[OutIndex++] = byte;
+        if (!OutIndex) {
+            Error ("Sprite is too large for the Lynx");
         }
         return;
     }
@@ -246,7 +237,7 @@ static void encodeSprite(StrBuf *D, enum Mode M, char ColorBits, char ColorMask,
 ** for literal you put "count" values
 ** for packed you repeat the value "count" times
 ** Never use packed mode for one pixel
-** If the last bit on a line is 1 you need to add a byte of zeroes
+** If the last pixel ends in bit 0 of a byte you need to add a byte of zeroes
 ** A sequence 00000 ends a scan line
 **
 ** All data is high nybble first
@@ -265,7 +256,7 @@ static void encodeSprite(StrBuf *D, enum Mode M, char ColorBits, char ColorMask,
             /* Fetch next pixel index into pixel buffer */
             AssembleByte(ColorBits, LineBuffer[i] & ColorMask);
         }
-        AssembleByte(7, 0);
+        AssembleByte(8, 0);
         /* Write the buffer to file */
         WriteOutBuffer(D);
         break;
@@ -315,54 +306,55 @@ static void encodeSprite(StrBuf *D, enum Mode M, char ColorBits, char ColorMask,
         break;
 
     case smShaped:
-        if (LastOpaquePixel > -1) {
-            if (LastOpaquePixel < len - 1) {
-                len = LastOpaquePixel + 1;
-            }
-            i = 0;
-            while (len) {
-                if (ChoosePackagingMode(len, i, ColorBits, LineBuffer)) {
-                    /* Make runlength packet */
-                    V = LineBuffer[i];
+        /* Clip the trailing edge pixels. Nothing may be left of the line, but
+        ** it must be written anyway or the lines below it would move up.
+        */
+        len = LastOpaquePixel + 1;
+        i = 0;
+        while (len) {
+            if (ChoosePackagingMode(len, i, ColorBits, LineBuffer)) {
+                /* Make runlength packet */
+                V = LineBuffer[i];
+                ++i;
+                --len;
+                count = 0;
+                do {
+                    ++count;
                     ++i;
                     --len;
-                    count = 0;
-                    do {
-                        ++count;
-                        ++i;
-                        --len;
-                    } while (V == LineBuffer[i] && len && count != 15);
+                } while (V == LineBuffer[i] && len && count != 15);
 
-                    AssembleByte(5, count);
-                    AssembleByte(ColorBits, V);
+                AssembleByte(5, count);
+                AssembleByte(ColorBits, V);
 
-                } else {
-                    /* Make packed literal packet */
-                    d_ptr = differ;
+            } else {
+                /* Make packed literal packet */
+                d_ptr = differ;
+                V = LineBuffer[i++];
+                *d_ptr++ = V;
+                --len;
+                count = 0;
+                while (ChoosePackagingMode(len, i, ColorBits, LineBuffer) == 0 && len && count != 15) {
                     V = LineBuffer[i++];
                     *d_ptr++ = V;
+                    ++count;
                     --len;
-                    count = 0;
-                    while (ChoosePackagingMode(len, i, ColorBits, LineBuffer) == 0 && len && count != 15) {
-                        V = LineBuffer[i++];
-                        *d_ptr++ = V;
-                        ++count;
-                        --len;
-                    }
-
-                    AssembleByte(5, count | 0x10);
-                    d_ptr = differ;
-                    do {
-                        AssembleByte(ColorBits, *d_ptr++);
-                    } while (--count >= 0);
-
                 }
+
+                AssembleByte(5, count | 0x10);
+                d_ptr = differ;
+                do {
+                    AssembleByte(ColorBits, *d_ptr++);
+                } while (--count >= 0);
+
             }
-            AssembleByte(5, 0);
-            AssembleByte(8, 0);
-            /* Write the buffer to file */
-            WriteOutBuffer(D);
         }
+        /* The end marker also keeps the last pixel off the byte boundary */
+        AssembleByte(5, 0);
+        AssembleByte(7, 0);
+
+        /* Write the buffer to file */
+        WriteOutBuffer(D);
         break;
     }
 }
@@ -400,6 +392,11 @@ StrBuf* GenLynxSprite (const Bitmap* B, const Collection* A)
     }
     if (OY >= GetBitmapHeight (B)) {
         Error ("Action point Y cannot be larger than bitmap height");
+    }
+
+    /* The line buffer holds 512 pixels, more than fit into a line at 4 bpp */
+    if (GetBitmapWidth (B) > 512) {
+        Error ("Bitmap is too wide for a Lynx sprite (%u pixels)", GetBitmapWidth (B));
     }
 
     /* Output the image properties */

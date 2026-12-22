@@ -38,6 +38,7 @@
 /* cc65 */
 #include "codeent.h"
 #include "codeinfo.h"
+#include "coptind.h"
 #include "coptstore.h"
 
 
@@ -353,7 +354,7 @@ unsigned OptStore4 (CodeSeg* S)
             L[3]->AM == L[1]->AM                            &&
             strcmp (L[0]->Arg, L[2]->Arg) == 0              &&
             strcmp (L[1]->Arg, L[3]->Arg) == 0              &&
-            !CE_UseLoadFlags (L[4])) {
+            !LoadFlagsNeeded (S, I+4)) {
 
             /* Register has already the correct value, remove the loads */
             CS_DelEntries (S, I+2, 2);
@@ -506,7 +507,7 @@ unsigned OptStore6 (CodeSeg* S)
             (L[1]->AM == AM65_ZP || L[1]->AM == AM65_ABS)) {
 
             /* Keep the final load if its flags are used */
-            int KeepLast = CE_UseLoadFlags (L[12]);
+            int KeepLast = LoadFlagsNeeded (S, I+12);
             CS_DelEntries (S, I+6, KeepLast? 5 : 6);
             ++Changes;
         }

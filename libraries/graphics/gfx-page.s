@@ -49,6 +49,7 @@
         .export         _gfx_updatedisplay
         .export         _gfx_setbpp
 
+        .import         irqpend
         .interruptor    gfx_vbl_irq     ; Page-swap VBL handler
 
 .data
@@ -177,7 +178,7 @@ _gfx_updatedisplay:
 ; table) only when this module is.
 
 gfx_vbl_irq:
-        lda     INTSET          ; Poll all pending interrupts
+        lda     irqpend         ; Interrupts latched by IRQStub; Poll all pending interrupts
         and     #VBL_INTERRUPT
         beq     @L0             ; Exit if not a VBL interrupt
 

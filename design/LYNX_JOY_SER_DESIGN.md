@@ -217,7 +217,8 @@ Mirror of Lynx graphics design §2.4: the handler is exported directly with
 `RTS`↔`JMP` stub and its install/uninstall patching disappear. **Priority 29 is kept
 explicitly** — it must run before default-priority interruptors (e.g. `gfx_vbl_irq`)
 because a serial byte must be drained before a frame-swap handler burns cycles. The
-handler's first action (poll `INTSET` for `SERIAL_INTERRUPT`, `clc`/`rts` if clear)
+handler's first action (test `irqpend`, the `INTSET` value latched by `IRQStub`,
+for `SERIAL_INTERRUPT`, `clc`/`rts` if clear)
 already makes it safe when linked but the port never opened: timer 4 is never started,
 the bit never sets.
 

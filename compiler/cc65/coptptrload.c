@@ -42,6 +42,7 @@
 /* cc65 */
 #include "codeent.h"
 #include "codeinfo.h"
+#include "coptind.h"
 #include "coptptrload.h"
 
 
@@ -1143,7 +1144,7 @@ unsigned OptPtrLoad12 (CodeSeg* S)
             ** set by the load. If so, insert a test of the value in the
             ** accumulator.
             */
-            if (CE_UseLoadFlags (L[14])) {
+            if (LoadFlagsNeeded (S, I+14)) {
                 X = NewCodeEntry (OP65_TAY, AM65_IMP, 0, 0, L[13]->LI);
                 CS_InsertEntry (S, X, I+14);
             }
