@@ -172,6 +172,14 @@ static PCXHeader* ReadPCXHeader (FILE* F, const char* Name)
                Name, P->Width, P->Height);
     }
 
+    /* A line in the file may be longer than the image is wide, since lines are
+    ** padded to an even number of bytes. It cannot be shorter.
+    */
+    if (P->BytesPerPlane < (P->Width * P->BPP + 7) / 8) {
+        Error ("PCX file '%s' has an invalid line length (%u)",
+               Name, P->BytesPerPlane);
+    }
+
     /* Return the structured header */
     return P;
 }
@@ -202,12 +210,14 @@ static void DumpPCXHeader (const PCXHeader* P, const char* Name)
 
 
 static void ReadPlane (FILE* F, PCXHeader* P, unsigned char* L)
-/* Read one (possibly compressed) plane from the file */
+/* Read one (possibly compressed) plane from the file. L must have room for
+** BytesPerPlane bytes.
+*/
 {
     if (P->Compressed) {
 
         /* Uncompress RLE data */
-        unsigned Remaining = P->Width;
+        unsigned Remaining = P->BytesPerPlane;
         while (Remaining) {
 
             unsigned char C;
@@ -237,7 +247,7 @@ static void ReadPlane (FILE* F, PCXHeader* P, unsigned char* L)
     } else {
 
         /* Just read one line */
-        ReadData (F, L, P->Width);
+        ReadData (F, L, P->BytesPerPlane);
 
     }
 }
@@ -279,7 +289,7 @@ Bitmap* ReadPCXFile (const Collection* A)
     SB_CopyStr (&B->Name, Name);
 
     /* Allocate memory for the scan line */
-    L = xmalloc (P->Width);
+    L = xmalloc (P->BytesPerPlane);
 
     /* Read the pixel data */
     Px = B->Data;
@@ -287,7 +297,8 @@ Bitmap* ReadPCXFile (const Collection* A)
 
         /* This is either monochrome or indexed */
         if (P->BPP == 1) {
-            /* Monochrome */
+            /* Monochrome: the leftmost pixel is in the highest bit */
+            MaxIdx = 1;
             for (Y = 0, Px = B->Data; Y < P->Height; ++Y) {
 
                 unsigned I;
@@ -297,13 +308,13 @@ Bitmap* ReadPCXFile (const Collection* A)
                 ReadPlane (F, P, L);
 
                 /* Create pixels */
-                for (X = 0, I = 0, Mask = 0x01; X < P->Width; ++Px) {
+                for (X = 0, I = 0, Mask = 0x80; X < P->Width; ++X, ++Px) {
                     Px->Index = (L[I] & Mask) != 0;
-                    if (Mask == 0x80) {
-                        Mask = 0x01;
+                    if (Mask == 0x01) {
+                        Mask = 0x80;
                         ++I;
                     } else {
-                        Mask <<= 1;
+                        Mask >>= 1;
                     }
                 }
 

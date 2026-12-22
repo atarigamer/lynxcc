@@ -190,9 +190,15 @@ The 8×8 text builder emits the pad at runtime: its per-row offset is `1 + len +
   `00000` end-of-line marker after the last packet and byte-align with zero bits:
   the marker's five bits always follow the final image bit, so the dropped group
   is marker/pad, never a pixel, on *every* line rather than only the ~1/8 that
-  end on bit 0. The right long-term answer for asset import is an offline packer
-  (`sprpck`-style; `sp65` already ships a `lynxsprite` converter) that emits the
-  marker/pad automatically.
+  end on bit 0.
+- **Converted assets**: `sp65` applies the rule itself. Literal and packed lines
+  get a `$00` byte when the last pixel ends in bit 0, shaped lines end with the
+  `00000` marker. (Until 2026-12-22 it tested the *value* of the last bit after
+  shifting zeroes in, which is never 1, so no line was padded and 1/8 of the
+  packed lines and most literal lines lost their rightmost pixel.) A shaped line
+  that is all edge colour is still written, as an empty line; it used to be left
+  out, which moved the rest of the sprite up. `tests/compiler/sp65_check.py`
+  decodes random sprites with the drop rule of section 1.
 
 ## 6. Verification
 
