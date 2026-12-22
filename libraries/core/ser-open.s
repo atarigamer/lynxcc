@@ -36,7 +36,7 @@
 
         .export         _ser_open
         .import         ser_rxin, ser_rxout, ser_txin, ser_txout
-        .import         ser_ctl
+        .import         ser_ctl, ser_stat
 
 _ser_open:
         sta     ptr1
@@ -47,98 +47,28 @@ _ser_open:
         stz     ser_txin
         stz     ser_txout
 
-        ; clock = 8 * 15625
-        lda     #%00011000
-        sta     TIM4CTLA
+        stz     ser_stat                ; Errors are collected per open
+
+; Baud rate = 1 MHz / prescaler / (backup + 1) / 8
+
         ldy     #SER_PARAMS::BAUDRATE
         lda     (ptr1),y
-
-        ldx     #1
-        cmp     #SER_BAUD_62500
+        ldx     #BAUDCOUNT-1
+@L0:    cmp     baudcode,x
         beq     setbaudrate
-
-        ldx     #2
-        cmp     #SER_BAUD_31250
-        beq     setbaudrate
-
-        ldx     #12
-        cmp     #SER_BAUD_9600
-        beq     setbaudrate
-
-        ldx     #25
-        cmp     #SER_BAUD_4800
-        beq     setbaudrate
-
-        ldx     #51
-        cmp     #SER_BAUD_2400
-        beq     setbaudrate
-
-        ldx     #103
-        cmp     #SER_BAUD_1200
-        beq     setbaudrate
-
-        ldx     #207
-        cmp     #SER_BAUD_600
-        beq     setbaudrate
-
-        ; clock = 6 * 15625
-        ldx     #%00011010
-        stx     TIM4CTLA
-
-        ldx     #12
-        cmp     #SER_BAUD_7200
-        beq     setbaudrate
-
-        ldx     #25
-        cmp     #SER_BAUD_3600
-        beq     setbaudrate
-
-        ldx     #207
-        stx     TIM4BKUP
-
-        ; clock = 4 * 15625
-        ldx     #%00011100
-        cmp     #SER_BAUD_300
-        beq     setprescaler
-
-        ; clock = 6 * 15625
-        ldx     #%00011110
-        cmp     #SER_BAUD_150
-        beq     setprescaler
-
-        ; clock = 1 * 15625
-        ldx     #%00011111
-        stx     TIM4CTLA
-        cmp     #SER_BAUD_75
-        beq     baudsuccess
-
-        ldx     #141
-        cmp     #SER_BAUD_110
-        beq     setbaudrate
-
-        ; clock = 2 * 15625
-        ldx     #%00011010
-        stx     TIM4CTLA
-        ldx     #68
-        cmp     #SER_BAUD_1800
-        beq     setbaudrate
-
-        ; clock = 6 * 15625
-        ldx     #%00011110
-        stx     TIM4CTLA
-        ldx     #231
-        cmp     #SER_BAUD_134_5
-        beq     setbaudrate
+        dex
+        bpl     @L0
 
         lda     #<SER_ERR_BAUD_UNAVAIL
         ldx     #>SER_ERR_BAUD_UNAVAIL
         rts
-setprescaler:
-        stx     TIM4CTLA
-        bra     baudsuccess
+
 setbaudrate:
-        stx     TIM4BKUP
-baudsuccess:
+        lda     baudctl,x
+        sta     TIM4CTLA
+        lda     baudbackup,x
+        sta     TIM4BKUP
+
         ldx     #TxOpenColl|ParEven
         stx     ser_ctl
         ldy     #SER_PARAMS::DATABITS   ; Databits
@@ -185,3 +115,20 @@ invparameter:
         lda     #<SER_ERR_INIT_FAILED
         ldx     #>SER_ERR_INIT_FAILED
         rts
+
+;------------------------------------------------------------------------------
+; Settings of timer 4 for the baud rates. The control byte is reload + count
+; plus the prescaler: 0 = 1 us, 1 = 2 us, 2 = 4 us, 3 = 8 us.
+
+        .rodata
+
+baudcode:       .byte   SER_BAUD_62500, SER_BAUD_31250, SER_BAUD_9600
+                .byte   SER_BAUD_7200, SER_BAUD_4800, SER_BAUD_3600
+                .byte   SER_BAUD_2400, SER_BAUD_1800, SER_BAUD_1200
+                .byte   SER_BAUD_600, SER_BAUD_300, SER_BAUD_150
+                .byte   SER_BAUD_134_5, SER_BAUD_110, SER_BAUD_75
+BAUDCOUNT       = * - baudcode
+baudctl:        .byte   $18, $18, $18, $18, $18, $18, $18, $18, $18, $18
+                .byte   $19, $1A, $1A, $1B, $1B
+baudbackup:     .byte   1, 3, 12, 16, 25, 34, 51, 68, 103, 207
+                .byte   207, 207, 231, 141, 207

@@ -308,12 +308,25 @@ fired, service it, and acknowledge it.</p>
 (<code>$FD81</code>) reads back a bitmask of the currently <em>pending</em> timer
 interrupts &mdash; one bit per timer. <code>INTRST</code> (<code>$FD80</code>)
 <em>clears</em> the bits you write to it; acknowledging an interrupt means writing its
-bit (or the whole pending mask) to <code>INTRST</code>. The runtime's stub does the
-blunt, always-correct thing &mdash; it copies every pending bit straight back:</p>
+bit to <code>INTRST</code>. The runtime's stub reads <code>INTSET</code> once, on
+entry, keeps the value in <code>irqpend</code> while the handlers run, and then
+acknowledges exactly those bits:</p>
 <pre class="code">lda INTSET        ; which timers are pending
-sta INTRST        ; acknowledge them all</pre>
-<p>The same two-line idiom appears in <code>crt0.s</code> to clear any stale interrupts
-left over from the boot ROM before the game unmasks IRQ.</p>
+sta irqpend       ; what the handlers look at
+pha
+jsr callirq       ; run the handlers
+pla
+sta INTRST        ; acknowledge what they have seen</pre>
+<p>Reading <code>INTSET</code> a second time for the acknowledge would lose an
+interrupt that arrives while the handlers run &mdash; a vertical blank during the
+sound interrupt, for example. For the same reason a handler written in assembly
+(<code>.interruptor</code>) should test <code>irqpend</code>
+(<code>.import irqpend</code>), not <code>INTSET</code>: an interrupt that it finds
+only in <code>INTSET</code> has not been latched, stays pending, and calls the handler
+a second time.</p>
+<p>The shorter <code>lda INTSET</code> / <code>sta INTRST</code> appears in
+<code>crt0.s</code>, to clear any stale interrupts left over from the boot ROM before
+the game unmasks IRQ.</p>
 
 <h3 id="sect-4-2">4.2. Timer interrupt bits</h3>
 <p>The bit for each timer is its number as a power of two; <code>lynx.inc</code> gives
@@ -352,7 +365,7 @@ static unsigned char on_irq (void) {
 set_irq (on_irq, irq_stack, sizeof irq_stack);   /* install  */
 /* ... */
 reset_irq ();                                    /* remove   */</pre>
-<p>The stub always writes <code>INTSET</code> back to <code>INTRST</code> for you, so a C
+<p>The stub acknowledges the interrupts it was called for by itself, so a C
 handler never has to acknowledge the hardware itself; it only decides whether it
 recognised the interrupt.</p>
 
@@ -545,7 +558,7 @@ store the low byte first yourself, as the math library does. See
         sta MAPCTL          ; $FFF9
 
         lda INTSET          ; pending timer interrupts
-        sta INTRST          ; acknowledge them</pre>
+        sta INTRST          ; discard them</pre>
 <p>Every register named on this page has an EQU in <code>asminc/lynx/lynx.inc</code>,
 and the bit-field constants (interrupt bits, <code>SERCTL</code> flags) are defined
 alongside them. Because the constants are shared between the C headers and the include

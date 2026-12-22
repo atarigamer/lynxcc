@@ -20,15 +20,16 @@ _strrchr:
    
 testChar:
         lda (ptr1),y    ; get char
-        beq finished    ; jump if end of string
-        cmp tmp1        ; found?
-        bne nextChar    ; jump if no
+        cmp tmp1        ; found? (c may be the terminating zero)
+        bne checkEnd    ; jump if no
 
 charFound:
         sty tmp2        ; y has low byte of location, save it
         ldx ptr1+1      ; x holds high-byte of result
 
-nextChar:
+checkEnd:
+        cmp #0          ; end of string?
+        beq finished    ; jump if yes
         iny
         bne testChar
         inc ptr1+1

@@ -311,7 +311,7 @@ void __fastcall__ eeprom_93c86_write (unsigned addr, unsigned val);
 #define _MIKEY_TIMERS (*(struct _mikey_all_timers *) 0xFD00)  // mikey_timers[8]
 #define _HBL_TIMER (*(struct _mikey_timer *) 0xFD00)          // timer0 (HBL)
 #define _VBL_TIMER (*(struct _mikey_timer *) 0xFD08)          // timer2 (VBL)
-#define _UART_TIMER (*(struct _mikey_timer *) 0xFD14)         // timer4 (UART)
+#define _UART_TIMER (*(struct _mikey_timer *) 0xFD10)         // timer4 (UART)
 #define _VIDDMA (*(unsigned int *) 0xFD92)                    // dispctl/viddma
 
 #include <lynx/_suzy.h>

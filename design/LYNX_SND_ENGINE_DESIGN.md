@@ -686,11 +686,21 @@ reads consistently. The page should include at least:
 1. **Durations are byte-wide.** A note/pause caps at 255 frames; longer notes are
    split into tied notes by `abccc`.
 2. **64 instruments / envelope slots.** The instrument and envelope tables are
-   fixed-size; `abccc` should error if a tune exceeds them.
+   fixed-size; `abccc` numbers its envelopes 1-63 and stops with an error if a
+   tune needs more.
 3. **One Mikey timer consumed** for the player IRQ (§3).
 4. **Compact-note mode is per channel.** A channel must (re)assert `Mode` after a
    context that could have reset it; `abccc` emits it at stream start.
-5. **`abcrom` template must track the format version** (§9.5).
+5. **Envelope numbers are shared, selections are not.** `DefEnv*` writes a table
+   that all channels use, and every `abccc` stream and SFX effect numbers its
+   envelopes from 1. `SetEnv*` therefore copies the data pointer into per-channel
+   variables (`SndCur*`), which the running envelope and later notes use. A
+   channel is only affected by its own redefinitions. (Until 2026-12-22 the
+   table was read again at every note and segment, so a second tune or an effect
+   changed the envelope of the music.)
+6. **`snd_play` starts from the defaults**: legacy notes, integrate and upper tap
+   off, no envelopes. Nothing is left over from the channel's previous stream.
+7. **`abcrom` template must track the format version** (§9.5).
 
 ---
 

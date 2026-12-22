@@ -65,8 +65,9 @@
 
 void gfx_init (void);
 /* Initialize graphics: enable the VBL timer interrupt, set up the collision
-** buffer, reset the display (4bpp, unflipped, page 0 viewed and drawn), load
-** the default palette and select black (pen 0) as the drawing color, so
+** buffer, reset the display (4bpp, unflipped, page 0 viewed and drawn), set
+** every palette entry to black (call gfx_setdefpalette or gfx_setpalette for
+** colors) and select black (pen 0) as the drawing color, so
 ** gfx_init + gfx_clear yields a black screen. (The old loadable driver
 ** defaulted to white: code that drew after init without an explicit
 ** gfx_setcolor must now set its color first.) The hardware is fixed, so

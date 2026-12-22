@@ -7007,7 +7007,7 @@ be used in presence of a prototype.</p>
 <dd>
 <ul>
 <li>
-<p>The conversions <code>c d i n o p s u x X</code> are supported, together with flags, field width, precision and the <code>h l z t j L</code> length modifiers. Because cc65 has no floating-point support, the floating-point conversions (<code>e E f F g G a A</code>) are <em>not</em> available.</p>
+<p>The conversions <code>c d i n o p s u x X</code> are supported, together with flags, field width, precision and the <code>h l z t j L</code> length modifiers. Because cc65 has no floating-point support, the floating-point conversions (<code>e E f F g G a A</code>) are <em>not</em> available. A precision limits the length of a string (<code>%.5s</code>). For numbers it is accepted but has no effect: they are never cut, and no leading zeroes are added.</p>
 </li>
 <li>
 <p>If <code>size</code> is zero, nothing is written into <code>buf</code> (which may then be <code>NULL</code>), but the return value is still computed.</p>
@@ -7057,7 +7057,7 @@ be used in presence of a prototype.</p>
 <dd>
 <ul>
 <li>
-<p>The conversions <code>c d i n o p s u x X</code> are supported, together with flags, field width, precision and the <code>h l z t j L</code> length modifiers. Because cc65 has no floating-point support, the floating-point conversions (<code>e E f F g G a A</code>) are <em>not</em> available.</p>
+<p>The conversions <code>c d i n o p s u x X</code> are supported, together with flags, field width, precision and the <code>h l z t j L</code> length modifiers. Because cc65 has no floating-point support, the floating-point conversions (<code>e E f F g G a A</code>) are <em>not</em> available. A precision limits the length of a string (<code>%.5s</code>). For numbers it is accepted but has no effect: they are never cut, and no leading zeroes are added.</p>
 </li>
 <li>
 <p>There are no provisions to prevent a buffer overflow: <code>buf</code> must be large enough to hold the formatted result. Use <a href="#snprintf">snprintf</a> if a bound is required.</p>
@@ -9448,7 +9448,7 @@ used in presence of a prototype.</p>
 <dd>
 <ul>
 <li>
-<p>The conversions <code>c d i n o p s u x X</code> are supported, together with flags, field width, precision and the <code>h l z t j L</code> length modifiers. Because cc65 has no floating-point support, the floating-point conversions (<code>e E f F g G a A</code>) are <em>not</em> available.</p>
+<p>The conversions <code>c d i n o p s u x X</code> are supported, together with flags, field width, precision and the <code>h l z t j L</code> length modifiers. Because cc65 has no floating-point support, the floating-point conversions (<code>e E f F g G a A</code>) are <em>not</em> available. A precision limits the length of a string (<code>%.5s</code>). For numbers it is accepted but has no effect: they are never cut, and no leading zeroes are added.</p>
 </li>
 <li>
 <p>The function is only available as fastcall function, so it may only be used in presence of a prototype.</p>
@@ -9494,7 +9494,7 @@ used in presence of a prototype.</p>
 <dd>
 <ul>
 <li>
-<p>The conversions <code>c d i n o p s u x X</code> are supported, together with flags, field width, precision and the <code>h l z t j L</code> length modifiers. Because cc65 has no floating-point support, the floating-point conversions (<code>e E f F g G a A</code>) are <em>not</em> available.</p>
+<p>The conversions <code>c d i n o p s u x X</code> are supported, together with flags, field width, precision and the <code>h l z t j L</code> length modifiers. Because cc65 has no floating-point support, the floating-point conversions (<code>e E f F g G a A</code>) are <em>not</em> available. A precision limits the length of a string (<code>%.5s</code>). For numbers it is accepted but has no effect: they are never cut, and no leading zeroes are added.</p>
 </li>
 <li>
 <p>There are no provisions to prevent a buffer overflow; use <a href="#vsnprintf">vsnprintf</a> if a bound is required.</p>

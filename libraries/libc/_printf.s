@@ -538,7 +538,7 @@ CheckInt:
 
 @Int1:  ldy     #10                     ; Base
         jsr     ltoa                    ; Push arguments, call _ltoa
-        jmp     HaveArg
+        jmp     HaveNum
 
 ; Is it a count pseudo format?
 
@@ -567,7 +567,7 @@ CheckOctal:
 
 ; Integer in octal representation
 
-        jsr     GetSignedArg            ; Get argument as a long
+        jsr     GetUnsignedArg          ; Get argument as an unsigned long
         ldy     AltForm                 ; Alternative form?
         beq     @Oct1                   ; Jump if no
         pha                             ; Save low byte of value
@@ -577,14 +577,14 @@ CheckOctal:
         ora     sreg+1
         ora     Prec
         ora     Prec+1                  ; Check if value or Prec != 0
-        beq     @Oct1
+        beq     @Oct0
         lda     #'0'
         jsr     PutBuf
-        pla                             ; Restore low byte
+@Oct0:  pla                             ; Restore low byte
 
 @Oct1:  ldy     #8                      ; Load base
-        jsr     ltoa                    ; Push arguments, call _ltoa
-        jmp     HaveArg
+        jsr     ultoa                   ; Push arguments, call _ultoa
+        jmp     HaveNum
 
 ; Check for a pointer specifier (%p)
 
@@ -625,7 +625,7 @@ CheckUnsigned:
         jsr     GetUnsignedArg          ; Get argument as unsigned long
         ldy     #10                     ; Load base
         jsr     ultoa                   ; Push arguments, call _ultoa
-        jmp     HaveArg
+        jmp     HaveNum
 
 ; Check for a hexadecimal integer (%x)
 
@@ -655,7 +655,7 @@ IsHex:  pha                             ; Save the format spec
         lda     Str
         ldx     Str+1
         jsr     _strlower               ; Make characters lower case
-@L2:    jmp     HaveArg
+@L2:    jmp     HaveNum
 
 ; Unknown format character, skip it
 
@@ -663,6 +663,14 @@ UnknownFormat:
         jmp     MainLoop
 
 ; We have the argument, do argument string formatting
+
+HaveNum:
+
+; A number is never cut to the precision, which gives the minimum number of
+; digits (not implemented, there are no leading zeros for it).
+
+        stz     Prec
+        stz     Prec+1
 
 HaveArg:
 
@@ -721,7 +729,29 @@ HaveArg:
 
         lda     LeftJust
         bne     @L3
-        jsr     OutputPadding
+
+; The sign goes in front of leading zeros: "-0012"
+
+        lda     PadChar
+        cmp     #'0'
+        bne     @Pad
+        lda     Str                     ; Is it a number (in our buffer)?
+        cmp     #<Buf
+        bne     @Pad
+        lda     Str+1
+        cmp     #>Buf
+        bne     @Pad
+        lda     Buf
+        beq     @Pad
+        cmp     #'0'                    ; '+', '-' and ' ' are lower
+        bcs     @Pad
+        jsr     Output1
+        inc     Str
+        bne     @Sign
+        inc     Str+1
+@Sign:  dec     ArgLen
+
+@Pad:   jsr     OutputPadding
 
 ; Output the argument itself
 
@@ -738,6 +768,8 @@ HaveArg:
 
         lda     LeftJust
         beq     @L4
+        lda     #' '                    ; Never pad with zeros on the right
+        sta     PadChar
         jsr     OutputPadding
 
 ; Done, parse next chars from format string

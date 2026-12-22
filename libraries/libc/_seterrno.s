@@ -15,6 +15,7 @@
         sta     __errno
         lda     #0
         sta     __errno+1
+        tax                     ; The high byte of the result, too
         rts
 
 .endproc
