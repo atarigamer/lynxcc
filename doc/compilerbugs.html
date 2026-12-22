@@ -406,7 +406,8 @@ inherited from the upstream cc65&nbsp;2.19 base this SDK forked from.</div><nav 
   tested the wrong bytes, <code>if&nbsp;(i&nbsp;=&nbsp;c)</code> dropped the
   store to the high byte, <code>if&nbsp;(f()&nbsp;&amp;&nbsp;0xFF)</code> used
   flags the call does not set, and a boolean also needed after the branch could
-  be lost. One compare against a constant crashed the compiler. Inherited from
+  be lost. One compare against a constant crashed the compiler, and another was
+  removed although an addition still needed its carry. Inherited from
   cc65&nbsp;2.19.</td>
 <td><code>design/LYNX_NATURAL_FUZZ_DESIGN.md</code> &sect;4;
   execution test <code>corpus/implicit_convert.c</code>;

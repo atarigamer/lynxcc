@@ -148,6 +148,20 @@ static u8 ic_call (u16 v)
     return r;
 }
 
+/* A sign extension of a known value: the compare goes away, but the addition
+** behind it still needs a clear carry
+*/
+static i16 ic_sum;
+#pragma static-locals (push, on)
+static u8 ic_known (void)
+{
+    u16 pad = 7;
+    i8  one = 1;
+    ic_sum += one;
+    return (u8) pad;
+}
+#pragma static-locals (pop)
+
 u32 t_implicit_convert (void)
 {
     static const u16 vals[] = {
@@ -170,6 +184,9 @@ u32 t_implicit_convert (void)
         crc = crcstep (crc, ic_const (i));
         crc = crcstep (crc, ic_shift0 (v, buf));
         crc = crcstep (crc, ic_call (v));
+        ic_sum = (i16) v;
+        crc = crcstep (crc, ic_known ());
+        crc = crcstep (crc, (u16) ic_sum);
     }
     return crc;
 }

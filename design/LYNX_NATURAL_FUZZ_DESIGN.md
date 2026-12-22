@@ -69,6 +69,7 @@ it at every level, including without `-O`.
 | `shiftexpr.c` | `(x << 0) + y` | The operand was marked as loaded although its load had been removed |
 | `coptcmp.c`, `copttest.c` | `if (--i)`, `if (i = c)` | A label moved to the wrong instruction; the store was removed |
 | `coptcmp.c` | A jump to another function after a constant compare | The compiler crashed |
+| `coptcmp.c` | `g += b` with a `b` whose value is known (`--static-locals`) | A constant compare was removed although the addition behind the branch relied on its carry |
 | `coptcmp.c`, `coptneg.c` | A boolean that is also used after the branch | A/X were assumed to be dead |
 | `coptind.c` and others | `if (f () & 0xFF)`; loads before a run of stores | The flags were needed later, or never described A (after a function call) |
 | `coptstop.c` | `0 - (v = 1)`, `0 - g++`, `x - (c ? y : y)`, `ldaxysp` with one half still in use | An operand was read from memory again although it had changed, or was removed while in use |
@@ -83,6 +84,8 @@ Rules for new optimiser steps that follow from these:
   `clc` keep N and Z for an instruction further on.
 - `INC`, `DEC`, `ASL`, `TRB` and similar on memory do not have `OF_STORE`.
 - After `JSR` of a C function N and Z say nothing about A.
+- `OptJumpTarget2` lets `bcc`/`bcs` skip a `clc`/`sec`, so an `adc` at a label may
+  take its carry from the compare. Look for that before a compare is removed.
 - Before a boolean helper or compare is replaced, check `RegAXUsed` behind the
   branch.
 - `LoadExpr` clears the lazy-conversion flags of the `ExprDesc`. Code that removes

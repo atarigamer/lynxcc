@@ -64,6 +64,51 @@ static const unsigned char CmpInvertTab [] = {
 
 
 
+static int CarryUsed (CodeSeg* S, unsigned I, unsigned Depth)
+/* Return true if the carry as it is before entry I is read on some path before
+** it is set again. Labels don't matter, since only the paths that start at I
+** are of interest. As in CarryLive (coptinline.c), subroutines don't read the
+** carry, except for the boolean transformers.
+*/
+{
+    unsigned Steps = 0;
+    while (I < CS_GetEntryCount (S) && Steps++ < 64) {
+        const CodeEntry* E = CS_GetEntry (S, I);
+        switch (E->OPC) {
+            case OP65_ADC: case OP65_SBC: case OP65_ROL: case OP65_ROR:
+            case OP65_BCC: case OP65_BCS: case OP65_JCC: case OP65_JCS:
+            case OP65_PHP: case OP65_BRK: case OP65_RTI:
+                return 1;
+            case OP65_CLC: case OP65_SEC: case OP65_CMP: case OP65_CPX:
+            case OP65_CPY: case OP65_ASL: case OP65_LSR: case OP65_PLP:
+            case OP65_RTS:
+                return 0;
+            case OP65_JSR:
+                return FindBoolCmpCond (E->Arg) != CMP_INV;
+            default:
+                break;
+        }
+        if ((E->Info & OF_UBRA) != 0) {
+            if (E->JumpTo == 0) {
+                /* Jump to a subroutine, or an indirect jump */
+                return E->Arg == 0 || FindBoolCmpCond (E->Arg) != CMP_INV;
+            }
+            I = CS_GetEntryIndex (S, E->JumpTo->Owner);
+            continue;
+        }
+        if ((E->Info & OF_CBRA) != 0 && E->JumpTo != 0) {
+            if (Depth == 0 ||
+                CarryUsed (S, CS_GetEntryIndex (S, E->JumpTo->Owner), Depth - 1)) {
+                return 1;
+            }
+        }
+        ++I;
+    }
+    return 1;
+}
+
+
+
 static void ReplaceCmp (CodeSeg* S, unsigned I, cmp_t Cond)
 /* Helper function for the replacement of routines that return a boolean
 ** followed by a conditional jump. Instead of the boolean value, the condition
@@ -927,6 +972,16 @@ unsigned OptCmp8 (CodeSeg* S)
 
             /* Delete the original compare, if safe to do so. */
             if (JumpsChanged && !ProtectCompare) {
+                /* The code behind the branch may rely on the carry, because
+                ** OptJumpTarget2 lets a bcc or bcs skip a clc or sec. The
+                ** carry is known, so set it without the compare.
+                */
+                if (CarryUsed (S, I+1, 4)) {
+                    int Carry = ((unsigned char)RegVal) >= ((unsigned char)E->Num);
+                    CodeEntry* X = NewCodeEntry (Carry? OP65_SEC : OP65_CLC,
+                                                 AM65_IMP, 0, 0, E->LI);
+                    CS_InsertEntry (S, X, I+1);
+                }
                 CS_DelEntry (S, I);
             }
         }
