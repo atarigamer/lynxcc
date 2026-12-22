@@ -20,6 +20,7 @@
 #include "asmstmt.h"
 #include "assignment.h"
 #include "codegen.h"
+#include "codeseg.h"
 #include "declare.h"
 #include "error.h"
 #include "funcdesc.h"
@@ -193,6 +194,30 @@ static Type* promoteint (Type* lhst, Type* rhst)
 
 
 
+long LimitConst (long Val, const Type* T)
+/* Return the constant Val converted to the integer type T: cut to its size,
+** then sign- or zero-extended. Constants are kept in a host long, which is
+** wider than any target type, so the result of a constant operation and the
+** operands of one done in a common type must be brought into range, or
+** "40000U + 40000U" stays 80000 and "-1 == 0xFFFF" is false.
+** See design/LYNX_NATURAL_FUZZ_DESIGN.md.
+*/
+{
+    unsigned Bits;
+
+    if (!IsClassInt (T)) {
+        return Val;
+    }
+    Bits = CheckedSizeOf (T) * CHAR_BITS;
+    Val &= (long) (0xFFFFFFFFUL >> (32 - Bits));
+    if (IsSignSigned (T) && (Val & (long) (1UL << (Bits - 1))) != 0) {
+        Val |= (long) (~0UL << (Bits - 1));
+    }
+    return Val;
+}
+
+
+
 static int ExprIsNonNeg (const ExprDesc* E)
 /* Return true if the value of the integer expression E is known to be
 ** non-negative after the integer promotions: it has an unsigned type (an
@@ -204,6 +229,10 @@ static int ExprIsNonNeg (const ExprDesc* E)
         return 0;
     }
     if (IsSignUnsigned (E->Type)) {
+        return 1;
+    }
+    if (ED_IsBitField (E)) {
+        /* Bit-fields are always read zero-extended */
         return 1;
     }
     if ((E->Flags & E_NONNEG) != 0 && SizeOf (E->Type) == SIZEOF_INT) {
@@ -1397,6 +1426,16 @@ static void StructRef (ExprDesc* Expr)
         FinalType->C |= Q;
     }
 
+    /* A bit-field narrower than an unsigned int promotes to (signed) int,
+    ** which can represent all its values (C99 6.3.1.1): "s.f > -5" is a
+    ** signed compare.
+    */
+    if (SymIsBitField (Field) && Field->V.B.BitWidth < INT_BITS) {
+        TypeCode FieldQ = GetQualifier (FinalType);
+        FinalType = TypeDup (type_int);
+        FinalType->C |= FieldQ;
+    }
+
     /* A struct is usually an lvalue. If not, it is a struct in the primary
     ** register.
     */
@@ -1606,11 +1645,69 @@ void Store (ExprDesc* Expr, const Type* StoreType)
 
 
 
+void StoreBitField (ExprDesc* Expr, int AddrOffs)
+/* Store the value in the primary into the bit-field Expr, leaving the other
+** bits of its storage unit as they are at this point (not as they were before
+** the value was computed, which may have changed them). If the address was
+** pushed by PushAddr, AddrOffs is StackPtr right after that. Expr becomes an
+** rvalue in the primary that still carries the bit-field position: LoadExpr
+** extracts the value if it is used.
+*/
+{
+    const unsigned F = CF_INT | CF_UNSIGNED;
+    unsigned BitOffs  = Expr->BitOffs;
+    unsigned BitWidth = Expr->BitWidth;
+    unsigned Mask     = (0x0001U << BitWidth) - 1U;
+    ExprDesc Unit     = *Expr;
+
+    /* Access just a byte if the field fits into one */
+    Unit.Flags &= ~E_BITFIELD;
+    Unit.Type   = (BitOffs + BitWidth <= CHAR_BITS)? type_uchar : type_uint;
+
+    /* Move the new value into position */
+    if (BitOffs + BitWidth != INT_BITS) {
+        g_and (F | CF_CONST, Mask);
+    }
+    g_asl (F | CF_CONST, BitOffs);
+    g_push (F, 0);
+
+    /* Merge it with the current value of the other bits */
+    if (ED_GetLoc (&Unit) == E_LOC_EXPR) {
+        g_getlocal (F, AddrOffs);
+    }
+    LoadExpr (CF_NONE, &Unit);
+    g_and (F | CF_CONST, ~(Mask << BitOffs) & 0xFFFFU);
+    g_or (F, 0);
+    Store (&Unit, 0);
+
+    ED_MakeRValExpr (Expr);
+    ED_MakeBitField (Expr, BitOffs, BitWidth);
+}
+
+
+
+static int LoadBitField (ExprDesc* Expr)
+/* Begin a read-modify-write of the bit-field Expr: push its address if
+** needed, then load the (shifted and masked) value into the primary. Returns
+** the stack offset of the pushed address for StoreBitField.
+*/
+{
+    int AddrOffs;
+
+    PushAddr (Expr);
+    AddrOffs = StackPtr;
+    LoadExpr (CF_NONE, Expr);
+    return AddrOffs;
+}
+
+
+
 static void PreInc (ExprDesc* Expr)
 /* Handle the preincrement operators */
 {
     unsigned Flags;
     unsigned long Val;
+    int NeedExt = 0;    /* Result in A only, X must be sign-extended */
 
     /* Skip the operator token */
     NextToken ();
@@ -1625,6 +1722,14 @@ static void PreInc (ExprDesc* Expr)
     /* We cannot modify const values */
     if (IsQualConst (Expr->Type)) {
         Error ("Increment of read-only variable");
+    }
+
+    /* A bit-field shares its storage with others */
+    if (ED_IsBitField (Expr)) {
+        int AddrOffs = LoadBitField (Expr);
+        g_inc (CF_INT | CF_UNSIGNED | CF_CONST, 1);
+        StoreBitField (Expr, AddrOffs);
+        return;
     }
 
     /* Get the data type */
@@ -1670,6 +1775,8 @@ static void PreInc (ExprDesc* Expr)
         case E_LOC_EXPR:
             /* An expression in the primary register */
             g_addeqind (Flags, Expr->IVal, Val);
+            NeedExt = (Flags & CF_TYPEMASK) == CF_CHAR &&
+                      (Flags & CF_UNSIGNED) == 0;
             break;
 
         default:
@@ -1678,6 +1785,9 @@ static void PreInc (ExprDesc* Expr)
 
     /* Result is an expression, no reference */
     ED_MakeRValExpr (Expr);
+    if (NeedExt) {
+        Expr->Flags |= E_NEED_EXT;
+    }
 }
 
 
@@ -1687,6 +1797,7 @@ static void PreDec (ExprDesc* Expr)
 {
     unsigned Flags;
     unsigned long Val;
+    int NeedExt = 0;    /* Result in A only, X must be sign-extended */
 
     /* Skip the operator token */
     NextToken ();
@@ -1701,6 +1812,14 @@ static void PreDec (ExprDesc* Expr)
     /* We cannot modify const values */
     if (IsQualConst (Expr->Type)) {
         Error ("Decrement of read-only variable");
+    }
+
+    /* A bit-field shares its storage with others */
+    if (ED_IsBitField (Expr)) {
+        int AddrOffs = LoadBitField (Expr);
+        g_dec (CF_INT | CF_UNSIGNED | CF_CONST, 1);
+        StoreBitField (Expr, AddrOffs);
+        return;
     }
 
     /* Get the data type */
@@ -1746,6 +1865,8 @@ static void PreDec (ExprDesc* Expr)
         case E_LOC_EXPR:
             /* An expression in the primary register */
             g_subeqind (Flags, Expr->IVal, Val);
+            NeedExt = (Flags & CF_TYPEMASK) == CF_CHAR &&
+                      (Flags & CF_UNSIGNED) == 0;
             break;
 
         default:
@@ -1754,6 +1875,9 @@ static void PreDec (ExprDesc* Expr)
 
     /* Result is an expression, no reference */
     ED_MakeRValExpr (Expr);
+    if (NeedExt) {
+        Expr->Flags |= E_NEED_EXT;
+    }
 }
 
 
@@ -1774,6 +1898,17 @@ static void PostInc (ExprDesc* Expr)
     /* We cannot modify const values */
     if (IsQualConst (Expr->Type)) {
         Error ("Increment of read-only variable");
+    }
+
+    /* A bit-field shares its storage with others */
+    if (ED_IsBitField (Expr)) {
+        int AddrOffs = LoadBitField (Expr);
+        g_save (CF_INT | CF_UNSIGNED);
+        g_inc (CF_INT | CF_UNSIGNED | CF_CONST, 1);
+        StoreBitField (Expr, AddrOffs);
+        g_restore (CF_INT | CF_UNSIGNED);
+        ED_MakeRValExpr (Expr);
+        return;
     }
 
     /* Get the data type */
@@ -1830,6 +1965,17 @@ static void PostDec (ExprDesc* Expr)
     /* We cannot modify const values */
     if (IsQualConst (Expr->Type)) {
         Error ("Decrement of read-only variable");
+    }
+
+    /* A bit-field shares its storage with others */
+    if (ED_IsBitField (Expr)) {
+        int AddrOffs = LoadBitField (Expr);
+        g_save (CF_INT | CF_UNSIGNED);
+        g_dec (CF_INT | CF_UNSIGNED | CF_CONST, 1);
+        StoreBitField (Expr, AddrOffs);
+        g_restore (CF_INT | CF_UNSIGNED);
+        ED_MakeRValExpr (Expr);
+        return;
     }
 
     /* Get the data type */
@@ -1899,6 +2045,7 @@ static void UnaryOp (ExprDesc* Expr)
         }
         /* The operand is integer-promoted: -c and ~c of a char are int */
         Expr->Type = IntPromotion (Expr->Type);
+        Expr->IVal = LimitConst (Expr->IVal, Expr->Type);
     } else {
         /* Value is not constant */
         LoadExpr (CF_NONE, Expr);
@@ -1959,6 +2106,8 @@ void hie10 (ExprDesc* Expr)
                 ED_MakeRValExpr (Expr);
                 ED_TestDone (Expr);             /* bneg will set cc */
             }
+            /* The result is an int, whatever the operand was */
+            Expr->Type = type_int;
             break;
 
         case TOK_STAR:
@@ -2245,6 +2394,10 @@ static void hie_internal (const GenDesc* Ops,   /* List of generators */
             /* Get the type of the result */
             Expr->Type = promoteint (Expr->Type, Expr2.Type);
 
+            /* Convert both operands to it */
+            Expr->IVal = LimitConst (Expr->IVal, Expr->Type);
+            Expr2.IVal = LimitConst (Expr2.IVal, Expr->Type);
+
             /* Handle the op differently for signed and unsigned types */
             if (IsSignSigned (Expr->Type)) {
 
@@ -2322,6 +2475,9 @@ static void hie_internal (const GenDesc* Ops,   /* List of generators */
                 }
             }
 
+            /* The result must be in the range of its type */
+            Expr->IVal = LimitConst (Expr->IVal, Expr->Type);
+
         } else if (lconst && (Gen->Flags & GEN_COMM) && !rconst) {
 
             /* The left side is constant, the right side is not, and the
@@ -2384,6 +2540,7 @@ static void hie_internal (const GenDesc* Ops,   /* List of generators */
 
         /* Record a known non-negative int result (see ExprIsNonNeg) */
         if (!ED_IsConstAbs (Expr) && SizeOf (Expr->Type) == SIZEOF_INT &&
+            IsSignSigned (Expr->Type) &&
             ResultIsNonNeg (Tok, LeftNonNeg, RightNonNeg)) {
             Expr->Flags |= E_NONNEG;
         }
@@ -2501,19 +2658,18 @@ static void hie_compare (const GenDesc* Ops,    /* List of generators */
             /* Both operands are constant, remove the generated code */
             RemoveCode (&Mark1);
 
-            /* Determine if this is a signed or unsigned compare. Two
-            ** signed operands compare signed; and per the usual
-            ** arithmetic conversions a (32-bit) long can represent all
-            ** values of the smaller unsigned types, so a signed long
-            ** against a smaller unsigned type is also a signed compare
-            ** (upstream cc65 c8956ce19b).
+            /* Integers are compared in their common type: "(unsigned char) 0 >
+            ** -272" is an int compare. Everything else compares unsigned.
             */
-            if (IsClassInt (Expr->Type) && IsClassInt (Expr2.Type) &&
-                ((IsSignSigned (Expr->Type) && IsSignSigned (Expr2.Type)) ||
-                 (IsTypeLong (Expr->Type) && IsSignSigned (Expr->Type) &&
-                  !IsTypeLong (Expr2.Type)) ||
-                 (IsTypeLong (Expr2.Type) && IsSignSigned (Expr2.Type) &&
-                  !IsTypeLong (Expr->Type)))) {
+            int IsSigned = 0;
+            if (IsClassInt (Expr->Type) && IsClassInt (Expr2.Type)) {
+                const Type* T = promoteint (Expr->Type, Expr2.Type);
+                Expr->IVal = LimitConst (Expr->IVal, T);
+                Expr2.IVal = LimitConst (Expr2.IVal, T);
+                IsSigned = IsSignSigned (T);
+            }
+
+            if (IsSigned) {
 
                 /* Evaluate the result for signed operands */
                 signed long Val1 = Expr->IVal;
@@ -2561,6 +2717,15 @@ static void hie_compare (const GenDesc* Ops,    /* List of generators */
                     RemoveCode (&Mark2);
                     ltype |= CF_REG;    /* Value is in register */
                 }
+            }
+
+            /* A constant is converted to the common type: in "ul <= -119" it
+            ** is 0xFFFFFF89. This is not done for a char and a signed constant,
+            ** which are compared by value below.
+            */
+            if (rconst && IsClassInt (Expr->Type) && IsClassInt (Expr2.Type)) {
+                Expr2.IVal = LimitConst (Expr2.IVal,
+                                         promoteint (Expr->Type, Expr2.Type));
             }
 
             /* Determine the type of the operation. */
@@ -2867,6 +3032,7 @@ static void parseadd (ExprDesc* Expr)
                 /* Integer addition */
                 Expr->IVal += Expr2.IVal;
                 typeadjust (Expr, &Expr2, 1);
+                Expr->IVal = LimitConst (Expr->IVal, Expr->Type);
             } else {
                 /* OOPS */
                 Error ("Invalid operands for binary operator '+'");
@@ -3065,7 +3231,7 @@ static void parseadd (ExprDesc* Expr)
 
     /* A sum of non-negative ints is non-negative (see ResultIsNonNeg) */
     if (!ED_IsConstAbs (Expr) && IsClassInt (Expr->Type) &&
-        SizeOf (Expr->Type) == SIZEOF_INT &&
+        SizeOf (Expr->Type) == SIZEOF_INT && IsSignSigned (Expr->Type) &&
         LeftNonNeg && ExprIsNonNeg (&Expr2)) {
         Expr->Flags |= E_NONNEG;
     }
@@ -3160,7 +3326,7 @@ static void parsesub (ExprDesc* Expr)
             } else if (IsClassInt (lhst) && IsClassInt (rhst)) {
                 /* Integer subtraction */
                 typeadjust (Expr, &Expr2, 1);
-                Expr->IVal -= Expr2.IVal;
+                Expr->IVal = LimitConst (Expr->IVal - Expr2.IVal, Expr->Type);
             } else {
                 /* OOPS */
                 Error ("Invalid operands for binary operator '-'");
@@ -3533,6 +3699,12 @@ static void hieOr (ExprDesc *Expr)
         g_defcodelabel (TrueLab);
         g_getimmed (CF_INT | CF_CONST, 1, 0);   /* Load TRUE */
         g_defcodelabel (DoneLab);
+
+        /* The result is an int, whatever the operands were. Leaving the type
+        ** of the first operand made "l && x" with a long l a long whose high
+        ** word is garbage.
+        */
+        Expr->Type = type_int;
     }
 }
 
@@ -3638,7 +3810,19 @@ static void hieQuest (ExprDesc* Expr)
 
             /* If we had conversion code, move it to the right place */
             if (!CodeRangeIsEmpty (&CvtCodeStart, &CvtCodeEnd)) {
+                unsigned Count = CvtCodeEnd.Pos - CvtCodeStart.Pos;
+                CodeSeg* S = CS->Code;
+                /* Labels at the end of the third expression are attached to
+                ** the conversion code, but must not move with it.
+                */
+                CS_MoveLabelsToPool (S, CS_GetEntry (S, CvtCodeStart.Pos));
                 MoveCode (&CvtCodeStart, &CvtCodeEnd, &TrueCodeEnd);
+                /* The code of the second expression may end in a label (the
+                ** sign extension of a char, a nested ?:), now attached to
+                ** the jump behind it. It must run the conversion, too.
+                */
+                CS_MoveLabels (S, CS_GetEntry (S, TrueCodeEnd.Pos + Count),
+                               CS_GetEntry (S, TrueCodeEnd.Pos));
             }
 
         } else if (IsClassPtr (Expr2.Type) && IsClassPtr (Expr3.Type)) {
@@ -3680,6 +3864,8 @@ static void opeq (const GenDesc* Gen, ExprDesc* Expr, const char* Op)
     unsigned flags;
     CodeMark Mark;
     int MustScale;
+    int IsBitField;
+    int AddrOffs;
 
     /* op= can only be used with lvalues */
     if (!ED_IsLVal (Expr)) {
@@ -3703,12 +3889,16 @@ static void opeq (const GenDesc* Gen, ExprDesc* Expr, const char* Op)
     /* Skip the operator token */
     NextToken ();
 
+    /* A bit-field is loaded, changed and stored back as an int */
+    IsBitField = ED_IsBitField (Expr);
+
     /* Determine the type of the lhs */
     flags = TypeOf (Expr->Type);
     MustScale = (Gen->Func == g_add || Gen->Func == g_sub) && IsTypePtr (Expr->Type);
 
     /* Get the lhs address on stack (if needed) */
     PushAddr (Expr);
+    AddrOffs = StackPtr;
 
     /* Fetch the lhs into the primary register if needed */
     LoadExpr (CF_NONE, Expr);
@@ -3741,11 +3931,36 @@ static void opeq (const GenDesc* Gen, ExprDesc* Expr, const char* Op)
             Expr2.IVal *= CheckedSizeOf (Expr->Type+1);
         }
 
-        /* If the lhs is character sized, the operation may be later done
-        ** with characters.
-        */
-        if (CheckedSizeOf (Expr->Type) == SIZEOF_CHAR) {
-            flags |= CF_FORCECHAR;
+        if (Gen->Func == g_div || Gen->Func == g_mod) {
+            /* The result depends on the common type of both operands: long
+            ** for "i /= 70000", unsigned for "i /= 40000U". The operation may
+            ** be done with characters only if the lhs is one, the constant
+            ** fits its type, and the common type doesn't make a negative lhs
+            ** a large unsigned one, as in "c /= 14U".
+            */
+            if (CheckedSizeOf (Expr->Type) == SIZEOF_CHAR &&
+                (IsSignUnsigned (Expr->Type) ||
+                 !IsSignUnsigned (IntPromotion (Expr2.Type))) &&
+                Expr2.IVal == LimitConst (Expr2.IVal, Expr->Type)) {
+                flags |= CF_FORCECHAR;
+            } else {
+                flags = NonNegAdjust (
+                            g_typeadjust (flags | CF_REG,
+                                          TypeOf (Expr2.Type) | CF_CONST),
+                            Expr, &Expr2);
+            }
+        } else {
+            /* If the lhs is character sized, the operation may be later done
+            ** with characters.
+            */
+            if (CheckedSizeOf (Expr->Type) == SIZEOF_CHAR) {
+                flags |= CF_FORCECHAR;
+            }
+            /* Only the bits of the lhs matter: "c *= 65536" gives 0 */
+            if (!IsBitField && Gen->Func != g_add && Gen->Func != g_sub &&
+                Gen->Func != g_asl && Gen->Func != g_asr) {
+                Expr2.IVal &= 0xFFFFFFFFUL >> (32 - CheckedSizeOf (Expr->Type) * CHAR_BITS);
+            }
         }
 
         /* Special handling for add and sub - some sort of a hack, but short code */
@@ -3780,12 +3995,29 @@ static void opeq (const GenDesc* Gen, ExprDesc* Expr, const char* Op)
             flags |= CF_FORCECHAR;
         }
 
-        /* Adjust the types of the operands if needed */
-        Gen->Func (NonNegAdjust (g_typeadjust (flags, TypeOf (Expr2.Type)),
-                                 Expr, &Expr2), 0);
+        /* Adjust the types of the operands if needed. The type of a shift is
+        ** that of the promoted lhs alone: "i >>= u" is an arithmetic shift.
+        ** The count is used as an int (the low word of a long).
+        */
+        if (Gen->Func == g_asl || Gen->Func == g_asr) {
+            Gen->Func (g_typeadjust (flags, CF_INT), 0);
+        } else {
+            Gen->Func (NonNegAdjust (g_typeadjust (flags, TypeOf (Expr2.Type)),
+                                     Expr, &Expr2), 0);
+        }
+    }
+    if (IsBitField) {
+        StoreBitField (Expr, AddrOffs);
+        return;
     }
     Store (Expr, 0);
     ED_MakeRValExpr (Expr);
+    if (CheckedSizeOf (Expr->Type) == SIZEOF_CHAR) {
+        /* The value of the expression is the char just stored, but the high
+        ** byte still is that of the operation.
+        */
+        Expr->Flags |= E_NEED_EXT;
+    }
 }
 
 
@@ -3800,7 +4032,8 @@ static void addsubeq (const GenDesc* Gen, ExprDesc *Expr, const char* Op)
 
 
     /* We're currently only able to handle some adressing modes */
-    if (ED_GetLoc (Expr) == E_LOC_EXPR || ED_GetLoc (Expr) == E_LOC_PRIMARY) {
+    if (ED_GetLoc (Expr) == E_LOC_EXPR || ED_GetLoc (Expr) == E_LOC_PRIMARY ||
+        ED_IsBitField (Expr)) {
         /* Use generic routine */
         opeq (Gen, Expr, Op);
         return;

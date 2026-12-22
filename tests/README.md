@@ -29,10 +29,14 @@ tests/
 │   ├── zp_locals_tuning.py   # asm-shape-pinned zplocals promotion tuning
 │   ├── narrow_ops.py         # asm-shape-pinned N1-N6 peephole passes
 │   ├── inline_ops.py         # asm-shape-pinned S1-S5 peephole passes
+│   ├── sp65_check.py         # sp65 sprites decoded like Suzy does
+│   ├── natural_fuzz.py       # random programs with implicit conversions
+│   ├── library_check.py      # library code vs. host libc / known results
+│   ├── library/              # sources for library_check.py
 │   ├── audit.py              # CI stage: corpus + fixed-seed generator
 │   ├── corpus/               # directed execution-checked test functions
 │   │   └── known/            # repros for known, not-yet-fixed miscompiles
-│   ├── gen/                  # lynxsmith random-program generator
+│   ├── gen/                  # lynxsmith and natsmith program generators
 │   ├── harness/              # batch-cart builder, GearLynx runner, oracles
 │   └── upstream/             # post-2.19 upstream fix mining (T6)
 ├── integration/    # boot examples on GearLynx, diff screenshot vs golden
@@ -86,7 +90,8 @@ and `inline_ops.py`, pinning byte multiplies through `mula0y` with element
 addresses computed once, long ops with a constant or a byte on EAX in place
 or through `muleaxy`, 16-bit shifts done in place, `while (n--)` without
 `regsave`, and the sign of `c - byte` taken from the carry (same design,
-sec. 18).
+sec. 18). `sp65_check.py` runs with this group: it converts random images with
+`sp65` and decodes them the way Suzy does, including the last-pixel bug.
 
 Then comes the **compiler audit** (`design/LYNX_COMPILER_AUDIT_DESIGN.md`):
 `audit.py` builds batch carts of self-checking test functions — the directed
@@ -114,6 +119,12 @@ python3 tests/compiler/harness/differential.py --bisect /tmp/s99/fs99_{0..9}.c
 lynxsmith also generates pointer-walk loops over page-crossing buffers
 (`--no-ptr` turns them off). A whole 40-function seed no longer fits in one
 build at no `-O`, so pass about 10 files at a time on sim65 (6 on GearLynx).
+
+Then come **random programs with implicit conversions** (`natural_fuzz.py`,
+`design/LYNX_NATURAL_FUZZ_DESIGN.md`), whose expected results come from the
+generator's own interpreter with 16-bit `int`, and `library_check.py`, which runs
+C library, arithmetic, decompression and sound player code. Both execute on
+`sim65`.
 
 Then the **benchmarks** (`bench/`, see its README): ten small programs
 compiled at `-Ors`, run on `sim65` for cycles and bytes, with checksums

@@ -101,13 +101,18 @@ void LoadExpr (unsigned Flags, struct ExprDesc* Expr)
         ** low byte.
         */
         if (ED_IsBitField (Expr)) {
+            /* The field is extracted from the 16-bit value in A/X, so X must
+            ** be valid, and only the result may be tested, not the storage
+            ** unit.
+            */
+            Flags &= ~CF_FORCECHAR;
             Flags |= (Expr->BitOffs + Expr->BitWidth <= CHAR_BITS)? CF_CHAR : CF_INT;
             Flags |= CF_UNSIGNED;
         } else {
             Flags |= TypeOf (Expr->Type);
-        }
-        if (ED_NeedsTest (Expr)) {
-            Flags |= CF_TEST;
+            if (ED_NeedsTest (Expr)) {
+                Flags |= CF_TEST;
+            }
         }
 
         switch (ED_GetLoc (Expr)) {
@@ -159,13 +164,16 @@ void LoadExpr (unsigned Flags, struct ExprDesc* Expr)
         ** operations.
         */
         if (ED_IsBitField (Expr)) {
-            unsigned F = CF_INT | CF_UNSIGNED | CF_CONST | (Flags & CF_TEST);
+            unsigned F = CF_INT | CF_UNSIGNED | CF_CONST;
             /* Shift right by the bit offset */
             g_asr (F, Expr->BitOffs);
             /* And by the width if the field doesn't end on an int boundary */
             if (Expr->BitOffs + Expr->BitWidth != CHAR_BITS &&
                 Expr->BitOffs + Expr->BitWidth != INT_BITS) {
                 g_and (F, (0x0001U << Expr->BitWidth) - 1U);
+            }
+            if (ED_NeedsTest (Expr)) {
+                g_test (CF_INT | CF_UNSIGNED);
             }
         }
 
@@ -181,6 +189,23 @@ void LoadExpr (unsigned Flags, struct ExprDesc* Expr)
                 */
                 Flags |= TypeOf (Expr->Type);
                 g_inc (Flags | CF_CONST, Expr->IVal);
+            }
+            if (ED_IsBitField (Expr)) {
+                /* The storage unit of a bit-field that was just assigned
+                ** (StoreBitField): the value of the expression is that of
+                ** the field.
+                */
+                unsigned F = CF_INT | CF_UNSIGNED | CF_CONST;
+                g_asr (F, Expr->BitOffs);
+                if (Expr->BitOffs + Expr->BitWidth != INT_BITS) {
+                    g_and (F, (0x0001U << Expr->BitWidth) - 1U);
+                }
+                Expr->Flags &= ~E_BITFIELD;
+            }
+            if ((Expr->Flags & E_NEED_EXT) != 0) {
+                /* Extend the result of an op= on a char */
+                g_regint (TypeOf (Expr->Type) | CF_FORCECHAR);
+                Expr->Flags &= ~E_NEED_EXT;
             }
         } else {
             /* Constant of some sort, load it into the primary */

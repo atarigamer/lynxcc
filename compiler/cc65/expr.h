@@ -38,10 +38,21 @@ void PushAddr (const ExprDesc* Expr);
 ** must be saved if it's not constant, before evaluating the rhs.
 */
 
+long LimitConst (long Val, const Type* T);
+/* Return the constant Val converted to the integer type T (a host long is
+** wider than any target type). Val is unchanged if T is not an integer type.
+*/
+
 void Store (ExprDesc* Expr, const Type* StoreType);
 /* Store the primary register into the location denoted by lval. If StoreType
 ** is given, use this type when storing instead of lval->Type. If StoreType
 ** is NULL, use lval->Type instead.
+*/
+
+void StoreBitField (ExprDesc* Expr, int AddrOffs);
+/* Store the value in the primary into the bit-field Expr, leaving the other
+** bits of its storage unit alone. AddrOffs is StackPtr right after PushAddr.
+** Expr becomes an rvalue whose value LoadExpr extracts if it is used.
 */
 
 int evalexpr (unsigned flags, void (*Func) (ExprDesc*), ExprDesc* Expr);

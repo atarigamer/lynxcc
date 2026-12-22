@@ -49,6 +49,11 @@
 
 
 
+int LoadFlagsNeeded (CodeSeg* S, unsigned I);
+/* Return true if N and Z are evaluated by the code at I before they're set
+** again.
+*/
+
 unsigned OptRTSJumps1 (CodeSeg* S);
 /* Replace jumps to RTS by RTS */
 

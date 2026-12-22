@@ -213,7 +213,9 @@ static int GetCmpRegVal (const CodeEntry* E)
 
 unsigned OptBoolTrans (CodeSeg* S)
 /* Try to remove the call to boolean transformer routines where the call is
-** not really needed.
+** not really needed. It is needed if the boolean value in A/X is used behind
+** the branch: other steps may have dropped a "ldx #$00 / lda #$00" there, on
+** the path where the value is known to be zero.
 */
 {
     unsigned Changes = 0;
@@ -232,7 +234,8 @@ unsigned OptBoolTrans (CodeSeg* S)
         if (E->OPC == OP65_JSR                           &&
             (Cond = FindBoolCmpCond (E->Arg)) != CMP_INV &&
             (N = CS_GetNextEntry (S, I)) != 0            &&
-            (N->Info & OF_ZBRA) != 0) {
+            (N->Info & OF_ZBRA) != 0                     &&
+            !RegAXUsed (S, I+1)) {
 
             /* Make the boolean transformer unnecessary by changing the
             ** the conditional jump to evaluate the condition flags that
@@ -243,6 +246,15 @@ unsigned OptBoolTrans (CodeSeg* S)
             if (GetBranchCond (N->OPC) == BC_EQ) {
                 /* Jumps if condition false, invert condition */
                 Cond = CmpInvertTab [Cond];
+            }
+
+            /* If the branch is a jump target, the flags may come from
+            ** somewhere else, and the branch must stay as it is.
+            */
+            if (CE_HasLabel (N) &&
+                Cond != (GetBranchCond (N->OPC) == BC_EQ? CMP_EQ : CMP_NE)) {
+                ++I;
+                continue;
             }
 
             /* Check if we can replace the code by something better */
@@ -283,6 +295,8 @@ unsigned OptCmp1 (CodeSeg* S)
 ** and replace it by
 **
 **      ora     xx
+**
+** if the value of X is not used later.
 */
 {
     unsigned Changes = 0;
@@ -303,16 +317,20 @@ unsigned OptCmp1 (CodeSeg* S)
             L[1]->OPC == OP65_STX               &&
             strcmp (L[1]->Arg, "tmp1") == 0     &&
             L[2]->OPC == OP65_ORA               &&
-            strcmp (L[2]->Arg, "tmp1") == 0) {
+            strcmp (L[2]->Arg, "tmp1") == 0     &&
+            !RegXUsed (S, I+3)) {
 
             CodeEntry* X;
 
-            /* Insert the ora instead */
+            /* Insert the ora instead. It must come after the old code, so
+            ** that a label of the ldx moves to it: in "if (--i)" the high
+            ** byte is loaded at the target of a branch.
+            */
             X = NewCodeEntry (OP65_ORA, L[0]->AM, L[0]->Arg, 0, L[0]->LI);
-            CS_InsertEntry (S, X, I);
+            CS_InsertEntry (S, X, I+3);
 
             /* Remove all other instructions */
-            CS_DelEntries (S, I+1, 3);
+            CS_DelEntries (S, I, 3);
 
             /* Remember, we had changes */
             ++Changes;
@@ -539,7 +557,7 @@ unsigned OptCmp4 (CodeSeg* S)
             L[0]->OPC == OP65_LDX            &&
             !CE_HasLabel (L[0])              &&
             IsImmCmp16 (L+1)                 &&
-            !RegAXUsed (S, I+6)) {
+            !RegAXUsed (S, I+5)) {
 
             if ((L[4]->Info & OF_FBRA) != 0 && L[1]->Num == 0 && L[3]->Num == 0) {
                 /* The value is zero, we may use the simple code version. */
@@ -607,7 +625,8 @@ unsigned OptCmp5 (CodeSeg* S)
             CS_GetEntries (S, L+1, I+1, 5)  &&
             !CE_HasLabel (L[1])             &&
             CE_IsCallTo (L[1], "ldaxysp")   &&
-            IsImmCmp16 (L+2)) {
+            IsImmCmp16 (L+2)                &&
+            GetRegInfo (S, I+5, REG_AXY) == REG_NONE) {
 
             if ((L[5]->Info & OF_FBRA) != 0 && L[2]->Num == 0 && L[4]->Num == 0) {
 
@@ -690,9 +709,10 @@ unsigned OptCmp5 (CodeSeg* S)
 
 unsigned OptCmp6 (CodeSeg* S)
 /* Search for calls to compare subroutines followed by a conditional branch
-** and replace them by cheaper versions, since the branch means that the
-** boolean value returned by these routines is not needed (we may also check
-** that explicitly, but for the current code generator it is always true).
+** and replace them by cheaper versions if the boolean value returned by these
+** routines is not needed behind the branch. It usually isn't, but other steps
+** may have made use of it, for example to drop a "lda #$00" on the path where
+** the value is known to be zero.
 */
 {
     unsigned Changes = 0;
@@ -712,7 +732,8 @@ unsigned OptCmp6 (CodeSeg* S)
             (Cond = FindTosCmpCond (E->Arg)) != CMP_INV &&
             (N = CS_GetNextEntry (S, I)) != 0           &&
             (N->Info & OF_ZBRA) != 0                    &&
-            !CE_HasLabel (N)) {
+            !CE_HasLabel (N)                            &&
+            !RegAXUsed (S, I+1)) {
 
             /* The tos... functions will return a boolean value in a/x and
             ** the Z flag says if this value is zero or not. We will call
@@ -773,7 +794,7 @@ unsigned OptCmp7 (CodeSeg* S)
             !CE_HasLabel (L[0])                         &&
             (L[1]->Info & OF_FBRA) != 0                 &&
             !CE_HasLabel (L[1])                         &&
-            !RegAUsed (S, I+3)) {
+            !RegAUsed (S, I+2)) {
 
             /* Remove the txa */
             CS_DelEntry (S, I+1);
@@ -842,7 +863,8 @@ unsigned OptCmp8 (CodeSeg* S)
                         break;
 
                     case BC_MI:
-                        Cond = ((signed char)RegVal) < ((signed char)E->Num);
+                        /* The N flag, also if the subtraction overflows */
+                        Cond = ((RegVal - E->Num) & 0x80) != 0;
                         break;
 
                     case BC_NE:
@@ -850,7 +872,7 @@ unsigned OptCmp8 (CodeSeg* S)
                         break;
 
                     case BC_PL:
-                        Cond = ((signed char)RegVal) >= ((signed char)E->Num);
+                        Cond = ((RegVal - E->Num) & 0x80) == 0;
                         break;
 
                     case BC_VC:
@@ -884,12 +906,14 @@ unsigned OptCmp8 (CodeSeg* S)
                     ** shared branch operation. This prevents the unsafe
                     ** removal of the compare for known problem cases.
                     */
-                    if (
+                    if (L != 0 &&   /* Not a jump to another function */
+                        (
                         /* Jump to branch that relies on the comparison. */
                         (L->Owner->Info & (OF_CBRA | OF_ZBRA)) ||
                         /* Jump to boolean transformer that relies on the comparison. */
                         (L->Owner->OPC == OP65_JSR &&
                          (FindBoolCmpCond (L->Owner->Arg)) != CMP_INV)
+                        )
                        )
                     {
                         ++ProtectCompare;

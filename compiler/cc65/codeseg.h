@@ -227,6 +227,9 @@ void CS_MergeLabels (CodeSeg* S);
 ** one and adjust references accordingly.
 */
 
+void CS_MoveLabelsToPool (CodeSeg* S, struct CodeEntry* E);
+/* Move the labels of the code entry E to the label pool of the code segment */
+
 void CS_MoveLabels (CodeSeg* S, struct CodeEntry* Old, struct CodeEntry* New);
 /* Move all labels from Old to New. The routine will move the labels itself
 ** if New does not have any labels, and move references if there is at least

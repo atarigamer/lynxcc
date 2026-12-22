@@ -108,7 +108,7 @@ static void CS_MoveLabelsToEntry (CodeSeg* S, CodeEntry* E)
 
 
 
-static void CS_MoveLabelsToPool (CodeSeg* S, CodeEntry* E)
+void CS_MoveLabelsToPool (CodeSeg* S, CodeEntry* E)
 /* Move the labels of the code entry E to the label pool of the code segment */
 {
     unsigned LabelCount = CE_GetLabelCount (E);
@@ -1651,9 +1651,12 @@ HaveRegs:       ;
 
             /* If this insn is a branch on zero flag, we may have more info on
             ** register contents for one of both flow directions, but only if
-            ** there is a previous instruction.
+            ** there is a previous instruction, and if the flags always come
+            ** from it: in "bpl L / ldx #$FF / L: beq M" the branch at L may see
+            ** the flags of a load of A, and X needs not be zero at M.
             */
-            if ((E->Info & OF_ZBRA) != 0 && (P = CS_GetPrevEntry (S, I)) != 0) {
+            if ((E->Info & OF_ZBRA) != 0 && !CE_HasLabel (E) &&
+                (P = CS_GetPrevEntry (S, I)) != 0) {
 
                 /* Get the branch condition */
                 bc_t BC = GetBranchCond (E->OPC);

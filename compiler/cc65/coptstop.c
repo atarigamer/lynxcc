@@ -134,6 +134,9 @@ struct StackOpData {
     /* ZP register usage inside the sequence */
     unsigned            ZPUsage;
 
+    /* Registers changed by more than one insn between push and op */
+    unsigned            RhsReChg;
+
     /* Set by PreCondOk: do the compare as an 8-bit compare of the lhs low
     ** byte stored to ZPLo against the rhs in A (see Opt_ByteCmp). 1: both
     ** high bytes are zero; 2: only the lhs high byte is (G4), the rhs high
@@ -717,9 +720,72 @@ static void AddOpHigh (StackOpData* D, opc_t OPC, LoadInfo* LI, int KeepResult)
 
 
 
+static int LoadIsShared (const LoadRegInfo* RI, const LoadRegInfo* Other, unsigned Reg)
+/* RI describes the load of register Reg, Other that of the other register out
+** of A and X. Return true if the load insn of Reg also gives the other
+** register its value ("jsr ldaxysp", or a load followed by a transfer) and
+** can't be removed because of that. In "jsr ldaxysp / ora #$02" A is no longer
+** a plain load but X still is, and removing the load for X would take the
+** value of A with it.
+*/
+{
+    if (RI->LoadIndex < 0) {
+        return 0;
+    }
+    if (Other->LoadIndex == RI->LoadIndex) {
+        return (Other->Flags & (LI_REMOVE | LI_DONT_REMOVE)) != LI_REMOVE;
+    }
+    if ((RI->LoadEntry->Info & OF_LOAD) != 0 && RI->LoadEntry->Chg == Reg) {
+        /* Sets just this register */
+        return 0;
+    }
+    /* Not needed if the other register was loaded again without being used */
+    return Other->LoadIndex < RI->LoadIndex || (Other->Flags & LI_DONT_REMOVE) != 0;
+}
+
+
+
+static int RhsIsFoldable (const StackOpData* D)
+/* Return true if the rhs of an op is nothing but direct loads of A and X that
+** will be removed, so that the op can take its operand from memory and A/X
+** still hold the lhs. This is not the case if the value is used otherwise: in
+** "0 - (v = 1)" the "lda #$01" must stay for the store, and overwrites the lhs.
+** Nor is it if other code of the rhs changes the register before the load, as
+** the condition does in "x - (c? y : y)" after both loads have been merged.
+*/
+{
+    const LoadInfo* Rhs = &D->Rhs;
+
+    if ((D->RhsReChg & REG_AX) != 0) {
+        return 0;
+    }
+    if (Rhs->A.LoadIndex < 0 || Rhs->X.LoadIndex < 0                  ||
+        (Rhs->A.Flags & Rhs->X.Flags & LI_DIRECT) == 0                ||
+        ((Rhs->A.Flags | Rhs->X.Flags) & LI_DONT_REMOVE) != 0) {
+        return 0;
+    }
+    return Rhs->A.LoadIndex == Rhs->X.LoadIndex ||
+           ((Rhs->A.LoadEntry->Info & OF_LOAD) != 0 &&
+            Rhs->A.LoadEntry->Chg == REG_A          &&
+            (Rhs->X.LoadEntry->Info & OF_LOAD) != 0 &&
+            Rhs->X.LoadEntry->Chg == REG_X);
+}
+
+
+
 static void RemoveRegLoads (StackOpData* D, LoadInfo* LI)
 /* Remove register load insns */
 {
+    /* An insn that loads both registers can only go if none needs it */
+    int SharedA = LoadIsShared (&LI->A, &LI->X, REG_A);
+    int SharedX = LoadIsShared (&LI->X, &LI->A, REG_X);
+    if (SharedA) {
+        LI->A.Flags |= LI_DONT_REMOVE;
+    }
+    if (SharedX) {
+        LI->X.Flags |= LI_DONT_REMOVE;
+    }
+
     /* Both registers may be loaded with one insn, but DelEntry will in this
     ** case clear the other one.
     */
@@ -757,6 +823,22 @@ static void RemoveRemainders (StackOpData* D)
 
 
 
+static int IsMemRMW (const CodeEntry* E)
+/* Return true if E is a read-modify-write instruction on memory. These don't
+** have the OF_STORE flag.
+*/
+{
+    switch (E->OPC) {
+        case OP65_INC: case OP65_DEC: case OP65_ASL: case OP65_LSR:
+        case OP65_ROL: case OP65_ROR: case OP65_TSB: case OP65_TRB:
+            return E->AM != AM65_ACC && E->AM != AM65_IMP;
+        default:
+            return 0;
+    }
+}
+
+
+
 static int SameZpBase (const char* A, const char* B)
 /* Return true if the zero page names A and B ("sym", "sym+3") share the
 ** symbol before any '+'.
@@ -780,7 +862,7 @@ static int ZpWrittenInRange (StackOpData* D, const char* Lo, const char* Hi)
 
     for (I = D->PushIndex + 1; I < D->OpIndex; ++I) {
         const CodeEntry* E = CS_GetEntry (D->Code, I);
-        int Writes = (E->Info & OF_STORE) != 0;
+        int Writes = (E->Info & OF_STORE) != 0 || IsMemRMW (E);
 
         /* Tracked zero page registers, also changed by subroutine calls */
         if ((ZLo && (E->Chg & ZLo->ByteUse) != 0) ||
@@ -788,15 +870,6 @@ static int ZpWrittenInRange (StackOpData* D, const char* Lo, const char* Hi)
             return 1;
         }
 
-        /* Read-modify-write instructions on memory */
-        switch (E->OPC) {
-            case OP65_INC: case OP65_DEC: case OP65_ASL: case OP65_LSR:
-            case OP65_ROL: case OP65_ROR: case OP65_TSB: case OP65_TRB:
-                Writes = (E->AM != AM65_ACC && E->AM != AM65_IMP);
-                break;
-            default:
-                break;
-        }
         if (!Writes || E->Arg == 0) {
             continue;
         }
@@ -907,7 +980,8 @@ static unsigned Opt_toseqax_tosneax (StackOpData* D, const char* BoolTransformer
         D->Lhs.X.Flags |= LI_REMOVE;
         D->Lhs.A.Flags |= LI_REMOVE;
 
-    } else if ((D->Rhs.A.Flags & (LI_DIRECT | LI_RELOAD_Y)) == LI_DIRECT &&
+    } else if (RhsIsFoldable (D)                                   &&
+               (D->Rhs.A.Flags & (LI_DIRECT | LI_RELOAD_Y)) == LI_DIRECT &&
                (D->Rhs.X.Flags & (LI_DIRECT | LI_RELOAD_Y)) == LI_DIRECT) {
 
         CodeEntry* LoadX = D->Rhs.X.LoadEntry;
@@ -931,8 +1005,7 @@ static unsigned Opt_toseqax_tosneax (StackOpData* D, const char* BoolTransformer
         D->Rhs.X.Flags |= LI_REMOVE;
         D->Rhs.A.Flags |= LI_REMOVE;
 
-    } else if ((D->Rhs.A.Flags & LI_DIRECT) != 0 &&
-               (D->Rhs.X.Flags & LI_DIRECT) != 0) {
+    } else if (RhsIsFoldable (D)) {
 
         D->IP = D->OpIndex+1;
 
@@ -2051,46 +2124,13 @@ static void ResetStackOpData (StackOpData* Data)
 {
     Data->OptFunc       = 0;
     Data->ZPUsage       = REG_NONE;
+    Data->RhsReChg      = REG_NONE;
 
     ClearLoadInfo (&Data->Lhs);
     ClearLoadInfo (&Data->Rhs);
 
     Data->PushIndex     = -1;
     Data->OpIndex       = -1;
-}
-
-
-
-static void SplitSymOffs (const char* Arg, char* Base, unsigned Size, long* Offs, int* Known)
-/* Split "sym+1+2" / "sym-3" into the base symbol and a numeric offset */
-{
-    unsigned I = 0;
-    *Offs  = 0;
-    *Known = 1;
-    while (Arg[I] != '\0' && Arg[I] != '+' && Arg[I] != '-' && I + 1 < Size) {
-        Base[I] = Arg[I];
-        ++I;
-    }
-    Base[I] = '\0';
-    while (Arg[I] == '+' || Arg[I] == '-') {
-        int Neg = (Arg[I] == '-');
-        char* End;
-        long V;
-        if (Arg[I+1] == '$') {
-            V = strtol (Arg + I + 2, &End, 16);
-        } else {
-            V = strtol (Arg + I + 1, &End, 10);
-        }
-        if (End == Arg + I + 1 || (End == Arg + I + 2 && Arg[I+1] == '$')) {
-            *Known = 0;
-            return;
-        }
-        *Offs += Neg? -V : V;
-        I = (unsigned) (End - Arg);
-    }
-    if (Arg[I] != '\0') {
-        *Known = 0;
-    }
 }
 
 
@@ -2116,8 +2156,8 @@ static int StoreMayHitLoad (const CodeEntry* Store, const CodeEntry* Load)
             /* Indirect or stack: anything may alias */
             return 1;
     }
-    SplitSymOffs (Store->Arg, SB, sizeof (SB), &SO, &SK);
-    SplitSymOffs (Load->Arg, LB, sizeof (LB), &LO, &LK);
+    CE_SplitArg (Store->Arg, SB, sizeof (SB), &SO, &SK);
+    CE_SplitArg (Load->Arg, LB, sizeof (LB), &LO, &LK);
     if (SB[0] == '$' || LB[0] == '$' || SB[0] == '\0' || LB[0] == '\0') {
         /* Numeric addresses: don't try to prove anything */
         return 1;
@@ -2156,6 +2196,27 @@ static int StoreIsHarmless (CodeSeg* S, const LoadInfo* Lhs, const CodeEntry* E)
         return 0;
     }
     return 1;
+}
+
+
+
+static void CheckLoads (CodeSeg* S, LoadInfo* LI, const CodeEntry* E)
+/* E may write to memory. If it may change what one of the tracked loads has
+** read before, the op can't read that location again: in "0 - g++" and in
+** "g++ & x", A has the old value of g when g itself is already incremented.
+*/
+{
+    if ((E->Info & OF_STORE) == 0 && !IsMemRMW (E)) {
+        return;
+    }
+    if (LI->A.LoadIndex >= 0 &&
+        StoreMayHitLoad (E, CS_GetEntry (S, LI->A.LoadIndex))) {
+        LI->A.Flags = (LI->A.Flags & ~(LI_DIRECT | LI_RELOAD_Y)) | LI_DONT_REMOVE;
+    }
+    if (LI->X.LoadIndex >= 0 &&
+        StoreMayHitLoad (E, CS_GetEntry (S, LI->X.LoadIndex))) {
+        LI->X.Flags = (LI->X.Flags & ~(LI_DIRECT | LI_RELOAD_Y)) | LI_DONT_REMOVE;
+    }
 }
 
 
@@ -2199,7 +2260,7 @@ static int PreCondOk (StackOpData* D)
     if ((D->OptFunc->Flags & OP_RHS_LOAD) != 0) {
         int Direct = D->Rhs.A.LoadIndex >= 0 && D->Rhs.X.LoadIndex >= 0;
         if (Direct && (D->OptFunc->Flags & OP_RHS_LOAD_DIRECT) != 0) {
-            Direct = (D->Rhs.A.Flags & D->Rhs.X.Flags & LI_DIRECT) != 0;
+            Direct = RhsIsFoldable (D);
         }
         if (!Direct && D->OptFunc->Func == Opt_tossubax &&
             !RegXUsed (D->Code, D->OpIndex+1)) {
@@ -2341,6 +2402,7 @@ unsigned OptStackOps (CodeSeg* S)
                     State = FoundPush;
                 } else {
                     /* Track load insns */
+                    CheckLoads (S, &Data.Lhs, E);
                     TrackLoads (&Data.Lhs, E, I);
                 }
                 break;
@@ -2404,7 +2466,8 @@ unsigned OptStackOps (CodeSeg* S)
                         TrackLoads (&Data.Rhs, E, I);
                     }
 
-                } else if (E->Info & OF_STORE && (E->Chg & REG_ZP) == 0 &&
+                } else if (((E->Info & OF_STORE) != 0 || IsMemRMW (E)) &&
+                           (E->Chg & REG_ZP) == 0                      &&
                            !StoreIsHarmless (S, &Data.Lhs, E)) {
 
                     /* Too dangerous - there may be a change of a variable
@@ -2433,6 +2496,7 @@ unsigned OptStackOps (CodeSeg* S)
 
                 } else {
                     /* Other stuff: Track register usage */
+                    CheckLoads (S, &Data.Rhs, E);
                     Data.ZPUsage |= (E->Use | E->Chg);
                     TrackLoads (&Data.Rhs, E, I);
                 }
@@ -2446,7 +2510,8 @@ unsigned OptStackOps (CodeSeg* S)
                     State = Initialize;
                     break;
                 }
-                ChangedRegs |= E->Chg;
+                Data.RhsReChg |= (ChangedRegs & E->Chg);
+                ChangedRegs   |= E->Chg;
                 break;
 
             case FoundOp:

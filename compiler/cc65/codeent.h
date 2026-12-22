@@ -242,6 +242,11 @@ int CE_IsIOAccess (const CodeEntry* E);
 ** the hardware (e.g. Suzy math). See design/LYNX_HW_REGISTER_ORDER_DESIGN.md.
 */
 
+void CE_SplitArg (const char* Arg, char* Base, unsigned Size, long* Offs, int* Known);
+/* Split "sym+1+2" / "sym-3" into the base symbol and a numeric offset. *Known
+** is set to false if the offset is not a plain number.
+*/
+
 int CE_UseLoadFlags (CodeEntry* E);
 /* Return true if the instruction uses any flags that are set by a load of
 ** a register (N and Z).

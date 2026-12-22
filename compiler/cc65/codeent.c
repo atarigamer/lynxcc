@@ -476,6 +476,40 @@ int CE_IsIOAccess (const CodeEntry* E)
 
 
 
+void CE_SplitArg (const char* Arg, char* Base, unsigned Size, long* Offs, int* Known)
+/* Split "sym+1+2" / "sym-3" into the base symbol and a numeric offset */
+{
+    unsigned I = 0;
+    *Offs  = 0;
+    *Known = 1;
+    while (Arg[I] != '\0' && Arg[I] != '+' && Arg[I] != '-' && I + 1 < Size) {
+        Base[I] = Arg[I];
+        ++I;
+    }
+    Base[I] = '\0';
+    while (Arg[I] == '+' || Arg[I] == '-') {
+        int Neg = (Arg[I] == '-');
+        char* End;
+        long V;
+        if (Arg[I+1] == '$') {
+            V = strtol (Arg + I + 2, &End, 16);
+        } else {
+            V = strtol (Arg + I + 1, &End, 10);
+        }
+        if (End == Arg + I + 1 || (End == Arg + I + 2 && Arg[I+1] == '$')) {
+            *Known = 0;
+            return;
+        }
+        *Offs += Neg? -V : V;
+        I = (unsigned) (End - Arg);
+    }
+    if (Arg[I] != '\0') {
+        *Known = 0;
+    }
+}
+
+
+
 int CE_UseLoadFlags (CodeEntry* E)
 /* Return true if the instruction uses any flags that are set by a load of
 ** a register (N and Z).
@@ -892,7 +926,6 @@ void CE_GenRegInfo (CodeEntry* E, RegContents* InputRegs)
                 }
             } else if (strcmp (E->Arg, "tosaslax") == 0) {
                 if (RegValIsKnown (In->RegA) && (In->RegA & 0x0F) >= 8) {
-                    printf ("Hey!\n");
                     Out->RegA = 0;
                 }
             } else if (strcmp (E->Arg, "tosorax") == 0) {

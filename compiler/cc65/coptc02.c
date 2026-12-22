@@ -43,6 +43,7 @@
 #include "codeinfo.h"
 #include "error.h"
 #include "coptc02.h"
+#include "coptind.h"
 
 
 
@@ -145,7 +146,8 @@ unsigned Opt65C02BitOps (CodeSeg* S)
             L[2]->AM == L[0]->AM                                &&
             strcmp (L[2]->Arg, L[0]->Arg) == 0                  &&
             !IsSuzyHwAddr (L[0])                                &&
-            !RegAUsed (S, I+3)) {
+            !RegAUsed (S, I+3)                                  &&
+            !LoadFlagsNeeded (S, I+3)) {
 
             char Buf[32];
             CodeEntry* X;
