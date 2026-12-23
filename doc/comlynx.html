@@ -257,8 +257,10 @@ down.</p>
 <dl>
 <dt>Parity error</dt>
 <dd><p>The received parity did not match the parity-select setting. Because parity
-checking cannot be turned off, a link that disagrees about parity mode reports this
-constantly &mdash; the reason Lynx-to-PC links need MARK/SPACE.</p></dd>
+checking cannot be turned off, the hardware reports this constantly on a link that
+disagrees about parity mode &mdash; the reason Lynx-to-PC links need MARK/SPACE. In
+those two modes the ninth bit is a constant that says nothing about the byte, so
+the library ignores the error there and keeps the byte.</p></dd>
 <dt>Framing error</dt>
 <dd><p>A non-zero character arrived without the expected stop bit. On the shared
 bus this most often means two consoles transmitted at once and their bits

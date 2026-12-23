@@ -180,7 +180,12 @@ its VBL handler. Statically, the driver's `irq` routine (display swap on `SWAPRE
 is exported directly with `.interruptor` from the page-flip module. `tgi_irq.s`, the
 libref patching in INSTALL/UNINSTALL, and `tgi_libref` all disappear. The handler is
 placed in the same module as `gfx_updatedisplay`/`gfx_setviewpage` so it is linked exactly
-when double-buffer swapping is used.
+when double-buffer swapping is used. `gfx_init` enables the VBL interrupt in any case, so
+`gfx-init.s` forces the dispatcher (`__CALLIRQ__`) into the program, which copes with
+an empty handler table. At the swap the handler views the page that `gfx_drawpage` points
+to, so `gfx_setdrawpage` followed by `gfx_updatedisplay` shows the page just drawn. Code
+outside the handler changes the two halves of the page address, and reads
+`gfx_drawpage`, in a way that a swap in between cannot mix them.
 
 ### 2.5 Error model: removed
 

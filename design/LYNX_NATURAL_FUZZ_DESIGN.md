@@ -57,7 +57,7 @@ compiler. Programs too large for a level are counted as skipped.
 
 ## 3. Library and tool checks
 
-- `tests/compiler/library_check.py` runs library code on `sim65`: C library calls
+- `tests/compiler/library_check.py` (and `libc_random.py`, with random calls) runs library code on `sim65`: C library calls
   whose output is compared with the host C library, `malloc` and `realloc` with
   sizes close to 64 KB, the `cc65.h` arithmetic,
   decompressors and checksums against precomputed values, and the sound player

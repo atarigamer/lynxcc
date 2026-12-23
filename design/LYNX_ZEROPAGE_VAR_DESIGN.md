@@ -223,8 +223,11 @@ rather than silent miscompilation. As built:
 - **Initialisers** — `Compile()` errors with
   `'zeropage' variable '%s' cannot have an initializer`. The `ZEROPAGE` segment
   is `type = zp` with no load/run copy, mirroring the assembly reality that a
-  `.res` cell in `.zeropage` cannot carry initialised data. Zeroing happens only
-  if the runtime clears zero page; do not promise it. (If initialised zp is ever
+  `.res` cell in `.zeropage` cannot carry initialised data. The startup
+  code clears the whole zero page, so these variables start as 0 like any other
+  C variable without an initializer (`crt0.s`, tested by
+  `tests/hardware/hardware_check.py` and the two power-on patterns of
+  `examples_check.py`). (If initialised zp is ever
   wanted it is a separate, larger feature: a zp `DATA`-style segment with a
   run/load copy in startup. Out of scope here.)
 - **Address-size consistency** — if one TU declares the symbol `__zeropage` and

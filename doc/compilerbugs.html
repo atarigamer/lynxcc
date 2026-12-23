@@ -610,6 +610,47 @@ inherited from the upstream cc65&nbsp;2.19 base this SDK forked from.</div><nav 
 <td>execution tests <code>corpus/forward_arrays.c</code> and
   <code>corpus/struct_return.c</code>;<br><code>tests/compiler/accepts.py</code>;<br>upstream commits in <code>tests/compiler/upstream/FIXES.md</code></td>
 </tr>
+<tr>
+<td style="white-space:nowrap">2026-12-23</td>
+<td><code>preproc.c</code></td>
+<td><strong>Macros were replaced inside numbers</strong>: with
+  <code>#define&nbsp;x12&nbsp;5</code> the constant <code>0x12</code> became
+  <code>05</code>, and with a macro or macro parameter named <code>L</code> the
+  constant <code>5L</code> broke. Inherited from cc65&nbsp;2.19.</td>
+<td><code>tests/compiler/accepts.py</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-23</td>
+<td><code>expr.c</code></td>
+<td><strong>Operands of a wrong type</strong>, such as
+  <code>long&nbsp;+&nbsp;struct</code>, <code>long&nbsp;-&nbsp;pointer</code> or
+  <code>int&nbsp;*&nbsp;struct</code>, stopped the compiler with an internal error
+  after or instead of the error message.</td>
+<td><code>tests/compiler/operand_types.py</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-23</td>
+<td><code>_printf.s</code>,<br><code>_scanf.c</code></td>
+<td><strong><code>printf</code></strong> printed wrong
+  text, and read the wrong arguments after it, for a flag behind the <code>0</code>
+  (<code>%0+5d</code>). <code>%#06x</code> put the zeros in front of
+  <code>0x</code>, a negative <code>*</code> width printed without end, and
+  <code>%.0s</code> or <code>%.*s</code> with 0 printed the whole string.
+  <strong><code>scanf</code></strong> did not count a sign as part of the field width
+  and did not accept <code>0x</code> for <code>%x</code>. Inherited from
+  cc65&nbsp;2.19.</td>
+<td><code>tests/compiler/library_check.py</code>;<br><code>tests/compiler/libc_random.py</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-23</td>
+<td><code>xsprintf.c</code>,<br><code>nexttok.c</code> (ca65)</td>
+<td><strong><code>.sprintf</code></strong> in the
+  assembler padded strings on the wrong side (<code>%5s</code> like
+  <code>%-5s</code> and the reverse), printed negative numbers with
+  <code>%x</code> as <code>-1</code>, and read a <code>%s</code> argument beyond
+  its end.</td>
+<td><code>tests/compiler/accepts.py</code></td>
+</tr>
 </tbody>
 </table></div>
 <h2 id="sect-3">3. Known open bugs</h2>

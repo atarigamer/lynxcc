@@ -51,7 +51,8 @@ in <code>design/LYNX_SND_ENGINE_DESIGN.md</code>.</p>
 <code>^</code> sharpens and <code>_</code> flattens; a trailing <code>,</code>
 drops an octave and <code>'</code> raises one. <code>z</code> is a rest. Any note
 or rest takes an optional duration number (<code>C2</code>, <code>z4</code>); the
-real length in frames is <code>number &times; T</code>.</p>
+real length in frames is <code>number &times; T</code>. No number in a tune may be
+larger than 30000.</p>
 <h3 id="sect-2-2">2.2. Inline commands</h3>
 <p>Inline commands each take a numeric argument:</p>
 <div class="table-wrap"><table class="grid">

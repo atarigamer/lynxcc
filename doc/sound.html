@@ -108,7 +108,8 @@ blank and gives smoother envelopes. Then hand a compiled stream to a channel wit
 is retriggered in place &mdash; the old stream is force-stopped and the new one
 starts on the same channel. Playback advances on its own from then on &mdash; your
 program is free between calls. <code>snd_pause()</code>/<code>snd_continue()</code>
-suspend and resume every channel, <code>snd_stop()</code> and
+suspend and resume every channel (pausing twice is harmless, and streams may be
+stopped or started during the pause), <code>snd_stop()</code> and
 <code>snd_stop_channel()</code> silence all or one, and <code>snd_active()</code>
 returns a bitmask of the channels still playing. Any of these three stops &mdash;
 an explicit <code>snd_stop*()</code> call or a <code>snd_play()</code> retrigger
