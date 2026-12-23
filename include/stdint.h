@@ -46,7 +46,7 @@
 
 /* Exact-width integer types */
 typedef signed char         int8_t;
-typedef int                 int16_t;
+typedef signed int          int16_t;    /* "signed" matters in bit-fields */
 typedef long                int32_t;
 typedef unsigned char       uint8_t;
 typedef unsigned            uint16_t;
@@ -64,7 +64,7 @@ typedef unsigned long       uint32_t;
 
 /* Minimum-width integer types */
 typedef signed char         int_least8_t;
-typedef int                 int_least16_t;
+typedef signed int          int_least16_t;
 typedef long                int_least32_t;
 typedef unsigned char       uint_least8_t;
 typedef unsigned            uint_least16_t;
@@ -82,7 +82,7 @@ typedef unsigned long       uint_least32_t;
 
 /* Fastest minimum-width integer types */
 typedef signed char         int_fast8_t;
-typedef int                 int_fast16_t;
+typedef signed int          int_fast16_t;
 typedef long                int_fast32_t;
 typedef unsigned char       uint_fast8_t;
 typedef unsigned            uint_fast16_t;
@@ -99,7 +99,7 @@ typedef unsigned long       uint_fast32_t;
 #define UINT_FAST32_MAX     ((uint_fast32_t) 0xFFFFFFFF)
 
 /* Integer types capable of holding object pointers */
-typedef int                 intptr_t;
+typedef signed int          intptr_t;
 typedef unsigned            uintptr_t;
 
 #define INTPTR_MIN          ((intptr_t)0x8000)

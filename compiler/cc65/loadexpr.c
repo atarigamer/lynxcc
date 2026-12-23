@@ -90,13 +90,29 @@ static void LoadConstant (unsigned Flags, ExprDesc* Expr)
 
 
 
+void SignExtendBits (unsigned Width)
+/* Sign-extend the lower Width bits of the primary to an int. The other bits
+** must be zero.
+*/
+{
+    if (Width < INT_BITS) {
+        /* (x ^ sign) - sign */
+        const unsigned F = CF_INT | CF_UNSIGNED | CF_CONST;
+        unsigned long Sign = 1UL << (Width - 1);
+        g_xor (F, Sign);
+        g_dec (F, Sign);
+    }
+}
+
+
+
 void LoadExpr (unsigned Flags, struct ExprDesc* Expr)
 /* Load an expression into the primary register if it is not already there. */
 {
     if (ED_IsLVal (Expr)) {
 
-        /* Dereferenced lvalue. If this is a bit field its type is unsigned.
-        ** But if the field is completely contained in the lower byte, we will
+        /* Dereferenced lvalue. A bit field is loaded as unsigned, the sign is
+        ** extended when it has been extracted. If the field is completely contained in the lower byte, we will
         ** throw away the high byte anyway and may therefore load just the
         ** low byte.
         */
@@ -172,6 +188,9 @@ void LoadExpr (unsigned Flags, struct ExprDesc* Expr)
                 Expr->BitOffs + Expr->BitWidth != INT_BITS) {
                 g_and (F, (0x0001U << Expr->BitWidth) - 1U);
             }
+            if (Expr->BitSigned) {
+                SignExtendBits (Expr->BitWidth);
+            }
             if (ED_NeedsTest (Expr)) {
                 g_test (CF_INT | CF_UNSIGNED);
             }
@@ -199,6 +218,9 @@ void LoadExpr (unsigned Flags, struct ExprDesc* Expr)
                 g_asr (F, Expr->BitOffs);
                 if (Expr->BitOffs + Expr->BitWidth != INT_BITS) {
                     g_and (F, (0x0001U << Expr->BitWidth) - 1U);
+                }
+                if (Expr->BitSigned) {
+                    SignExtendBits (Expr->BitWidth);
                 }
                 Expr->Flags &= ~E_BITFIELD;
             }

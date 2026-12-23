@@ -561,9 +561,14 @@ and the one defined by the ISO standard:</p>
 <p>The datatypes "float" and "double" are not available.</p>
 </li>
 <li>
-<p>C Functions may not return structs (or unions), and structs may not
-        be passed as parameters by value. However, struct assignment *is*
-        possible.</p>
+<p>C Functions may only return structs (or unions) of one or two bytes.
+        Another size is an error where the function is defined or called: return
+        a pointer, or pass a pointer to the result. The one exception is calling
+        an assembler function that returns four bytes in A/X/sreg, such as
+        <code>div()</code> from the library. An array inside a returned struct
+        cannot be used until the struct has been assigned. Structs should
+        not be passed as parameters by value either, which gives a warning.
+        However, struct assignment *is* possible.</p>
 </li>
 <li>
 <p>Most of the C library is available with only the fastcall calling
@@ -590,6 +595,21 @@ and the one defined by the ISO standard:</p>
         but an unknown identifier sitting in type position followed by another
         identifier, or by <code>*</code>, is diagnosed as a bad type name instead
         of being silently treated as <code>int</code>.</p>
+</li>
+<li>
+<p>A bit-field declared as plain <code>int</code> is unsigned:
+        <code>int x : 3;</code> holds 0 to 7. ISO C leaves this choice to the
+        compiler. Write <code>signed int x : 3;</code> for &minus;4 to 3. The
+        same goes for a typedef: <code>int16_t</code> from
+        <code>stdint.h</code> is <code>signed int</code>, so
+        <code>int16_t x : 3;</code> is signed. Unsigned fields need less code.</p>
+</li>
+<li>
+<p>A backslash at the end of a line continues a string literal on the next
+        line without adding a newline, as in ISO C. Up to cc65 2.19 the newline
+        became part of the string. A multi-line <code>asm ("...")</code> string
+        needs <code>\n</code> in front of the backslash if the lines are separate
+        instructions.</p>
 </li>
 </ul>
 <p>There may be some more minor differences I'm currently not aware of. The
@@ -1044,7 +1064,7 @@ void somefunc2(int, char *);
 <h2 id="var-storage">8. Variable storage and lifetime</h2>
 <p>Where the compiler places a variable depends on its storage class and scope, not on its type. There are three kinds of storage: the software C stack, the static segments (BSS, DATA and RODATA), and zero page register space. The heap used by <code>malloc</code> and friends is never used for variables the compiler allocates itself.</p>
 <p>Variables declared <code>auto</code> &mdash; the default for any local declared inside a function &mdash; live on the cc65 software stack, unless the compiler moves them into zero page: with register variables enabled (<code>-Or</code>), often used integer and pointer locals and parameters go into a 32 byte pool at <code>$E0</code>&ndash;<code>$FF</code> (see <a href="#zp-locals">Zero page locals</a>). The software stack is a separate, downward-growing stack addressed through a zero page pointer; it is not the 6502 hardware stack, which the runtime uses only for return addresses and scratch. Each call allocates the locals on entry and releases them on exit, so their lifetime is exactly one invocation and their address is relative to the current stack pointer rather than fixed. Because this allocate-and-release happens every time a block is entered, declaring locals in nested blocks rather than at the top of the function costs extra code and time.</p>
-<p>Variables with static storage duration &mdash; everything declared at file scope, plus any local declared <code>static</code> &mdash; are given a fixed address by the linker and exist for the whole run of the program. The segment is chosen by the initialization, not by the type: an uninitialized variable goes into BSS, which is reserved as a block and cleared to zero at startup; a variable with a non-<code>const</code> initializer goes into DATA, which holds its initial-value image; and a variable whose elements are <code>const</code> goes into RODATA. An uninitialized global is treated as a tentative definition, so repeating a declaration such as <code>int i;</code> in one module reserves space only once.</p>
+<p>Variables with static storage duration &mdash; everything declared at file scope, plus any local declared <code>static</code> &mdash; are given a fixed address by the linker and exist for the whole run of the program. The segment is chosen by the initialization, not by the type: an uninitialized variable goes into BSS, which is reserved as a block and cleared to zero at startup; a variable with a non-<code>const</code> initializer goes into DATA, which holds its initial-value image; and a variable whose elements are <code>const</code> goes into RODATA. An uninitialized global is treated as a tentative definition, so repeating a declaration such as <code>int i;</code> in one module reserves space only once. A <code>static</code> array may be declared without a size (<code>static const int t[];</code>), used, and defined further down in the same file.</p>
 <p>The only thing that distinguishes a plain global from a <code>static</code> one is linkage, not storage. A plain global has external linkage: its label is exported, so the linker and other modules can see it. A <code>static</code> global, and likewise a <code>static</code> local, has internal linkage: nothing is exported and the label is private to the module. Both are stored identically in BSS, DATA or RODATA. A <code>static</code> local and a <code>static</code> global are therefore stored the same way; scope only changes where the name is visible in the C source.</p>
 <p>Variables declared <code>register</code> are a special case covered in the next section: they occupy a small amount of zero page space rather than any of the above. The table below summarises the common cases.</p>
 <div class="table-wrap"><table class="grid">
@@ -1317,8 +1337,8 @@ associativity and promotion rules:</p>
         <code>+=</code>, <code>-=</code>, <code>*=</code>, <code>/=</code>,
         <code>%=</code>, <code>&amp;=</code>, <code>|=</code>, <code>^=</code>,
         <code>&lt;&lt;=</code>, <code>&gt;&gt;=</code>. Struct assignment is
-        supported even though structs may not be returned from, or passed by value
-        to, functions (<a href="#sect-4">see section 4</a>).</p>
+        supported even though only structs of one or two bytes may be returned
+        from a function, and none should be passed by value (<a href="#sect-4">see section 4</a>).</p>
 </li>
 <li>
 <p><strong>Conditional, comma, cast and <code>sizeof</code>:</strong> the ternary
@@ -1666,6 +1686,8 @@ it may clobber any of these itself:</p>
 <tr><td><code>Increment of read-only variable</code></td><td>++ cannot be applied to a const/read-only object.</td></tr>
 <tr><td><code>Decrement of read-only variable</code></td><td>-- cannot be applied to a const/read-only object.</td></tr>
 <tr><td><code>Incompatible types</code></td><td>The operand types are not compatible for this operation.</td></tr>
+<tr><td><code>Cannot return a struct or union of %u bytes by value</code></td><td>A function that returns a struct or union was defined, and its size is not one or two bytes, or called, and its size is not one, two or four bytes. Return a pointer instead.</td></tr>
+<tr><td><code>Cannot use an array in a struct returned by value</code></td><td>The result of a function is in registers, so an array in it has no address. Assign the result to a variable first.</td></tr>
 <tr><td><code>Incompatible pointer types</code></td><td>Two pointer operands point to incompatible types.</td></tr>
 <tr><td><code>Invalid left operand type</code></td><td>The left operand has a type not allowed for this operator.</td></tr>
 <tr><td><code>Invalid left operand for binary operator '-'</code></td><td>The left operand of '-' has an invalid type.</td></tr>

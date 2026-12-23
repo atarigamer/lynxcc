@@ -523,6 +523,9 @@ unsigned OptPtrStore2 (CodeSeg* S)
 ** at that point, so an equivalent cmp #$80 form is emitted behind the
 ** store instead).
 **
+** The last ldy must load zero: xxx is the whole index of the replacement. It
+** is not zero for a constant index into (&a[0]).
+**
 ** The sequence is replaced by:
 **
 **      sta     ptr1
@@ -613,9 +616,7 @@ unsigned OptPtrStore2 (CodeSeg* S)
             if (Tail0 != 0                                &&
                 Tail1 != 0                                &&
                 Tail0->OPC == OP65_LDY                    &&
-                (Tail0->AM == AM65_ABS              ||
-                 Tail0->AM == AM65_ZP               ||
-                 Tail0->AM == AM65_IMM)             &&
+                CE_IsKnownImm (Tail0, 0)                  &&
                 CE_IsCallTo (Tail1, "staspidx")           &&
                 (Extra != 0 || !CE_HasLabel (Tail0))      &&
                 !CE_HasLabel (Tail1)) {

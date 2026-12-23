@@ -234,8 +234,12 @@ def main():
         table = ("    CONDES: type = interruptor, label = __INTERRUPTOR_TABLE__,\n"
                  "            count = __INTERRUPTOR_COUNT__, segment = RODATA,\n"
                  "            import = __CALLIRQ__;\n")
+        heap = ("    __ONCE_RUN__:  type = export, "
+                "value = __BSS_RUN__ + __BSS_SIZE__;\n")
         with open(os.path.join(tmp, "sim.cfg"), "w") as f:
-            f.write(cfg.replace("FEATURES {\n", "FEATURES {\n" + table))
+            cfg = cfg.replace("FEATURES {\n", "FEATURES {\n" + table)
+            # The heap starts behind the BSS, see libraries/libc/_heap.s
+            f.write(cfg.replace("SYMBOLS {\n", "SYMBOLS {\n" + heap))
         for check in (check_libc, check_numbers, check_sound):
             name = check.__name__[6:]
             for flags in LEVELS:

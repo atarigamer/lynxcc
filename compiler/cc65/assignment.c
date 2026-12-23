@@ -211,7 +211,7 @@ void Assignment (ExprDesc* Expr)
 
             /* The value of the expression is that of the field */
             ED_MakeRValExpr (Expr);
-            ED_MakeBitField (Expr, BitOffs, BitWidth);
+            ED_MakeBitField (Expr, BitOffs, BitWidth, Expr->BitSigned);
 
         } else {
 

@@ -469,6 +469,147 @@ inherited from the upstream cc65&nbsp;2.19 base this SDK forked from.</div><nav 
   execution test <code>corpus/implicit_convert.c</code>;
   random programs <code>tests/compiler/natural_fuzz.py</code></td>
 </tr>
+<tr>
+<td style="white-space:nowrap">2026-12-23</td>
+<td><code>expr.c</code> (<code>hieOr</code>),<br><code>coptcmp.c</code>, <code>coptneg.c</code></td>
+<td><strong><code>||</code> with an unparenthesised <code>&amp;&amp;</code> behind it</strong>:
+  <code>a&nbsp;==&nbsp;1&nbsp;||&nbsp;b&nbsp;==&nbsp;2&nbsp;&amp;&amp;&nbsp;c&nbsp;==&nbsp;4</code>
+  could come out wrong at <code>-O</code> and above, because the result of the
+  <code>&amp;&amp;</code> was tested a second time with flags that an optimiser
+  step had changed. The second test is no longer generated, and the steps that
+  drop a boolean conversion now check that nothing behind the branch reads its
+  Z flag. A related step (<code>OptCmp9</code>) also lost the carry of a compare
+  that a later addition relied on. Inherited from cc65&nbsp;2.19.</td>
+<td>execution test <code>corpus/logic_mixed.c</code>;<br>random programs <code>tests/compiler/natural_fuzz.py</code><br>upstream commits in <code>tests/compiler/upstream/FIXES.md</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-23</td>
+<td><code>expr.c</code></td>
+<td><strong>A pointer moved by a byte variable</strong>
+  (<code>ptr&nbsp;+=&nbsp;b</code>, <code>ptr&nbsp;-=&nbsp;b</code>) went to the
+  wrong address when <code>b</code> times the element size is over 255: the
+  offset was multiplied in 8 bits. At every optimization level. Inherited from
+  cc65&nbsp;2.19.</td>
+<td>execution test <code>corpus/ptr_offset.c</code><br>upstream commits in <code>tests/compiler/upstream/FIXES.md</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-23</td>
+<td><code>expr.c</code></td>
+<td><strong>The address of a local variable with an index</strong>
+  (<code>(&amp;local)[i]</code>, <code>(&amp;a[2])[i]</code>) used the value of
+  the variable as its address. At every optimization level. Inherited from
+  cc65&nbsp;2.19.</td>
+<td>execution test <code>corpus/addr_index.c</code><br>upstream commits in <code>tests/compiler/upstream/FIXES.md</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-23</td>
+<td><code>coptptrload.c</code> (OptPtrLoad14, OptPtrLoad15),<br><code>coptptrstore.c</code> (OptPtrStore2)</td>
+<td><strong>A constant index behind such an address</strong>, for example
+  <code>(&amp;a[0])[4]&nbsp;=&nbsp;v</code> or
+  <code>(&amp;a[0])[0]--</code> with a local array, wrote to the wrong element or
+  read the pushed pointer instead of the array at <code>-Oi</code> and above.
+  Inherited from cc65&nbsp;2.19.</td>
+<td>execution test <code>corpus/addr_index.c</code>;<br>random programs <code>tests/compiler/natural_fuzz.py</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-23</td>
+<td><code>shiftexpr.c</code></td>
+<td><strong>A shift count with a side effect and a constant value</strong>
+  (<code>x&nbsp;&lt;&lt;&nbsp;(n++,&nbsp;2)</code>) dropped the side effect. At
+  every optimization level. Inherited from cc65&nbsp;2.19.</td>
+<td>execution test <code>corpus/shift_effects.c</code><br>upstream commits in <code>tests/compiler/upstream/FIXES.md</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-23</td>
+<td><code>stdfunc.c</code></td>
+<td><strong><code>strlen</code> of a string literal</strong> with a zero byte in it
+  (<code>strlen&nbsp;("ab\0cd")</code>) gave the size of the literal, and an
+  offset (<code>strlen&nbsp;("abc"&nbsp;+&nbsp;1)</code>) was ignored.
+  <code>strcmp&nbsp;(local,&nbsp;"")</code> with a local array read the second
+  character instead of the first at <code>-Ors</code>. All inherited from
+  cc65&nbsp;2.19.</td>
+<td>execution test <code>corpus/string_literals.c</code><br>upstream commits in <code>tests/compiler/upstream/FIXES.md</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-23</td>
+<td><code>preproc.c</code></td>
+<td><strong>A string that is continued on the next line</strong> with a backslash
+  contained a newline that the source does not have. Inherited from
+  cc65&nbsp;2.19.</td>
+<td>execution test <code>corpus/string_literals.c</code><br>upstream commits in <code>tests/compiler/upstream/FIXES.md</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-23</td>
+<td><code>declare.c</code>, <code>symtab.c</code>,<br><code>loadexpr.c</code>, <code>assignment.c</code></td>
+<td><strong>Bit-fields declared <code>signed</code></strong> were read as unsigned:
+  <code>signed&nbsp;int&nbsp;x&nbsp;:&nbsp;3</code> set to &minus;1 gave 7. A
+  plain <code>int&nbsp;x&nbsp;:&nbsp;3</code> stays unsigned, which ISO&nbsp;C
+  allows. Inherited from cc65&nbsp;2.19.</td>
+<td>execution test <code>corpus/signed_bitfields.c</code>;<br><a href="cc65.html#sect-4">cc65, section 4</a><br>upstream commits in <code>tests/compiler/upstream/FIXES.md</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-23</td>
+<td><code>malloc.s</code>, <code>realloc.c</code></td>
+<td><strong><code>malloc</code> and <code>realloc</code> with a size close to
+  64&nbsp;KB</strong> added the block header, wrapped around to a tiny size and
+  returned a block instead of <code>NULL</code>. Library bug, inherited from
+  cc65&nbsp;2.19.</td>
+<td><code>tests/compiler/library_check.py</code><br>upstream commits in <code>tests/compiler/upstream/FIXES.md</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-23</td>
+<td><code>_printf.s</code></td>
+<td><strong><code>%c</code> with a zero byte</strong> printed nothing and was not
+  counted, so <code>sprintf&nbsp;(b,&nbsp;"a%cb",&nbsp;0)</code> returned 2 instead
+  of 3. Library bug, inherited from cc65&nbsp;2.19.</td>
+<td><code>tests/compiler/library_check.py</code><br>upstream commits in <code>tests/compiler/upstream/FIXES.md</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-23</td>
+<td><code>coptstop.c</code></td>
+<td><strong>A value that was just stored through a pointer and is used
+  again</strong>, as in <code>(p-&gt;x&nbsp;=&nbsp;k)&nbsp;+&nbsp;5</code> with a
+  local <code>k</code>, was read again from the wrong place on the stack at
+  <code>-O</code> and above. Inherited from cc65&nbsp;2.19.</td>
+<td>execution test <code>corpus/stack_operands.c</code>;<br>random programs <code>tests/compiler/natural_fuzz.py</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-23</td>
+<td><code>coptstop.c</code></td>
+<td><strong>The sign of a local variable</strong> could be lost at
+  <code>-O</code> and above when it is used while another operand waits on the
+  stack: <code>(k&nbsp;&gt;&gt;&nbsp;13)&nbsp;^&nbsp;k</code> shifted a negative
+  <code>k</code> as if it were positive in some places. The index register was
+  loaded between the load of the variable and the test of its sign. Inherited
+  from cc65&nbsp;2.19.</td>
+<td>execution test <code>corpus/stack_operands.c</code>;<br>random programs <code>tests/compiler/natural_fuzz.py</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-23</td>
+<td><code>expr.c</code> (<code>typeadjust</code>)</td>
+<td><strong>A <code>long</code> plus or minus a byte at a fixed
+  address</strong> (<code>*(unsigned&nbsp;char*)0xFC00&nbsp;+&nbsp;v</code>)
+  stopped with an internal compiler error. A <code>long</code> plus or minus a
+  constant with code in front of it (<code>v&nbsp;+&nbsp;(f(),&nbsp;5)</code>) got a
+  wrong high word. At every optimization level. Inherited from
+  cc65&nbsp;2.19.</td>
+<td>execution test <code>corpus/stack_operands.c</code>;<br>upstream commits in <code>tests/compiler/upstream/FIXES.md</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-23</td>
+<td><code>compile.c</code>, <code>expr.c</code>,<br><code>function.c</code></td>
+<td><strong>Static arrays declared without a size</strong>
+  (<code>static const int t[];</code>), used, and defined later did not link: the
+  code used a label that was never defined. A C function that
+  <strong>returns a struct</strong> of more than two bytes compiled, but only the
+  first two bytes arrived; it is now an error. Reading a member of a returned
+  struct crashed the compiler for <code>div(a, b).quot</code>, and a
+  <code>char</code> member kept the byte next to it as its high byte, so
+  <code>f().c&nbsp;+&nbsp;1</code> or a test of <code>f().c</code> could be wrong.
+  All are inherited from cc65&nbsp;2.19.</td>
+<td>execution tests <code>corpus/forward_arrays.c</code> and
+  <code>corpus/struct_return.c</code>;<br><code>tests/compiler/accepts.py</code>;<br>upstream commits in <code>tests/compiler/upstream/FIXES.md</code></td>
+</tr>
 </tbody>
 </table></div>
 <h2 id="sect-3">3. Known open bugs</h2>

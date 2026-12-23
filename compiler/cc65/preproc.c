@@ -373,10 +373,22 @@ static void CopyQuotedString (StrBuf* Target)
 
     /* Copy the characters inside the string */
     while (CurC != '\0' && CurC != Quote) {
+        /* A newline in the line is that of a line continuation (see NextLine),
+        ** which does not belong to the string.
+        */
+        if (CurC == '\n') {
+            NextChar ();
+            continue;
+        }
         /* Keep an escaped char */
         if (CurC == '\\') {
             SB_AppendChar (Target, CurC);
-            NextChar ();
+            do {
+                NextChar ();
+            } while (CurC == '\n');
+            if (CurC == '\0') {
+                break;
+            }
         }
         /* Copy the character */
         SB_AppendChar (Target, CurC);

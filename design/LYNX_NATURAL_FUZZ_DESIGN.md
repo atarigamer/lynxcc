@@ -35,6 +35,11 @@ out of range) is avoided: when the interpreter meets it, the generator changes t
 program and starts again. What the standard leaves to the compiler is modelled
 after lynxcc.
 
+Since 2026-12-23 the programs also contain signed bit-fields, `(&a[k])[i]`, mixed
+`&&` and `||` without parentheses, shift counts with side effects, and pointers
+that are moved by bytes over arrays of more than 255 bytes. A seed gives another
+program than before each time the generator changes.
+
 ## 2. Running it
 
 `tests/compiler/natural_fuzz.py` compiles a range of seeds at several levels and
@@ -53,7 +58,8 @@ compiler. Programs too large for a level are counted as skipped.
 ## 3. Library and tool checks
 
 - `tests/compiler/library_check.py` runs library code on `sim65`: C library calls
-  whose output is compared with the host C library, the `cc65.h` arithmetic,
+  whose output is compared with the host C library, `malloc` and `realloc` with
+  sizes close to 64 KB, the `cc65.h` arithmetic,
   decompressors and checksums against precomputed values, and the sound player
   with two tunes at once.
 - `tests/compiler/sp65_check.py` decodes sprites from `sp65` the way Suzy does
@@ -89,7 +95,18 @@ it at every level, including without `-O`.
 | `coptptrstore.c` | `*(c ? p : q) += v` with `q` in zero page | The load of `q` in front of the join was taken for the address of both arms |
 | `coptshift.c` | `(c ? x : a + b) >> 4`, `/ 16U` | The shift behind the join used the carry of the addition as bit 8, also for the other arm |
 | `coptstore.c`, `coptshift.c` | `w = *(u8*)p` where `p` points to the high byte of `w`; `(u16)*q + v` | `OptStore5` wrote the high byte before the load that still needed it, or into the pointer of that load |
+| `expr.c`, `coptcmp.c`, `coptneg.c` | `a == 1 \|\| b == 2 && c == 4` without parentheses | The `&&` result was tested twice, and the boolean conversion before the second test had been removed |
+| `coptcmp.c` | A 16-bit signed compare in front of an addition | `OptCmp9` removed the `asl` whose carry the code behind the branch still used |
+| `expr.c` | `p += b` with a byte `b` | The offset was scaled in 8 bits |
+| `expr.c` | `(&local)[i]` | The value of the variable was taken for its address |
+| `coptptrload.c` | `(&a[0])[0]--` with a local array | `OptPtrLoad14` and `OptPtrLoad15` read through `sp` behind a `pushax`, which moves `sp` |
+| `coptptrstore.c` | `(&a[0])[4] = v` with a local array | `OptPtrStore2` took the offset of the array on the stack for the index and dropped the real one |
+| `coptstop.c` | `(p->x = k) + 5` with a local `k` | The load of `k` was repeated with its old offset although `staxspidx` had moved the stack pointer since |
+| `coptstop.c` | `(k >> 13) ^ k` with a local `k` | `AdjustStackOffset` put a `ldy` between `lda (sp),y` and the `bpl` of the sign extension, which then always branched |
+| `expr.c` | `longVar + (f (), 5)`, `*(u8*)0xFC00 + longVar` | `typeadjust` took an operand that is in a register or in memory for a constant and did not extend it |
+| `stdfunc.c` | `strcmp (local, "")` | A misplaced parenthesis: the stack offset was always 1 |
 | `codeinfo.c` | Runtime helpers | The table did not say that they change `tmp1` or Y |
+| `expr.c` | `f ().c + 1`, `div (a, b).quot` | A `char` member of a struct in A/X kept the byte next to it as its high byte, and a wrong check stopped the compiler for members behind the first. Found by `corpus/struct_return.c`, not by the generator |
 
 Rules for new optimiser steps that follow from these:
 
@@ -109,6 +126,14 @@ Rules for new optimiser steps that follow from these:
   The same goes for a pass that looks back at the instructions in front of the
   first entry: that entry must not have a label then.
   (`coptcmp.c` `OptCmp9` has the same check, no source that needs it is known.)
+- Before a boolean conversion in front of a branch is dropped, ask
+  `BranchFlagsNeeded (S, I)`: the code on either side may test Z again.
+- A `ldy` or `ldx` that is put back behind an instruction changes N and Z. Ask
+  `LoadFlagsNeeded` first, and set the flags again (`ora #$00`) if they are used.
+- `(sp),y` means something else behind `pushax`, `pusha` and every other call that
+  moves the stack pointer. Don't move an access through `sp` over a call.
+- When a pattern ends in `ldy #$00`, check that it is zero. A constant index may be
+  folded into it.
 - Before a store is moved over another access, ask `CE_StoreMayHit (Store, Access)`.
 - `LoadExpr` clears the lazy-conversion flags of the `ExprDesc`. Code that removes
   the load and evaluates the expression again must restore a saved copy.

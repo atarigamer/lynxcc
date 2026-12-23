@@ -49,6 +49,11 @@
 
 
 
+int BranchFlagsNeeded (CodeSeg* S, unsigned I);
+/* Return true if N and Z are evaluated again behind the conditional branch at
+** I, on one of the two paths, before they're set again.
+*/
+
 int LoadFlagsNeeded (CodeSeg* S, unsigned I);
 /* Return true if N and Z are evaluated by the code at I before they're set
 ** again.

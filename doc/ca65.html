@@ -633,6 +633,11 @@ low precedence with version 2.x (where x &gt; 0). The <code>.AND</code> and <cod
 operators are shortcut operators. That is, if the result of the expression is
 already known, after evaluating the left hand side, the right hand side is
 not evaluated.</p>
+<p><code>.NOT</code> (or <code>!</code>) may also follow another operator, as in
+<code>.if .defined(A) .and .not .defined(B)</code>. It applies to everything on
+its right, up to the end of the expression or the closing parenthesis, so
+<code>.not A .or B</code> means <code>.not (A .or B)</code>. Use parentheses,
+as in <code>(.not A) .or B</code>, to limit it.</p>
 <h3 id="sect-5-4">5.4. Constant expressions</h3>
 <p>Sometimes an expression must evaluate to a constant without looking at any
 further input. One such example is the <code><a href="#.IF">.IF</a></code> command
@@ -1238,6 +1243,10 @@ due to the single-pass assembly model.</p>
 <p>The larger addressing overrides can be used to promote a smaller address
 to absolute or far addressing, instead of being automatically fit into
 a smaller addressing type.</p>
+<p>An <code>&amp;</code> with a constant that fits into a byte gives a result
+that fits into a byte, so <code>lda #(sym &gt;&gt; 8) &amp; $ff</code> works for
+an imported symbol. As an address, <code>lda sym &amp; $ff</code> uses zeropage
+addressing. Use <code>lda a:sym &amp; $ff</code> to get absolute addressing.</p>
 <h3 id="sect-8-4">8.4. Memory models</h3>
 <p>The default address size of a segment depends on the memory model used. Since
 labels inherit the address size from the segment they are declared in,

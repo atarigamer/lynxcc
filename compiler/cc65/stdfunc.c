@@ -823,8 +823,9 @@ static void StdFunc_strcmp (FuncDesc* F attribute ((unused)), ExprDesc* Expr)
         */
         if (ED_IsLocLiteral (&Arg2.Expr) &&
             IS_Get (&WritableStrings) == 0 &&
-            GetLiteralSize (Arg2.Expr.LVal) == 1 &&
-            GetLiteralStr (Arg2.Expr.LVal)[0] == '\0') {
+            Arg2.Expr.IVal >= 0 &&
+            Arg2.Expr.IVal < (long) GetLiteralSize (Arg2.Expr.LVal) &&
+            GetLiteralStr (Arg2.Expr.LVal)[Arg2.Expr.IVal] == '\0') {
 
             /* Drop the generated code so we have the first argument in the
             ** primary
@@ -839,7 +840,7 @@ static void StdFunc_strcmp (FuncDesc* F attribute ((unused)), ExprDesc* Expr)
             */
             IsArray = IsTypeArray (Arg1.Type) && ED_IsRVal (&Arg1.Expr);
             if (IsArray && ED_IsLocStack (&Arg1.Expr) &&
-                (Offs = ED_GetStackOffs (&Arg1.Expr, 0) < 256)) {
+                (Offs = ED_GetStackOffs (&Arg1.Expr, 0)) < 256) {
                 /* Drop the generated code */
                 RemoveCode (&Arg1.Load);
 
@@ -1218,10 +1219,14 @@ static void StdFunc_strlen (FuncDesc* F attribute ((unused)), ExprDesc* Expr)
         ** from the literal pool. Otherwise we have to calculate the length
         ** at runtime.
         */
-        if (ED_IsLocLiteral (&Arg) && IS_Get (&WritableStrings) == 0) {
+        if (ED_IsLocLiteral (&Arg) && IS_Get (&WritableStrings) == 0 &&
+            Arg.IVal >= 0 && Arg.IVal < (long) GetLiteralSize (Arg.LVal)) {
 
-            /* Constant string literal */
-            ED_MakeConstAbs (Expr, GetLiteralSize (Arg.LVal) - 1, type_size_t);
+            /* Constant string literal, maybe plus an offset. The string ends
+            ** at the first zero, which may be in the middle of the literal.
+            */
+            ED_MakeConstAbs (Expr, strlen (GetLiteralStr (Arg.LVal) + Arg.IVal),
+                             type_size_t);
 
             /* We don't need the literal any longer */
             ReleaseLiteral (Arg.LVal);

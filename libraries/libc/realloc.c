@@ -44,7 +44,6 @@ void* __fastcall__ realloc (void* block, register size_t size)
     register struct usedblock* b;
     struct usedblock* newblock;
     unsigned oldsize;
-    unsigned newhptr;
 
     /* Check the block parameter */
     if (!block) {
@@ -56,6 +55,11 @@ void* __fastcall__ realloc (void* block, register size_t size)
     if (size == 0) {
         /* Block is not NULL, but size is: free the block */
         free (block);
+        return 0;
+    }
+
+    /* The internal size must not overflow. The old block stays as it is. */
+    if (size > 0xFFFFU - HEAP_ADMIN_SPACE) {
         return 0;
     }
 
@@ -74,11 +78,13 @@ void* __fastcall__ realloc (void* block, register size_t size)
 
     /* Is the block at the current heap top? */
     if (((unsigned) b) + oldsize == ((unsigned) _heapptr)) {
-        /* Check if we've enough memory at the heap top */
-        newhptr = ((unsigned) _heapptr) - oldsize + size;
-        if (newhptr <= ((unsigned) _heapend)) {
+        /* Check if we've enough memory at the heap top. Beware: The new heap
+        ** pointer is above 64K if a huge size is requested, so calculate it
+        ** after the check.
+        */
+        if (size <= ((unsigned) _heapend) - (unsigned) b) {
             /* Ok, there's space enough */
-            _heapptr = (unsigned*) newhptr;
+            _heapptr = (unsigned*) (((unsigned) b) + size);
             b->size = size;
             return block;
         }

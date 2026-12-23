@@ -103,6 +103,62 @@ static int ci (const void* a, const void* b) {
 }
 static jmp_buf jb;
 static INT srt[60];
+/* malloc and realloc with sizes close to 64 KB. The result is only defined for
+** a 16-bit size_t, so the host prints what must come out.
+*/
+static void heap (void) {
+#ifdef __CC65__
+    static const unsigned sizes[] = {
+        65535U, 65534U, 65533U, 65532U, 65531U, 65530U, 65500U, 65280U,
+        65279U, 65000U, 60000U
+    };
+    unsigned char i, k, ok;
+    unsigned char* p;
+    unsigned char* q;
+    unsigned char* top;
+
+    p = malloc (20);
+    for (k = 0; k < 20; ++k)
+        p[k] = k + 1;
+    for (i = 0; i < sizeof (sizes) / sizeof (sizes[0]); ++i) {
+        pn (malloc (sizes[i]) == 0);
+        /* p is the last block on the heap */
+        pn (realloc (p, sizes[i]) == 0);
+        /* And now it is not */
+        q = malloc (10);
+        memset (q, 0xEE, 10);
+        pn (realloc (p, sizes[i]) == 0);
+        for (ok = 1, k = 0; k < 20; ++k)
+            if (p[k] != k + 1)
+                ok = 0;
+        for (k = 0; k < 10; ++k)
+            if (q[k] != 0xEE)
+                ok = 0;
+        free (q);
+        pn (ok);
+    }
+
+    /* The heap still works: grow and shrink at the top and below it */
+    p = realloc (p, 300);
+    for (ok = 1, k = 0; k < 20; ++k)
+        if (p[k] != k + 1)
+            ok = 0;
+    memset (p, 0x55, 300);
+    top = malloc (8);
+    memset (top, 0x66, 8);
+    p = realloc (p, 400);
+    pn (ok && p[0] == 0x55 && p[299] == 0x55 && top[0] == 0x66 && top[7] == 0x66);
+    p = realloc (p, 5);
+    pn (p[4] == 0x55 && top[0] == 0x66);
+    pn (realloc (top, 0) == 0);
+    free (p);
+#else
+    int i;
+    for (i = 0; i < 11 * 4 + 3; ++i)
+        pn (1);
+#endif
+}
+
 int run (void) {
     int i, j;
     INT k;
@@ -286,5 +342,24 @@ int run (void) {
     ln (b);
     sprintf (b, "%.2s|%5s|%-5s|%c|%%", "abc", "de", "fg", 'h');
     ln (b);
+    /* %c with a zero byte counts and writes the byte like any other */
+    memset (b, '#', 12);
+    pn (sprintf (b, "a%cb", 0));
+    for (i = 0; i < 6; ++i)
+        pn (b[i]);
+    memset (b, '#', 12);
+    pn (sprintf (b, "%3c|%-3c|", 0, 0));
+    for (i = 0; i < 10; ++i)
+        pn (b[i]);
+    memset (b, '#', 12);
+    pn (snprintf (b, 3, "%c%c%c%c", 'x', 0, 'y', 'z'));
+    for (i = 0; i < 5; ++i)
+        pn (b[i]);
+    pn (sprintf (b, "%c", 0));
+    pn (sprintf (b, "%5c%d", 'q', 42));
+    ln (b);
+    pn (sprintf (b, "%s|%c|%s", "", 'c', "tail"));
+    ln (b);
+    heap ();
     return 0;
 }

@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
+#
+# This Source Code Form is subject to the terms of the Mozilla Public License,
+# v. 2.0. If a copy of the MPL was not distributed with this file, You can
+# obtain one at https://mozilla.org/MPL/2.0/.
+#
+# Part of the Lynx Game Development SDK (lynxcc). See doc/licenses.html.
+
+"""
+Source that lynxcc must accept, and mistakes that it must report.
+
+Assembler sources are assembled and linked, and the bytes are compared. cc65
+sources that should fail must give the expected message, and not more than that,
+without a crash. Accepted C is executed in the corpus instead
+(corpus/forward_arrays.c, corpus/struct_return.c). The upstream fixes are listed
+in tests/compiler/upstream/FIXES.md.
+
+Usage:  accepts.py
+Exit:   0 pass, 1 fail, 0 with SKIP if the tools are not built.
+"""
+
+import os
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+CC65, CA65, LD65 = (os.path.join(ROOT, "bin", n) for n in ("cc65", "ca65", "ld65"))
+
+CFG = """
+MEMORY { M: file = %O, start = $1234, size = $1000; }
+SEGMENTS { CODE: load = M, type = ro; }
+"""
+
+# The second module
+SYMS = ".export sym, zp\nsym = $5678\nzp = $42\n"
+IMP = ".import sym\n"
+
+# (name, source, bytes)
+ASM = [
+    # An AND with a byte constant fits into a byte (cc65 f64bf76ae, a0280d491)
+    ("high byte and mask", IMP + "lda #(sym >> 8) & $ff", "a9 56"),
+    ("low byte and mask", IMP + "lda #sym & $ff", "a9 78"),
+    ("mask on the left", IMP + "lda #$ff & (sym >> 8)", "a9 56"),
+    ("small mask", IMP + "ldx #(sym >> 4) & $0f\nldy #sym & 1", "a2 07 a0 00"),
+    ("nested masks", IMP + "lda #((sym & $ff00) >> 8) & $f0", "a9 50"),
+    ("mask in .byte", IMP + ".byte sym & $ff, (sym >> 8) & $7f", "78 56"),
+    ("mask in an address", IMP + "lda sym & $fff0", "ad 70 56"),
+    ("word mask of a word", IMP + ".word sym & $0ff0", "70 06"),
+    ("masked local label", "l: lda #(l >> 8) & $ff\n.byte l & $ff", "a9 12 34"),
+    ("label defined later", "lda #(l >> 8) & $ff\nldx #l & $ff\nl:", "a9 12 a2 38"),
+    ("two symbols", IMP + ".import zp\n.word sym & zp", "40 00"),
+    ("zero page symbol", ".importzp zp\nlda zp & $0f", "a5 02"),
+    ("or stays a word", IMP + ".word sym | 1", "79 56"),
+    # .not inside an expression (cc65 c4cd57533)
+    (".not after .and", ".if 1 .and .not 0\n.byte 1\n.endif", "01"),
+    (".not after &&", ".if 1 && !0\n.byte 1\n.else\n.byte 2\n.endif", "01"),
+    (".not after .or", ".if 0 .or .not 1\n.byte 1\n.else\n.byte 2\n.endif", "02"),
+    (".not in front", ".if .not 0\n.byte 1\n.endif", "01"),
+    (".not of a compare", ".byte .not 1 = 2, .not 1 = 1", "01 00"),
+    (".not of a group", ".byte .not (1 .and 0), 1 + (.not 0)", "01 02"),
+    ("double .not", ".byte .not .not 5", "01"),
+    (".not of a symbol", IMP + ".byte .not sym, .not (.not sym)", "00 01"),
+    (".not .defined", "v = 1\n.if .defined (v) && .not .defined (w)\n.byte 1\n.endif", "01"),
+    # Macros: the name is skipped at another place now (cc65 b6ffa4af6)
+    ("macro without arguments", ".macro m\n.byte 1\n.endmacro\nm\nm", "01 01"),
+    ("macro with arguments", ".macro m p1, p2\n.byte p2, p1\n.endmacro\nm 1, 2\nm {3}, 4", "02 01 04 03"),
+    ("empty argument", ".macro m p1, p2\n.ifblank p1\n.byte p2\n.endif\n.endmacro\nm , 2", "02"),
+    ("nested macros", ".macro i p1\n.byte p1\n.endmacro\n.macro o p1\ni p1\ni p1+1\n.endmacro\no 1", "01 02"),
+    ("recursion with an end", ".macro m n\n.if n > 0\n.byte n\nm n-1\n.endif\n.endmacro\nm 3", "03 02 01"),
+    (".define", ".define d 7\n.define e(p1, p2) p1 + p2\n.byte d, e(1, 2), d", "07 03 07"),
+]
+
+# (name, source, message, highest number of lines printed)
+ASM_ERRORS = [
+    ("recursive macro in .struct",
+     ".macro m\n.struct x\nm\n.endstruct\n.endmacro\nm", "Too many nested macro", 5000),
+    ("macro used in itself", ".macro m\nm\n.endmacro\nm", "Too many nested macro", 5000),
+    ("byte out of range", "lda #$1234 & $fff", "Range error", 5),
+    ("word in a byte", IMP + "lda #sym & $fff", "Range error", 5),
+]
+
+STRUCT = "struct S { int a, b; } s;\n"
+T3 = "struct T { char a, b, c; } t;\n"
+RET = "Cannot return a struct or union of %d bytes by value"
+
+# (name, source, message or None if it is accepted, number of errors)
+C = [
+    ("struct definition, 4 bytes", STRUCT + "struct S g (void) { return s; }", RET % 4, 1),
+    ("struct definition, 3 bytes", T3 + "struct T g (void) { return t; }", RET % 3, 1),
+    ("struct call, member", T3 + "struct T g (void);\nint f (void) { return g ().b; }", RET % 3, 1),
+    ("struct call, assigned", T3 + "struct T g (void);\nvoid f (void) { t = g (); }", RET % 3, 1),
+    ("struct call, ignored", T3 + "struct T g (void);\nvoid f (void) { g (); }", RET % 3, 1),
+    ("struct call, pointer", T3 + "struct T (*p) (void);\nint f (void) { return p ().a; }", RET % 3, 1),
+    ("struct call, large", "struct T { char c[300]; };\nstruct T g (void);\nchar f (void) { return g ().c[5]; }", RET % 300, 1),
+    ("union definition", "union U { long l; char c; } u;\nunion U g (void) { return u; }", RET % 4, 1),
+    ("array in a returned struct", "struct T { char c[2]; };\nstruct T g (void);\nchar f (void) { return g ().c[1]; }",
+     "Cannot use an array in a struct returned by value", None),
+    ("struct declaration only", T3 + "struct T g (void);\nint f (void) { return t.a; }", None, 0),
+    ("struct pointer return", STRUCT + "struct S* g (void) { return &s; }\nint f (void) { return g ()->b; }", None, 0),
+    ("struct definition, 2 bytes", "struct T { char a, b; } t;\nstruct T g (void) { return t; }", None, 0),
+    ("struct call, 4 bytes", STRUCT + "struct S g (void);\nint f (void) { s = g (); g (); return g ().a; }", None, 0),
+    ("member of div()", "#include <stdlib.h>\nint f (int a, int b) { return div (a, b).quot + div (a, b).rem; }", None, 0),
+]
+
+
+def run(args, tmp):
+    r = subprocess.run(args, cwd=tmp, capture_output=True, timeout=60,
+                       env=dict(os.environ, CC65_HOME=ROOT))
+    return r.returncode, (r.stdout + r.stderr).decode("latin1")
+
+
+def put(tmp, name, text):
+    with open(os.path.join(tmp, name), "w") as f:
+        f.write(text + "\n")
+
+
+def check_asm(tmp, source, expected):
+    put(tmp, "t.s", source)
+    for args in ([CA65, "-o", "t.o", "t.s"],
+                 [LD65, "-C", "t.cfg", "-o", "t.bin", "t.o", "syms.o"]):
+        code, out = run(args, tmp)
+        if code:
+            return out.strip()[:200]
+    with open(os.path.join(tmp, "t.bin"), "rb") as f:
+        got = f.read().hex(" ")
+    return None if got == expected else f"got {got}, expected {expected}"
+
+
+def check_error(tmp, args, message, errors=None, lines=None):
+    """message is None if the source must be accepted"""
+    code, out = run(args, tmp)
+    if message is None:
+        return out.strip()[:200] if code else None
+    if code != 1 or message not in out:
+        return f"exit code {code}, no error '{message}': {out.strip()[:200]}"
+    if "Check failed" in out or "Internal" in out:
+        return "the compiler crashed"
+    if errors is not None and out.count("Error:") != errors:
+        return f"{out.count('Error:')} errors instead of {errors}: {out.strip()[:300]}"
+    if lines is not None and out.count("\n") > lines:
+        return f"{out.count(chr(10))} lines of messages"
+    return None
+
+
+def main():
+    if not all(map(os.path.exists, (CC65, CA65, LD65))):
+        print("accepts: SKIP (toolchain not built)")
+        return 0
+    results = []
+    with tempfile.TemporaryDirectory() as tmp:
+        put(tmp, "t.cfg", CFG)
+        put(tmp, "syms.s", SYMS)
+        subprocess.run([CA65, "-o", "syms.o", "syms.s"], cwd=tmp, check=True)
+        for name, source, expected in ASM:
+            results.append((name, check_asm(tmp, source, expected)))
+        for name, source, message, lines in ASM_ERRORS:
+            put(tmp, "t.s", source)
+            results.append((name, check_error(tmp, [CA65, "-o", "t.o", "t.s"],
+                                              message, lines=lines)))
+        for name, source, message, errors in C:
+            put(tmp, "t.c", source)
+            for level in ([], ["-Ors"]):
+                results.append((name, check_error(tmp, [CC65, *level, "-I", os.path.join(ROOT, "include"), "-o", "t.out", "t.c"],
+                                                  message, errors=errors)))
+    failed = [(name, why) for name, why in results if why]
+    for name, why in failed:
+        print(f"FAIL {name}: {why}")
+    print(f"accepts: {len(results)} checks, {len(failed)} failures")
+    return failed != []
+
+
+if __name__ == "__main__":
+    sys.exit(main())

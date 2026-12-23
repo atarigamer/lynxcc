@@ -106,6 +106,16 @@ static void DoConversion (ExprDesc* Expr, const Type* NewType)
 
             /* Value is now in primary and an rvalue */
             ED_MakeRValExpr (Expr);
+
+        } else if (ED_IsBitField (Expr) && NewSize == SIZEOF_CHAR &&
+                   (Expr->BitSigned || Expr->BitWidth >= CHAR_BITS)) {
+
+            /* The value of the field is an int in the primary. Its high byte
+            ** is not that of the char, so make the char from the low byte.
+            */
+            LoadExpr (CF_NONE, Expr);
+            ED_MakeRValExpr (Expr);
+            Expr->Flags |= E_NEED_EXT;
         }
 
     } else if (ED_IsLocAbs (Expr)) {

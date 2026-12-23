@@ -124,6 +124,7 @@ struct ExprDesc {
     /* Bit field stuff */
     unsigned            BitOffs;        /* Bit offset for bit fields */
     unsigned            BitWidth;       /* Bit width for bit fields */
+    int                 BitSigned;      /* True if a bit field is signed */
 
     /* Start and end of generated code */
     CodeMark            Start;
@@ -287,7 +288,8 @@ INLINE int ED_IsBitField (const ExprDesc* Expr)
 #  define ED_IsBitField(Expr)   (((Expr)->Flags & E_BITFIELD) != 0)
 #endif
 
-void ED_MakeBitField (ExprDesc* Expr, unsigned BitOffs, unsigned BitWidth);
+void ED_MakeBitField (ExprDesc* Expr, unsigned BitOffs, unsigned BitWidth,
+                      int BitSigned);
 /* Make this expression a bit field expression */
 
 #if defined(HAVE_INLINE)
