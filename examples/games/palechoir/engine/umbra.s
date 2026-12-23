@@ -24,6 +24,10 @@
         .export _um_map, _um_secf, _um_secc, _um_secff, _um_seccf
         .export _um_seclo, _um_secup, _um_secdk
         .export _um_texlo, _um_texhi, _um_flatlo, _um_flathi
+        .ifdef  UM_STREAM
+        .export _um_texuse, _um_now
+        .import um_miss
+        .endif
         .export _um_bgfloor, _um_bgceil, _um_zb, _um_pool, _um_nstrips
         .export _um_chain, _um_tail
 
@@ -125,6 +129,10 @@ _um_zb:         .res NCOL       ; distance of the closing wall, 1/8 cell
 _um_chain:      .res 2          ; last backdrop SCB (in), first strip follows
 _um_tail:       .res 2          ; first overlay SCB
 _um_nstrips:    .res 1
+        .ifdef  UM_STREAM
+_um_now:        .res 1          ; number of this frame
+_um_texuse:     .res 16         ; frame in which each texture was last drawn
+        .endif
 
 r_axl:  .res NCOL               ; per-column ray cache: |dir|, step
 r_axh:  .res NCOL
@@ -449,6 +457,9 @@ _um_cast:
         lda     #>_um_pool
         sta     scb+1
         stz     _um_nstrips
+        .ifdef  UM_STREAM
+        inc     _um_now
+        .endif
 
         lda     _um_py+1        ; start cell = y * 32 + x
         lsr     a
@@ -1112,11 +1123,29 @@ fillceil:
         bra     flatstrip
 
 ; texcol - texture A, at the hit point of the current ray -> cp.
+; Assembled with -D UM_STREAM, a texture whose um_texhi is 0 is not in memory:
+; um_miss (X = texture) then has to provide it, and returns its address in Y
+; (low) and A (high). It must keep X, and may use no zero page of the engine.
 texcol: tax
+        .ifdef  UM_STREAM
+        lda     _um_texhi,x
+        bne     @in
+        jsr     um_miss
+        sta     tp+1
+        sty     tp
+        bra     @go
+@in:    sta     tp+1
+        lda     _um_now
+        sta     _um_texuse,x
+        lda     _um_texlo,x
+        sta     tp
+@go:
+        .else
         lda     _um_texlo,x
         sta     tp
         lda     _um_texhi,x
         sta     tp+1
+        .endif
         ldx     col
         lda     side
         bne     @ys

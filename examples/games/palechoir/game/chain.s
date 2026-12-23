@@ -17,7 +17,7 @@
         .include "lynx/extzp.inc"
         .import popax
         .import __CHAIN_LOAD__, __CHAIN_RUN__, __CHAIN_SIZE__
-        .export _cart_open, _cart_read, _cart_exec, _cart_init
+        .export _cart_open, _cart_read, _cart_exec, _cart_init, block
 
 DIR     = $CB
 
@@ -101,7 +101,7 @@ byte:   lda     RCART0
         bne     done
         inc     _FileBlockByte+1
         bne     done
-block:  pha                             ; shift _FileCurrBlock into the cart
+block:  pha                             ; go to _FileCurrBlock; keeps A, X, Y
         phx
         phy
         lda     __iodat

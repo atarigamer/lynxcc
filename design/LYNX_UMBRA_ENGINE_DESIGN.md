@@ -63,9 +63,11 @@ back to full detail once the view has been simple (84 strips) for 20 frames.
 ### Speed
 
 Sampled from 24 random places in each level on the test bench (section 6), with
-the whole game running: median 12-14 frames a second, 6-8 at worst, 16-20 at
-best. About half of the sampled views were in low detail. Of a frame, Suzy takes
-some 12 ms and the rest is the CPU: the caster, then building the chain.
+the whole game running and artwork streaming from the cart: median 10-12 frames a
+second, 8 at worst, 16-20 at best. About half of the sampled views were in low
+detail. Of a frame, Suzy takes some 12 ms and the rest is the CPU: the caster,
+then building the chain. Reading from the cart costs some 2.6 ms per object, and
+7% of the time while the player keeps turning in a busy room.
 
 ## 3. Hardware notes
 
@@ -84,7 +86,7 @@ Both programs are linked with `exe.cfg` as raw images.
 | `$0100-$017F` | small tables in the unused half of the CPU stack page |
 | `$0200-$71DD` | program and variables |
 | `$71DE-$885F` | sprite pool; start-up code, and the overlay at `$7460`, share it |
-| `$8860-$BDB7` | arena: the level's sprites, textures and song, or a picture |
+| `$8860-$BDB7` | arena: the level's sky, flats and song, then the artwork cache; or a picture |
 | `$BDB8-$BDF7` | `struct state`, which survives a change of program |
 | `$BDF8-$BEB7` | cart reader, resident so that one program can load the other |
 | `$BEB8-$C037` | C stack |
@@ -100,10 +102,37 @@ code when code and data share a segment. The linker names the overlay file after
 the program (`game.bin.ovl`): with a fixed name, linking the front end would
 overwrite the game's overlay with an empty one.
 
+### Artwork streamed from the cart
+
+Enemy frames, wall textures, weapons in the hand and faces stay on the cart until
+they are first seen (`game/stream.s`). Memory holds 21-23 cache cells of 552
+bytes, against 124 objects in the bank, so a level may use every kind of enemy
+and 16 wall textures.
+
+- *The bank* (`gen/bank.bin`) starts on a cart block, and no object crosses a
+  block. Reading one is therefore a seek and a tight loop with no block checks.
+  `game/bank.inc` holds each object's block and offset, two bytes in all.
+- *Billboards* take one cell. `frame (object)` returns the address, reading it on
+  a miss.
+- *Textures* take an even cell and the next. The cart has only their pens (513
+  bytes); the reader builds the column directory and 16 Suzy columns from them.
+  Columns 16-31 must mirror or repeat the first 16, and the packer checks it.
+- *The engine's side*: assembled with `UM_STREAM`, `texcol` calls `um_miss` for a
+  texture whose `um_texhi` is 0, in the middle of the cast, so nothing pops in.
+  Without `UM_STREAM` the engine needs no cache and all textures must be loaded.
+- *Eviction* takes the cell unused for longest, but never one used in this frame,
+  because the sprite chain points into it. When every cell is in use, an enemy is
+  shown in a similar frame that is present, and a wall in another texture.
+  `st_full` counts these cases and `st_lost` the enemies not drawn at all; the
+  samples above gave 20 of the first, all in level 4, and none of the second.
+- *Weapon and face* have fixed buffers of their own, read when they change.
+
+Reads happen only while Suzy is idle: `gfx_sprite` returns when it has finished.
+
 ## 5. The game
 
-The cart holds a directory (`cart.s`) of 13 files: the front end, the game, five
-levels, five pictures and the overlay. The programs start each other through
+The cart holds a directory (`cart.s`) of 14 files: the front end, the game, five
+levels, five pictures, the overlay and the artwork bank. It uses 138 KB of 256. The programs start each other through
 `cart_exec` and talk through `struct state`.
 
 Levels are written in Python (`tools/levels.py`). The packer walks each with the
@@ -121,9 +150,8 @@ profile by symbol. Its timing is approximate. `tools/autoplay.py` plays on it: i
 finds paths with the live sector heights, fights, and collects.
 
 Results on the test bench: made invulnerable, the player finishes every level with
-every enemy, relic and secret. On Novice without help it won 13 of 15 runs, each
-level at least twice. On Vigil it wins levels 1, 2, 4 and 5 some of the time; level
-3 has beaten it in every recent run. It fights plainly and does not take cover, so
+every enemy, relic and secret. On Novice without help it won 19 of 20 runs. On
+Vigil it won 8 of 15: every level but the fourth at least once. It fights plainly and does not take cover, so
 read this as "can be finished", not as a measure of difficulty.
 
 The player also found a pocket in level 3 between a dais and two braziers with no

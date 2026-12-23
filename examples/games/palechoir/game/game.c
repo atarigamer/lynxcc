@@ -62,25 +62,28 @@ enum { O_FLASH, O_GUN, O_AIM, O_EDGE, O_BAR, O_WELL1, O_WELL2, O_WELL3, O_FACE,
        O_WICON, O_KEY, O_RELIC, O_COUNT };
 extern SCB_REHV_PAL hud[O_COUNT];
 
+/* The weapon in hand and the face are read from the cart when they change */
+static unsigned char gun_buf[GUN_MAX], face_buf[FACE_MAX];
+static unsigned char gun_is, face_is;
+
 SCB_REHV_PAL hud[O_COUNT] = {
     SPR (&hud[O_GUN],   ov_wp_flash,    66,  28, 0x0100, 0x0100, PENS),
-    SPR (&hud[O_AIM],   ov_wp_pistol,   66,  50, 0x0100, 0x0100, PENS),
+    SPR (&hud[O_AIM],   gun_buf,        66,  50, 0x0100, 0x0100, PENS),
     SPR (&hud[O_EDGE],  dot,            80,  42, 0x0100, 0x0100, { 0x0C }),
     SPR (&hud[O_BAR],   dot,            0,   84, 0xA000, 0x0100, { 0x09 }),
     SPR (&hud[O_WELL1], dot,            0,   85, 0xA000, 0x1100, { 0x03 }),
     SPR (&hud[O_WELL2], dot,            24,  87, 0x2100, 0x0D00, { 0x01 }),
     SPR (&hud[O_WELL3], dot,            66,  87, 0x3400, 0x0D00, { 0x01 }),
     SPR (&hud[O_FACE],  dot,            122, 87, 0x2400, 0x0D00, { 0x01 }),
-    SPR (&hud[O_WICON], ov_face_ok,     4,   85, 0x0100, 0x0100, PENS),
+    SPR (&hud[O_WICON], face_buf,       4,   85, 0x0100, 0x0100, PENS),
     { BPP_3 | TYPE_NORMAL, PACKED | REHV, NO_COLLIDE, (char*)&hud[O_KEY], 0,
       70, 88, 0x0100, 0x0100, PENS3 },
     SPR (&hud[O_RELIC], ov_it_key,      106, 87, 0x00A0, 0x00A0, PENS),
     SPR (0,             ov_it_relic,    125, 88, 0x00B0, 0x00B0, PENS)
 };
 
-static unsigned char* const gun[3]   = { (unsigned char*)ov_wp_pistol, (unsigned char*)ov_wp_smg, (unsigned char*)ov_wp_thur };
 static const unsigned char gunx[3]   = { 80 - 8, 80 - 17, 80 - 21 };
-static const unsigned char guny[3]   = { 86 - OV_WP_PISTOL_H, 86 - OV_WP_SMG_H, 88 - OV_WP_THUR_H };
+static const unsigned char guny[3]   = { 86 - GUN1_H, 86 - GUN2_H, 88 - GUN3_H };
 static const unsigned char flashx[3] = { 66, 66, 66 };
 
 /* First overlay sprite of this frame */
@@ -88,12 +91,16 @@ static void* hud_update (void)
 {
     static unsigned char w;
     static signed char sway;
-    static unsigned char* f;
+    static unsigned char f;
 
-    f = (unsigned char*)ov_face_ok;
-    if (god) f = (unsigned char*)ov_face_god;
-    else if (flash_red > 8 || STATE.health < 25) f = (unsigned char*)ov_face_hurt;
-    hud[O_FACE].data = f;
+    if (god) f = 7;
+    else if (flash_red > 8) f = 6;
+    else {                              /* she looks about, and bleeds */
+        f = second & 7;
+        f = f == 2 ? 1 : f == 5 ? 2 : 0;
+        if (STATE.health < 50) f += 3;
+    }
+    if (f != face_is) { face_is = f; fetch (face_buf, B_FACE + f); }
 
     w = STATE.weapon;
     hud[O_WICON].data = (unsigned char*)(w == 2 ? it_thur : it_smg) + 4;
@@ -101,9 +108,10 @@ static void* hud_update (void)
     hud[O_KEY].sprctl1 = haskey ? PACKED | REHV : PACKED | REHV | SKIP;
     hud[O_AIM].sprctl1 = over ? LITERAL | REHV | SKIP : LITERAL | REHV;
     sway = um_sin (bobs >> 1) >> 6;
-    hud[O_GUN].data = gun[w];
+    f = w + w + (muzzle != 0);
+    if (f != gun_is) { gun_is = f; fetch (gun_buf, B_GUN + f); }
     hud[O_GUN].hpos = gunx[w] + sway;
-    hud[O_GUN].vpos = guny[w] + (sway > 0 ? sway : -sway) + wdrop + (muzzle ? 3 : 0)
+    hud[O_GUN].vpos = guny[w] + (sway > 0 ? sway : -sway) + wdrop
                     + (over == OVER_DEAD ? 60 : 0);
     if (muzzle > 1) {
         hud[O_FLASH].hpos = flashx[w];
@@ -124,7 +132,7 @@ static void hud_numbers (void)
     text_y = 90;
     text_pen = 14;
     figure (26, STATE.health);
-    if (STATE.weapon == 2) figure (79, STATE.rockets);
+    if (STATE.weapon == 2) figure (90, STATE.rockets);
     figure (128, STATE.relics);
 }
 
@@ -282,6 +290,7 @@ static unsigned char play (void)
     au_song (0);
     overlay ();
     ov_start ();
+    gun_is = face_is = 255;
     lowdet = 0;
     gfx_clear ();                       /* nothing to see until the first frame */
     gfx_updatedisplay ();

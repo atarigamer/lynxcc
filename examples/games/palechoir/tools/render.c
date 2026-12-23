@@ -171,7 +171,8 @@ static void acolyte (double st, int arm)
         cap (v3 (0.15, 0.64, 0), v3 (0.06, gy - 0.03, gz), 0.05, 0.04, 0.5);
         ell (v3 (-0.11, gy, gz * 0.8), v3 (0.035, 0.035, 0.035), 0.8);
         if (arm) cyl (v3 (-0.06, gy + 0.02, 0.05), v3 (-0.05, gy + 0.02, 0.55), 0.028, 0.14);
-        else { cyl (v3 (-0.20, 0.44, 0.17), v3 (0.24, 0.62, 0.21), 0.026, 0.14); box (v3 (-0.12, 0.45, 0.18), v3 (0.07, 0.035, 0.022), 0.01, 0.35); }
+        if (arm == 3) { ell (v3 (-0.05, gy + 0.02, 0.60), v3 (0.11, 0.11, 0.08), 1)->glow = 1.0; cap (v3 (-0.05, gy + 0.02, 0.6), v3 (-0.05, gy + 0.19, 0.6), 0.03, 0.004, 1)->glow = 0.8; cap (v3 (-0.05, gy + 0.02, 0.6), v3 (-0.20, gy - 0.05, 0.6), 0.03, 0.004, 1)->glow = 0.8; cap (v3 (-0.05, gy + 0.02, 0.6), v3 (0.10, gy - 0.05, 0.6), 0.03, 0.004, 1)->glow = 0.8; }
+        if (!arm) { cyl (v3 (-0.20, 0.44, 0.17), v3 (0.24, 0.62, 0.21), 0.026, 0.14); box (v3 (-0.12, 0.45, 0.18), v3 (0.07, 0.035, 0.022), 0.01, 0.35); }
     }
 }
 static void penitent (double st, int arm)
@@ -194,6 +195,11 @@ static void penitent (double st, int arm)
         cap (v3 (0.14, 0.68, lean), v3 (0.22, 0.88, 0.14), 0.045, 0.035, 0.75);
         cap (v3 (-0.24, 0.86, 0.12), v3 (-0.10, 0.98, 0.40), 0.022, 0.006, 1.0);
         cap (v3 (0.22, 0.88, 0.14), v3 (0.09, 0.99, 0.42), 0.022, 0.006, 1.0);
+    } else if (arm == 3) {                                                                    /* the claws come down */
+        cap (v3 (-0.14, 0.68, lean), v3 (-0.13, 0.52, 0.30), 0.045, 0.035, 0.75);
+        cap (v3 (0.14, 0.68, lean), v3 (0.13, 0.50, 0.30), 0.045, 0.035, 0.75);
+        cap (v3 (-0.13, 0.52, 0.30), v3 (0.03, 0.34, 0.48), 0.028, 0.006, 1.0);
+        cap (v3 (0.13, 0.50, 0.30), v3 (-0.05, 0.30, 0.50), 0.028, 0.006, 1.0);
     } else {
         double d = arm == 2 ? 0.25 : 0.06 * st;
         cap (v3 (-0.14, 0.68, lean), v3 (-0.23, 0.50 + d, 0.06 - d), 0.045, 0.035, 0.75);
@@ -223,6 +229,11 @@ static void warden (double st, int arm)
         cap (v3 (-0.25, 0.68, lean), v3 (-0.17, 0.60, 0.28), 0.065, 0.05, 0.45);
         cap (v3 (0.25, 0.68, lean), v3 (0.17, 0.60, 0.28), 0.065, 0.05, 0.45);
         ell (v3 (0, 0.60, 0.36), v3 (0.10, 0.10, 0.10), 1)->glow = 1.0;                       /* gathering fire */
+    } else if (arm == 3) {                                                                    /* thrown */
+        cap (v3 (-0.25, 0.68, lean), v3 (-0.13, 0.70, 0.34), 0.065, 0.05, 0.45);
+        cap (v3 (0.25, 0.68, lean), v3 (0.13, 0.70, 0.34), 0.065, 0.05, 0.45);
+        ell (v3 (-0.13, 0.71, 0.40), v3 (0.055, 0.055, 0.055), 1)->glow = 0.7;
+        ell (v3 (0.13, 0.71, 0.40), v3 (0.055, 0.055, 0.055), 1)->glow = 0.7;
     } else {
         double d = arm == 2 ? 0.16 : 0;
         cap (v3 (-0.27, 0.68, lean), v3 (-0.29, 0.44 + d, 0.07 + 0.08 * st), 0.065, 0.05, 0.45);
@@ -250,6 +261,11 @@ static void cantor (double st, int arm)
         cap (v3 (0.15, 0.64, 0), v3 (0.34, 0.80, 0.08), 0.06, 0.05, 0.42);
         ell (v3 (-0.36, 0.86, 0.10), v3 (0.07, 0.07, 0.07), 1)->glow = 1.0;
         ell (v3 (0.36, 0.86, 0.10), v3 (0.07, 0.07, 0.07), 1)->glow = 1.0;
+    } else if (arm == 3) {
+        cap (v3 (-0.15, 0.64, 0), v3 (-0.22, 0.60, 0.34), 0.06, 0.05, 0.42);
+        cap (v3 (0.15, 0.64, 0), v3 (0.22, 0.60, 0.34), 0.06, 0.05, 0.42);
+        ell (v3 (-0.22, 0.60, 0.42), v3 (0.045, 0.05, 0.045), 1)->glow = 0.8;
+        ell (v3 (0.22, 0.60, 0.42), v3 (0.045, 0.05, 0.045), 1)->glow = 0.8;
     } else {
         cap (v3 (-0.15, 0.64, 0), v3 (-0.27, 0.42, 0.10), 0.06, 0.07, 0.42);
         cap (v3 (0.15, 0.64, 0), v3 (0.27, 0.42 + 0.05 * st, 0.10), 0.06, 0.07, 0.42);
@@ -269,16 +285,22 @@ static void topple (double a, double sink)
         P[i].glow = 0;
     }
 }
+/* seen from the front a stride hardly shows: raise the foot, sway the body */
+static void lift (int second, double st)
+{
+    int i, foot = st > 0 ? 0 : second; double up = st == 0 ? 0 : 0.09;
+    for (i = 2 * second; i < np; i++) { P[i].a.x += st * 0.018; if (P[i].k == CAP || P[i].k == CYL) P[i].b.x += st * 0.018; }
+    P[foot].a.y += up; if (second == 2) { P[foot + 1].a.y += up; if (P[foot + 1].k == CAP) P[foot + 1].b.y += up * 0.4; }
+}
 static void actor (const char *id, void (*f)(double, int), int w, int h, double wx, double wy)
 {
-    char n[64]; int i; static const char *vw[3] = { "f", "s", "b" }; double an[3] = { 0, M_PI / 2, M_PI };
-    for (i = 0; i < 3; i++) {
-        f (1, 0); sprintf (n, "%s_%s1", id, vw[i]); figure (n, an[i], w, h, wx, wy);
-        f (-1, 0); sprintf (n, "%s_%s2", id, vw[i]); figure (n, an[i], w, h, wx, wy);
-    }
-    f (0.3, 1); sprintf (n, "%s_atk", id); figure (n, 0, w, h, wx, wy);
+    /* five views (the other three are mirrored) of three steps; aim, fire, hit; falling, dead */
+    char n[64]; int i, k; static const char *vw = "fdseb"; static const double st[3] = { 1, 0, -1 };
+    for (i = 0; i < 5; i++) for (k = 0; k < 3; k++) { f (st[k], 0); if (f != cantor) lift (f == warden ? 1 : 2, st[k]); sprintf (n, "%s_%c%d", id, vw[i], k + 1); figure (n, i * M_PI / 4, w, h, wx, wy); }
+    f (0.3, 1); sprintf (n, "%s_aim", id); figure (n, 0, w, h, wx, wy);
+    f (0.3, 3); sprintf (n, "%s_fire", id); figure (n, 0, w, h, wx, wy);
     f (0.3, 2); sprintf (n, "%s_hit", id); figure (n, 0, w, h, wx, wy);
-    f (0.3, 2); topple (0.75, 0.05); sprintf (n, "%s_die", id); figure (n, 0, w + 8, h, wx * (w + 8) / w, wy);
+    for (i = 1; i < 4; i++) { f (0.3, 2); topple (i * 0.36, 0.05 * i / 2 - (i == 3 ? 0.04 : 0)); sprintf (n, "%s_die%d", id, i); figure (n, 0, w + 8, h, wx * (w + 8) / w, wy); }
     f (0.3, 2); topple (1.5, -0.08); sprintf (n, "%s_dead", id); figure (n, 0, w + 12, h * 2 / 5, wx * (w + 12) / w, wy * 2 / 5);
 }
 
@@ -336,25 +358,36 @@ static void hand (double x, double y, double z) /* gloved fist round a grip */
     ell (v3 (x, y, z), v3 (0.10, 0.11, 0.10), 0.55);
     for (i = 0; i < 4; i++) cap (v3 (x - 0.09, y + 0.07 - i * 0.05, z + 0.04), v3 (x + 0.04, y + 0.08 - i * 0.05, z + 0.10), 0.028, 0.028, 0.65);
 }
-static void weapons (void)
+/* recoil: everything moves down, and the front part back into the hand */
+static void kick (double k, int f)
 {
-    GAIN = 0.95; persp = 4;
+    int i; if (!f) return;
+    for (i = 0; i < np; i++) { P[i].a.y -= k; if (P[i].k == CAP || P[i].k == CYL) P[i].b.y -= k; if (P[i].a.y > 0.5) { P[i].a.x += 0.03; if (P[i].k == CAP || P[i].k == CYL) P[i].b.x += 0.03; } }
+}
+static void weapon_set (int f)          /* f = 1: firing, thrown back by it */
+{
+    double k = f * 0.05;
     /* seen from behind and above: muzzle up the screen, tilted away */
     np = 0; box (v3 (-0.02, 0.66, 0.02), v3 (0.060, 0.24, 0.07), 0.02, 0.50); box (v3 (-0.02, 0.86, 0.09), v3 (0.012, 0.03, 0.03), 0.004, 0.95); box (v3 (-0.02, 0.48, 0.10), v3 (0.035, 0.02, 0.02), 0.004, 0.95);
     cyl (v3 (-0.02, 0.86, 0.0), v3 (-0.02, 0.95, -0.02), 0.035, 0.15); box (v3 (0.02, 0.46, 0.12), v3 (0.05, 0.06, 0.05), 0.02, 0.2);
-    hand (0.02, 0.36, 0.14); figure ("wp_pistol", 0, 34, 46, 0.72, 0.98);
+    hand (0.02, 0.36, 0.14); kick (k, f); figure (f ? "wp_pistol2" : "wp_pistol1", 0, 34, 46, 0.72, 0.98);
     np = 0; cyl (v3 (-0.04, 0.55, 0), v3 (-0.04, 1.02, -0.02), 0.045, 0.30); { int i; for (i = 0; i < 5; i++) cyl (v3 (-0.04, 0.66 + i * 0.07, 0), v3 (-0.04, 0.69 + i * 0.07, 0), 0.066, 0.60); }
     box (v3 (-0.03, 0.46, 0.05), v3 (0.085, 0.17, 0.09), 0.02, 0.50); box (v3 (-0.17, 0.46, 0.05), v3 (0.08, 0.045, 0.04), 0.01, 0.75); box (v3 (-0.03, 0.62, 0.14), v3 (0.014, 0.03, 0.03), 0.004, 0.95);
-    hand (0.05, 0.28, 0.16); figure ("wp_smg", 0, 40, 48, 0.80, 1.04);
-    np = 0; cyl (v3 (-0.02, 0.10, 0), v3 (-0.02, 0.74, 0), 0.13, 0.42); cap (v3 (-0.02, 0.76, 0), v3 (-0.02, 0.90, 0), 0.15, 0.21, 0.68); ell (v3 (-0.02, 0.965, 0.03), v3 (0.17, 0.07, 0.17), 0.04)->sm = 0;
+    hand (0.05, 0.28, 0.16); kick (k, f); figure (f ? "wp_smg2" : "wp_smg1", 0, 40, 48, 0.80, 1.04);
+    np = 0; cyl (v3 (-0.02, 0.10, 0), v3 (-0.02, 0.74, 0), 0.13, 0.42); cap (v3 (-0.02, 0.76, 0), v3 (-0.02, 0.90, 0), 0.15, 0.21, 0.68); ell (v3 (-0.02, 0.965, 0.03), v3 (0.17, 0.07, 0.17), 0.04)->sm = 0; if (f) P[np - 1].glow = 1;
     { int i; for (i = 0; i < 3; i++) torus (v3 (-0.02, 0.28 + i * 0.17, 0.115), 0.045, 0.014, 0.95)->sm = 0; for (i = 0; i < 4; i++) cyl (v3 (-0.02, 0.19 + i * 0.17, 0), v3 (-0.02, 0.215 + i * 0.17, 0), 0.142, 0.75)->sm = 0; }
-    hand (0.17, 0.30, 0.14); figure ("wp_thur", 0, 44, 50, 0.90, 1.05);
+    hand (0.17, 0.30, 0.14); kick (k, f); figure (f ? "wp_thur2" : "wp_thur1", 0, 44, 50, 0.90, 1.05);
+}
+static void weapons (void)
+{
+    GAIN = 0.95; persp = 4;
+    weapon_set (0); weapon_set (1);
     np = 0; { int i; ell (v3 (0, 0.30, 0), v3 (0.13, 0.13, 0.1), 1)->glow = 1; for (i = 0; i < 9; i++) { double a = i * M_PI * 2 / 9 + 0.2, l = i & 1 ? 0.30 : 0.19; cap (v3 (0, 0.30, 0), v3 (l * cos (a), 0.30 + l * sin (a), 0), 0.055, 0.004, 1)->glow = 0.75; } }
     figure ("wp_flash", 0, 28, 28, 0.60, 0.60);
     persp = 0; GAIN = 1;
 }
 /* the player: Sister-Captain, short hair, scar, eyepatch */
-static void face (const char *n, int hurt, double look, int god)
+static void face (const char *n, int hurt, double look, int god, int blood)
 {
     np = 0; noisy = 0.03;
     cap (v3 (0, 0.10, -0.05), v3 (0, 0.26, 0), 0.16, 0.13, 0.65); cap (v3 (-0.40, 0.02, -0.1), v3 (0.40, 0.02, -0.1), 0.14, 0.14, 0.22);
@@ -364,7 +397,7 @@ static void face (const char *n, int hurt, double look, int god)
     ell (v3 (0.10 + look * 0.10, 0.58, 0.20), v3 (0.075, 0.055, 0.05), 0.05)->sm = 0; cap (v3 (-0.20, 0.72, 0.16), v3 (0.2, 0.60, 0.17), 0.014, 0.014, 0.05)->sm = 0;
     if (god) { P[np - 3].glow = 1; P[np - 2].glow = 1; }
     ell (v3 (look * 0.08, 0.37, 0.205), v3 (hurt ? 0.07 : 0.075, hurt ? 0.045 : 0.014, 0.03), 0.10)->sm = 0;
-    if (hurt) { cap (v3 (-0.17, 0.52, 0.19), v3 (-0.11, 0.34, 0.20), 0.016, 0.022, 0.15)->sm = 0; cap (v3 (-0.02, 0.72, 0.21), v3 (-0.05, 0.62, 0.22), 0.016, 0.01, 0.15)->sm = 0; }
+    if (hurt || blood) { cap (v3 (-0.17, 0.52, 0.19), v3 (-0.11, 0.34, 0.20), 0.016, 0.022, 0.15)->sm = 0; cap (v3 (-0.02, 0.72, 0.21), v3 (-0.05, 0.62, 0.22), 0.016, 0.01, 0.15)->sm = 0; }
     { int i; for (i = 0; i < np; i++) { P[i].a.y -= 0.17; if (P[i].k == CAP) P[i].b.y -= 0.17; } }
     GAIN = 1.12; figure (n, 0, 18, 18, 0.66, 0.70); GAIN = 1; noisy = 0.10;
 }
@@ -385,7 +418,8 @@ static void tex (const char *name, int px, double grain, int sym)
         if (sym) gx = 0.5 * fabs (gx) * (H[y][x] > H[y][(x + 31) & 31] ? 1 : -1);
         l = K[y][x] * (0.80 + 0.20 * H[y][x]) + 0.16 * gy + 0.12 * gx + grain * (n - 0.5);
         o[y * 32 + x] = L[y][x] ? L[y][x] : (int)clamp (l * 7 + 0.5, 0, 7);
-        if (sym && x > 15) o[y * 32 + x] = o[y * 32 + 31 - x];
+        /* the cache in stream.s keeps 16 columns: the rest mirror or repeat them */
+        if (x > 15) o[y * 32 + x] = o[y * 32 + (sym ? 31 - x : x - 16)];
     }
     pgm (name, o, 32, 32);
 }
@@ -432,6 +466,44 @@ static void textures (void)
     tclear (1, 0.50); for (i = 0; i < 4; i++) rect (0, i * 8 + 7, 31, i * 8 + 7, 0, 0.18); rect (0, 0, 31, 3, 2, 0.72); rect (0, 28, 31, 31, 2, 0.72); rect (0, 0, 3, 31, 2, 0.72); rect (28, 0, 31, 31, 2, 0.72);
     for (i = 4; i < 28; i++) { rect (i, i - 1, i, i + 1, 2, 0.70); rect (31 - i, i - 1, 31 - i, i + 1, 2, 0.70); } rect (0, 0, 31, 0, 0, 0.1); rect (0, 31, 31, 31, 0, 0.1); rect (0, 0, 0, 31, 0, 0.1); rect (31, 0, 31, 31, 0, 0.1);
     tex ("tx_crate", 32, 0.16, 1);
+    /* narrow brick */
+    tclear (0, 0.16); for (y = 0; y < 8; y++) for (x = -1; x < 5; x++) { double k = 0.42 + 0.30 * rnd ((x + 2) & 1, y, 21); int o = (y & 1) * 4; rect (x * 8 + o, y * 4, x * 8 + o + 6, y * 4 + 2, 1, k); }
+    tex ("tx_brick", 16, 0.22, 0);
+    /* oak panelling */
+    tclear (1, 0.42); for (i = 0; i < 4; i++) { rect (i * 8, 0, i * 8, 31, 0, 0.10); rect (i * 8 + 1, 0, i * 8 + 1, 31, 2, 0.60); } for (y = 0; y < 32; y++) for (x = 0; x < 32; x++) K[y][x] *= 0.82 + 0.36 * noise ((x & 15) * 1.2, y * 0.22, 32, 16, 31);
+    rect (0, 0, 31, 1, 2, 0.68); rect (0, 2, 31, 2, 0, 0.1); rect (0, 20, 31, 21, 2, 0.64); rect (0, 22, 31, 22, 0, 0.1); rect (0, 29, 31, 31, 2, 0.55);
+    tex ("tx_wood", 16, 0.14, 0);
+    /* bookshelves */
+    tclear (0, 0.06); for (y = 0; y < 4; y++) { rect (0, y * 8 + 7, 31, y * 8 + 7, 2, 0.60); for (x = 0; x < 16; x += 2) { int t = y * 8 + 1 + (int)(3 * rnd (x, y, 41)); double k = 0.25 + 0.65 * rnd (x, y, 42); for (i = 0; i < 2; i++) { rect (x + i * 16, t, x + i * 16 + 1, y * 8 + 6, 1, k); rect (x + i * 16 + 1, t, x + i * 16 + 1, y * 8 + 6, 1, k * 0.6); rect (x + i * 16, t + 1, x + i * 16, t + 1, 1, 0.98); } } }
+    tex ("tx_books", 16, 0.08, 0);
+    /* a banner of the Choir over stone */
+    tclear (1, 0.46); for (y = 0; y < 4; y++) rect (0, y * 8 + 7, 31, y * 8 + 7, 0, 0.18);
+    rect (5, 1, 26, 2, 2, 0.95); for (y = 3; y < 29; y++) for (x = 7; x < 25; x++) { double d = fabs (x - 15.5); if (y > 23 + (int)(d * 0.6)) continue; H[y][x] = 1; K[y][x] = 0.20 + 0.05 * sin (x * 1.4); if (d > 7) K[y][x] = 0.85; }
+    for (y = 7; y < 18; y++) { double q = y < 14 ? 1.5 + (y - 7) * 0.4 : 4.5 + (y - 14) * 0.5; for (x = 0; x < 32; x++) if (fabs (x - 15.5) < q) K[y][x] = 0.92; } rect (15, 18, 16, 20, 1, 0.92);
+    tex ("tx_banner", 32, 0.10, 1);
+    /* burial niches with name plates */
+    tclear (1, 0.50); for (i = 0; i < 2; i++) { rect (0, i * 16, 31, i * 16, 0, 0.15); rect (3, i * 16 + 3, 28, i * 16 + 10, 0, 0.07); rect (3, i * 16 + 10, 28, i * 16 + 10, 2, 0.75); rect (6, i * 16 + 7, 25, i * 16 + 9, 1, 0.55); disc (15.5, i * 16 + 7, 2.4, 1, 0.85); rect (10, i * 16 + 12, 21, i * 16 + 14, 2, 0.82); rect (12, i * 16 + 13, 19, i * 16 + 13, 1, 0.15); }
+    tex ("tx_tomb", 32, 0.18, 1);
+    /* sea wall: weed and barnacles below the tide line */
+    tclear (0, 0.18); for (y = 0; y < 4; y++) for (x = -1; x < 5; x++) { double k = 0.50 + 0.13 * rnd ((x + 2) & 1, y, 2); int o = (y & 1) * 8; rect (x * 16 + o, y * 8, x * 16 + o + 14, y * 8 + 6, 1, k); }
+    for (x = 0; x < 32; x++) { int t = 10 + (int)(12 * rnd (x & 15, 0, 51)); for (y = t; y < 32; y++) K[y][x] *= 0.35 + 0.35 * rnd (x & 15, y / 3, 52); if (rnd (x & 15, 1, 53) > 0.7) { y = 24 + (int)(6 * rnd (x & 15, 2, 53)); H[y][x] = 2; K[y][x] = 0.95; } }
+    tex ("tx_weed", 16, 0.24, 0);
+    /* cell bars over the dark */
+    tclear (0, 0.03); for (i = 0; i < 4; i++) for (y = 0; y < 32; y++) { H[y][i * 8 + 3] = 2; K[y][i * 8 + 3] = 0.80; H[y][i * 8 + 4] = 1; K[y][i * 8 + 4] = 0.40; } rect (0, 0, 31, 2, 2, 0.55); rect (0, 15, 31, 16, 2, 0.62); rect (0, 29, 31, 31, 2, 0.50);
+    tex ("tx_bars", 8, 0.06, 0);
+    /* candle shrine */
+    tclear (1, 0.48); for (y = 0; y < 4; y++) rect (0, y * 8 + 7, 31, y * 8 + 7, 0, 0.18); for (y = 6; y < 27; y++) for (x = 0; x < 32; x++) { double d = fabs (x - 15.5); if (y > 13 || d * d + (y - 13) * (y - 13) < 64) if (d < 9) { H[y][x] = 0; K[y][x] = 0.10 + (y > 9 ? 0.18 : 0.05); } } rect (6, 26, 25, 27, 2, 0.80);
+    for (i = 0; i < 3; i++) { int c = 8 + i * 3, t = 19 - i * 2; rect (c, t, c + 1, 25, 1, 0.85); rect (31 - c - 1, t, 31 - c, 25, 1, 0.85); bright (c, t - 3, c, t - 1, 15); bright (31 - c, t - 3, 31 - c, t - 1, 15); bright (c + 1, t - 2, c + 1, t - 1, 12); bright (30 - c, t - 2, 30 - c, t - 1, 12); }
+    tex ("tx_shrine", 32, 0.14, 1);
+    /* a carved singing face */
+    tclear (1, 0.50); rect (0, 0, 31, 0, 0, 0.15); rect (0, 31, 31, 31, 0, 0.15); rect (0, 0, 0, 31, 0, 0.2); rect (31, 0, 31, 31, 0, 0.2);
+    for (y = 3; y < 29; y++) for (x = 0; x < 32; x++) { double a = (x - 15.5) / 10.5, c = (y - 15.5) / 13; if (a * a + c * c < 1) { H[y][x] = 1.4; K[y][x] = 0.92 - 0.30 * (a * a + c * c); } }
+    disc (11, 12, 2.7, 0, 0.05); disc (20, 12, 2.7, 0, 0.05); rect (8, 8, 13, 8, 2, 0.98); rect (18, 8, 23, 8, 2, 0.98); rect (15, 12, 16, 17, 2, 0.98); for (y = 19; y < 27; y++) for (x = 11; x < 21; x++) { double a = (x - 15.5) / 4.6, c = (y - 22.5) / 3.8; if (a * a + c * c < 1) { H[y][x] = 0; K[y][x] = 0.04; } }
+    tex ("tx_mask", 32, 0.16, 1);
+    /* bell-works: cogs */
+    tclear (0, 0.10); { int c; for (c = 0; c < 2; c++) { double cy = c ? 25 : 9, R = c ? 6 : 9; for (y = 0; y < 32; y++) for (x = 0; x < 32; x++) { double dx = x - 15.5, dy = y - cy, d = sqrt (dx * dx + dy * dy), a = atan2 (dy, fabs (dx)); if (d < R + (sin (a * (c ? 8 : 10)) > 0 ? 2 : 0) && d > 2) { H[y][x] = 1 + c; K[y][x] = d < R - 3 && fabs (sin (a * 3)) > 0.35 ? 0.16 : 0.55 + 0.25 * c; } } } }
+    rect (0, 0, 2, 31, 2, 0.55); rect (29, 0, 31, 31, 2, 0.55);
+    tex ("tx_cogs", 32, 0.08, 1);
     /* exit gate: bars with light behind */
     tclear (0, 0.05); for (y = 0; y < 32; y++) for (x = 0; x < 32; x++) L[y][x] = 9 + (int)(5.9 * clamp (1 - (fabs (x - 15.5) + fabs (y - 15.5)) / 26, 0, 1));
     for (i = 0; i < 4; i++) { int c = i < 2 ? 3 + i * 8 : 20 + (i - 2) * 8; for (y = 0; y < 32; y++) for (x = c; x < c + 2; x++) { L[y][x] = 0; H[y][x] = 1; K[y][x] = 0.25; } }
@@ -553,7 +625,9 @@ int main (int argc, char **argv)
     actor ("ca", cantor, 36, 44, 0.86, 1.05);
     GAIN = 1;
     things (); weapons (); textures (); sky ();
-    face ("face_ok", 0, 0, 0); face ("face_l", 0, -1, 0); face ("face_r", 0, 1, 0); face ("face_hurt", 1, 0, 0); face ("face_god", 0, 0, 1);
+face ("face_1", 0, 0, 0, 0); face ("face_2", 0, -1, 0, 0); face ("face_3", 0, 1, 0, 0);
+    face ("face_4", 0, 0, 0, 1); face ("face_5", 0, -1, 0, 1); face ("face_6", 0, 1, 0, 1);
+    face ("face_7", 1, 0, 0, 1); face ("face_8", 0, 0, 1, 0);
     pictures ();
     return 0;
 }

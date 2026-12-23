@@ -70,6 +70,8 @@ extern unsigned char um_secff[UM_NSEC], um_seccf[UM_NSEC];        /* floor / cei
 extern unsigned char um_seclo[UM_NSEC], um_secup[UM_NSEC];        /* riser / drop texture   */
 extern unsigned char um_secdk[UM_NSEC];                      /* darkness 0-7           */
 extern unsigned char um_texlo[16], um_texhi[16];        /* texture addresses      */
+                                                        /* (built with UM_STREAM, high byte 0
+                                                        ** = fetch it: see texcol in umbra.s) */
 extern unsigned char um_flatlo[8], um_flathi[8];        /* flat column addresses  */
 extern unsigned char um_bgfloor, um_bgceil;             /* flats of the backdrop  */
 

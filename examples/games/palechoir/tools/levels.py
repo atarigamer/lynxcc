@@ -25,10 +25,10 @@ E, S, W, N = 0, 2, 4, 6                 # directions, y grows southwards
 
 
 class Level:
-    def __init__(self, name, textures, flats, actors, start, song, sky=False,
+    def __init__(self, name, textures, flats, start, song, sky=False,
                  bgfloor="stone", bgceil=None):
         self.name, self.textures, self.flats = name, textures, ["sky"] + flats
-        self.actors, self.sky, self.song = actors, sky, song
+        self.sky, self.song = sky, song
         self.bgfloor, self.bgceil = bgfloor, bgceil or ("sky" if sky else "ceil")
         self.start = start              # cell x, cell y, direction * 32
         self.map = [0x80] * 1024
@@ -74,6 +74,12 @@ class Level:
                 if self.map[y * 32 + x] & 0x80 and (x + y) % every == phase:
                     self.map[y * 32 + x] = 0x80 | self.textures.index(tex)
 
+    def dress(self, x0, y0, x1, y1, tex, *accents):
+        """Walls of a room: a base, then (texture, every, phase) on top of it."""
+        self.paint(x0, y0, x1, y1, tex)
+        for a in accents:
+            self.paint(x0, y0, x1, y1, *a)
+
     def door(self, x, y, floor, height=32, type=DOOR, tex="door", **kw):
         s = self.sec(floor, floor, up=tex, lo="trim", type=type, arg=floor + height, **kw)
         self.map[y * 32 + x] = s
@@ -95,8 +101,9 @@ class Level:
 # --------------------------------------------------------------------------
 def level1():
     """The Landing: a quay under open sky, the gatehouse, a first door and lift."""
-    L = Level("THE LANDING", ["stone", "trim", "door", "sigil", "window"],
-              ["stone", "ceil", "water", "dark"], ["ac", "pe"], (3, 27, 192), "march", sky=True)
+    L = Level("THE LANDING", ["stone", "trim", "door", "sigil", "window", "weed", "brick", "banner", "wood",
+                               "crate", "lamp", "shrine", "exit"],
+              ["stone", "ceil", "water", "dark"], (3, 27, 192), "march", sky=True)
     quay = L.sec(32, 112)
     sea = L.sec(24, 112, ff="water")
     s1, s2, s3 = [L.sec(32 + 8 * i, 112) for i in (1, 2, 3)]
@@ -123,23 +130,27 @@ def level1():
     # the hall, with a sunken nave
     L.room(3, 3, 13, 11, hall)
     L.room(6, 5, 10, 8, L.sec(48, 96, ff="dark", cf="ceil", dark=1))
-    L.paint(2, 2, 14, 12, "window", 3, 0)
+    L.dress(2, 2, 14, 12, "stone", ("window", 3, 0), ("banner", 6, 3))
+    L.dress(0, 20, 13, 30, "weed")
+    L.dress(15, 4, 21, 8, "brick", ("lamp", 4, 1))
     # east wing: corridor, storeroom with secret, lift to the wall walk
     L.door(14, 6, 56, 32)
     corr = L.sec(56, 88, cf="dark", dark=2, type=FLICKER)
     L.room(15, 5, 20, 7, corr)
     L.door(18, 8, 56, 32)
     store = L.sec(56, 100, cf="ceil", dark=1)
+    L.dress(14, 9, 22, 15, "wood")
     L.room(15, 9, 21, 14, store)
-    L.wall(17, 11, 17, 12, "trim")
-    L.wall(20, 13, 20, 13, "trim")
+    L.wall(17, 11, 17, 12, "crate")
+    L.wall(20, 13, 20, 13, "crate")
     c1 = L.sec(72, 100, cf="ceil", lo="trim", dark=1)
     L.room(16, 11, 16, 11, c1)
     L.room(16, 12, 16, 12, L.sec(64, 100, cf="ceil", lo="trim", dark=1))
-    L.door(15, 15, 56, 32, type=SECRET, tex="stone")
+    L.door(15, 15, 56, 32, type=SECRET, tex="wood")
     L.room(14, 16, 16, 17, L.sec(56, 88, cf="ceil"))
     L.door(21, 6, 56, 32)
     lobby = L.sec(56, 128, cf="ceil", dark=1)
+    L.dress(22, 3, 27, 9, "brick", ("shrine", 4, 3), ("banner", 4, 1))
     L.room(22, 4, 25, 8, lobby)
     lift = L.sec(56, 128, ff="dark", cf="ceil", lo="sigil", type=LIFT, arg=92)
     L.room(26, 5, 27, 7, lift)
@@ -153,7 +164,7 @@ def level1():
     L.wall(23, 27, 23, 27, "sigil")
     L.room(15, 26, 17, 27, L.sec(60, 100, cf="ceil"))
     L.room(14, 26, 14, 27, L.sec(60, 100, ff="water", cf="ceil", type=EXIT))
-    L.wall(13, 26, 13, 27, "sigil")
+    L.wall(13, 26, 13, 27, "exit")
     # population
     L.many(AC, [(6, 14), (4, 9), (12, 4), (18, 6), (24, 5)], S)
     L.many(AC, [(29, 14), (22, 28)], N)
@@ -174,8 +185,9 @@ def level1():
 
 def level2():
     """The Refectory: a hub with a key in the kitchens, jump pads and a gallery."""
-    L = Level("THE REFECTORY", ["iron", "trim", "door", "lock", "pipes", "crate", "stone"],
-              ["tile", "ceil", "dark", "ember"], ["ac", "pe"], (15, 29, 192), "march",
+    L = Level("THE REFECTORY", ["iron", "trim", "door", "lock", "pipes", "crate", "stone", "wood", "books",
+                                 "banner", "bars", "lamp", "brick", "shrine", "cogs", "exit"],
+              ["tile", "ceil", "dark", "ember"], (15, 29, 192), "march",
               bgfloor="tile")
     hub = L.sec(40, 120, dark=1)
     L.room(11, 12, 20, 21, hub)
@@ -243,15 +255,27 @@ def level2():
     for i, x in enumerate((19, 21)):
         L.room(x, 7, x, 10, L.sec(40, 80, ff="dark", up="pipes", dark=1, type=CRUSH, arg=46))
     L.room(20, 3, 24, 6, L.sec(40, 88, dark=1))
-    L.door(17, 5, 40, type=SECRET, tex="iron")
+    L.door(17, 5, 40, type=SECRET, tex="brick")
     L.room(18, 5, 19, 5, L.sec(40, 72, dark=2))
     L.room(17, 5, 17, 5, L.map[5 * 32 + 17])
     L.room(16, 5, 16, 5, kitch)
-    L.paint(1, 1, 30, 30, "pipes", 7, 3)
-    L.many(AC, [(15, 13), (10, 15), (21, 18), (4, 7), (13, 9), (20, 9), (3, 14), (28, 12)], S)
+    L.dress(2, 2, 17, 11, "brick", ("lamp", 5, 2))
+    L.dress(1, 12, 9, 27, "brick", ("crate", 5, 1))
+    L.dress(18, 2, 25, 11, "iron", ("cogs", 3, 1))
+    L.dress(9, 11, 22, 22, "wood", ("banner", 4, 2))
+    L.dress(11, 23, 18, 31, "iron", ("bars", 2, 1))
+    L.dress(24, 9, 31, 23, "stone", ("shrine", 4, 1), ("books", 4, 3))
+    L.dress(25, 2, 31, 8, "stone", ("lamp", 3, 0))
+    L.paint(27, 2, 28, 2, "exit")
+    for c in ((11, 12), (20, 12), (11, 21), (20, 21), (27, 13), (27, 20)):
+        L.paint(c[0], c[1], c[0], c[1], "pipes")
+    L.paint(4, 15, 4, 18, "crate")
+    L.many(AC, [(15, 13), (10, 15), (21, 18), (4, 7), (13, 9), (20, 9), (3, 14)], S)
+    L.thing(WA, 28, 12, S)
     L.many(AC, [(7, 24), (26, 21), (28, 7)], N)
     L.many(AC, [(12, 13), (5, 19), (30, 16), (22, 4)], S, 1)
-    L.many(AC, [(16, 20), (9, 25), (29, 6)], N, 2)
+    L.many(AC, [(16, 20), (9, 25)], N, 2)
+    L.thing(WA, 29, 6, N, 2)
     L.many(PE, [(14, 4), (5, 10), (3, 19), (26, 16)], E)
     L.many(PE, [(17, 13), (18, 8), (29, 19)], S, 1)
     L.thing(KEY, 3, 5)
@@ -268,8 +292,9 @@ def level2():
 
 def level3():
     """The Ossuary: dark, stepped, secrets; wardens for the first time."""
-    L = Level("THE OSSUARY", ["skulls", "trim", "door", "lock", "stone", "sigil"],
-              ["dark", "ceil", "water", "stone"], ["pe", "wa"], (2, 2, 0), "deep",
+    L = Level("THE OSSUARY", ["skulls", "trim", "door", "lock", "stone", "sigil", "tomb", "weed", "bars",
+                               "shrine", "mask", "brick", "exit"],
+              ["dark", "ceil", "water", "stone"], (2, 2, 0), "deep",
               bgfloor="dark")
     a = L.sec(96, 136, dark=2)
     L.room(1, 1, 6, 5, a)
@@ -301,7 +326,7 @@ def level3():
     L.room(8, 16, 8, 16, L.map[15 * 32 + 8])
     crypt = L.sec(40, 112, dark=2)
     L.room(1, 11, 7, 20, crypt)
-    clo = L.sec(40, 40, up="skulls", dark=2, type=NONE, arg=80)
+    clo = L.sec(40, 40, up="tomb", dark=2, type=NONE, arg=80)
     L.room(1, 11, 7, 11, clo)
     L.room(1, 20, 7, 20, clo)
     trig = L.sec(56, 112, lo="sigil", dark=1, type=TRIGGER, arg=clo)
@@ -331,13 +356,29 @@ def level3():
     L.wall(13, 28, 13, 28, "skulls")
     L.room(4, 26, 5, 26, L.sec(72, 104, dark=2))
     L.room(2, 25, 3, 27, L.sec(72, 104, ff="stone", type=EXIT))
+    L.dress(0, 0, 6, 6, "brick", ("bars", 3, 1))
+    L.dress(7, 1, 12, 4, "stone")
+    L.paint(13, 0, 25, 11, "tomb", 3, 1)
+    L.paint(10, 12, 25, 21, "tomb", 5, 2)
+    L.dress(0, 10, 7, 21, "tomb", ("mask", 4, 2))
+    L.dress(26, 12, 31, 26, "weed")
+    L.dress(18, 23, 30, 29, "stone", ("bars", 5, 0))
+    L.dress(1, 22, 16, 30, "stone", ("mask", 4, 0), ("shrine", 4, 2))
+    L.paint(1, 25, 1, 27, "exit")
+    for c in ((23, 26), (20, 26)):
+        L.paint(c[0], c[1], c[0], c[1], "sigil")
+    for c in ((9, 24), (13, 24), (9, 28), (13, 28)):
+        L.paint(c[0], c[1], c[0], c[1], "skulls")
     # secret off the vault
     L.door(25, 5, 40, type=SECRET, tex="skulls")
     L.room(26, 3, 29, 8, L.sec(40, 90, dark=1))
-    L.many(PE, [(15, 5), (22, 5), (13, 9), (13, 15), (20, 18), (24, 12), (24, 25)], N)
+    L.many(PE, [(22, 5), (13, 9), (13, 15), (20, 18), (24, 25)], N)
+    L.many(AC, [(15, 5), (24, 12)], N)
     L.many(PE, [(2, 11), (6, 11), (4, 20)], S)
-    L.many(PE, [(23, 2), (16, 18), (18, 27), (28, 14), (3, 20)], W, 1)
-    L.many(PE, [(5, 11), (11, 20), (19, 13)], S, 2)
+    L.many(PE, [(23, 2), (16, 18), (18, 27), (3, 20)], W, 1)
+    L.thing(AC, 28, 14, W, 1)
+    L.many(PE, [(5, 11), (11, 20)], S, 2)
+    L.thing(AC, 19, 13, S, 2)
     L.many(WA, [(20, 2), (6, 13), (28, 20), (11, 26)], W)
     L.many(WA, [(23, 9), (14, 24)], W, 1)
     L.many(WA, [(24, 20), (7, 29)], N, 2)
@@ -354,8 +395,9 @@ def level3():
 
 def level4():
     """The Organ Loft: a tall climb through the bell tower, wardens and rifles."""
-    L = Level("THE ORGAN LOFT", ["pipes", "trim", "door", "lock", "window", "stone"],
-              ["stone", "ceil", "ember", "dark"], ["ac", "wa"], (15, 30, 192), "march", sky=True)
+    L = Level("THE ORGAN LOFT", ["pipes", "trim", "door", "lock", "window", "stone", "cogs", "books", "wood",
+                                  "mask", "banner", "brick", "shrine", "exit"],
+              ["stone", "ceil", "ember", "dark"], (15, 30, 192), "march", sky=True)
     fore = L.sec(32, 176)
     L.room(12, 25, 19, 30, fore)
     L.door(15, 24, 32, 40)
@@ -402,17 +444,25 @@ def level4():
     # forecourt secret
     L.door(20, 27, 32, type=SECRET, tex="stone")
     L.room(21, 26, 23, 28, L.sec(32, 80, cf="ceil", dark=1))
-    L.paint(11, 23, 20, 31, "stone")
-    L.paint(24, 11, 30, 29, "stone")
-    L.paint(7, 7, 24, 24, "window", 4, 1)
+    L.dress(0, 16, 7, 24, "brick")
+    L.dress(7, 7, 24, 24, "stone", ("window", 4, 1), ("cogs", 4, 3))
+    L.paint(13, 13, 18, 16, "pipes")
+    L.dress(0, 5, 6, 13, "wood", ("books", 2, 1))
+    L.dress(11, 25, 20, 31, "stone", ("banner", 4, 2))
+    L.dress(24, 12, 30, 29, "stone", ("shrine", 5, 2))
+    L.dress(24, 2, 31, 10, "pipes", ("mask", 3, 1))
+    L.paint(27, 2, 28, 2, "exit")
     return L
 
 
 def fill4(L):
-    L.many(AC, [(11, 21), (20, 21), (11, 11), (20, 12), (13, 8), (5, 7), (2, 18)], S)
+    L.many(AC, [(11, 21), (20, 21), (11, 11), (20, 12), (5, 7)], S)
+    L.many(PE, [(13, 8), (2, 18)], S)
     L.many(AC, [(29, 14), (25, 27), (26, 6)], W)
-    L.many(AC, [(14, 20), (17, 11), (19, 9), (28, 22), (13, 26)], S, 1)
-    L.many(AC, [(12, 22), (5, 11), (29, 9), (29, 25)], W, 2)
+    L.many(AC, [(14, 20), (17, 11), (28, 22), (13, 26)], S, 1)
+    L.thing(PE, 19, 9, S, 1)
+    L.thing(PE, 12, 22, W, 2)
+    L.many(AC, [(5, 11), (29, 9), (29, 25)], W, 2)
     L.many(WA, [(16, 12), (22, 8), (22, 20), (29, 18), (28, 7)], S)
     L.many(WA, [(10, 13), (26, 26)], S, 1)
     L.many(WA, [(20, 14), (30, 5)], S, 2)
@@ -430,8 +480,8 @@ def fill4(L):
 
 def level5():
     """The Pale Bell: an arena for the Cantor."""
-    L = Level("THE PALE BELL", ["stone", "trim", "sigil", "door", "pipes"],
-              ["stone", "ember", "dark"], ["ca", "ac"], (15, 29, 192), "bell", sky=True)
+    L = Level("THE PALE BELL", ["stone", "trim", "sigil", "door", "pipes", "mask", "banner", "shrine", "bars"],
+              ["stone", "ember", "dark"], (15, 29, 192), "bell", sky=True)
     ante = L.sec(40, 90, cf="dark", dark=1)
     L.room(13, 26, 18, 30, ante)
     L.door(15, 25, 40, 44)
@@ -454,11 +504,18 @@ def level5():
     L.room(14, 13, 17, 16, L.sec(56, 168, ff="dark"))
     L.room(5, 13, 5, 16, L.sec(30, 168, ff="ember", type=HURT, arg=6))
     L.room(26, 13, 26, 16, L.map[13 * 32 + 5])
-    # cells the choir comes out of
+    L.dress(4, 4, 27, 24, "stone", ("mask", 4, 1), ("banner", 4, 3))
+    for x in (15, 16):
+        for y in (10, 19):
+            L.paint(x, y, x, y, "sigil")
+    L.dress(12, 25, 19, 31, "bars", ("shrine", 2, 1))
     L.thing(CA, 15, 8, S)
-    L.many(AC, [(12, 7), (19, 7), (9, 17), (22, 17)], S)
-    L.many(AC, [(7, 12), (24, 12), (12, 21)], S, 1)
-    L.many(AC, [(19, 21), (15, 12), (16, 6)], S, 2)
+    L.many(AC, [(12, 7), (19, 7), (9, 17)], S)
+    L.thing(PE, 22, 17, S)
+    L.many(AC, [(7, 12), (12, 21)], S, 1)
+    L.thing(WA, 24, 12, S, 1)
+    L.many(AC, [(19, 21), (16, 6)], S, 2)
+    L.thing(WA, 15, 12, S, 2)
     L.many(AMMO, [(6, 6), (25, 6), (6, 23), (25, 23), (13, 30), (18, 30), (15, 14)])
     L.many(MED, [(7, 7), (24, 7), (7, 22), (24, 22), (13, 27)])
     L.many(SOUP, [(18, 27), (5, 9), (26, 9), (5, 20), (26, 20), (14, 24), (17, 24)])
@@ -493,7 +550,8 @@ def check(L):
             v = s["arg"] * 4
             tops.append(s["secf"] + v * v // (2 * 9 * 64) - 8)
             reach = 3
-        out, edge = set(), {(x, y)}
+        low = min(s["secf"], s["arg"]) if s["type"] == LIFT else s["secf"] if s["type"] == PAD else 0
+        out, edge = set(), {(x, y)}      # (low: a lift or pad passes all heights on its way)
         for _ in range(reach):
             new = set()
             for cx, cy in edge:
@@ -506,7 +564,7 @@ def check(L):
                         continue
                     c = d["arg"] if d["type"] in (DOOR, LOCKED, SECRET) or m in opened else d["secc"]
                     lo = min(d["secf"], d["arg"]) if d["type"] == LIFT else d["secf"]
-                    if any(lo - t <= 10 and c - max(lo, min(t, c - 21)) >= 21 for t in tops) and c - lo >= 21:
+                    if any(lo - t <= 10 and c - max(lo, low if low else t) >= 21 for t in tops):
                         new.add((nx, ny))
             out |= new
             edge = new

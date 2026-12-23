@@ -32,7 +32,9 @@ Walk into doors to open them. Some walls are doors too. Glowing plates throw you
 into the air, and you can steer while you fly. Locked doors want the tuning fork.
 Barrels explode. Dying starts the level again with the weapons you brought to it.
 
-Five levels, three difficulties, three weapons, four kinds of enemy.
+Five levels, three difficulties, three weapons, four kinds of enemy. Enemies are
+seen from eight directions, and their artwork, the walls, the weapons and the
+face are read from the cart as they are needed, in the middle of play.
 
 ## Building
 
@@ -51,6 +53,7 @@ The packed levels, pictures and sprites are committed; to change them:
 | `game/game.c` | main loop, status bar, palette effects |
 | `game/player.c` | movement, weapons, doors, lifts, crushers |
 | `game/things.c`, `fast.s` | enemies, missiles, items |
+| `game/stream.s` | the artwork cache: reads from the cart what is about to be drawn |
 | `game/overlay.c` | level start, map, pause: loaded only when needed |
 | `game/front.c` | title, menu, story, briefings, results, ending |
 | `game/audio.s` | three-voice music and two-slot effects from the VBL interrupt |

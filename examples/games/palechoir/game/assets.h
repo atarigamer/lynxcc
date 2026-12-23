@@ -27,23 +27,25 @@ extern unsigned char fx_boom3[];
 extern unsigned char fx_puff[];
 extern unsigned char fx_orb[];
 extern unsigned char fx_gib[];
-#define OV_WP_PISTOL_H 46
-extern unsigned char ov_wp_pistol[];
-#define OV_WP_SMG_H 48
-extern unsigned char ov_wp_smg[];
-#define OV_WP_THUR_H 50
-extern unsigned char ov_wp_thur[];
 #define OV_WP_FLASH_H 28
 extern unsigned char ov_wp_flash[];
-#define OV_FACE_OK_H 18
-extern unsigned char ov_face_ok[];
-#define OV_FACE_HURT_H 18
-extern unsigned char ov_face_hurt[];
-#define OV_FACE_GOD_H 18
-extern unsigned char ov_face_god[];
 #define OV_IT_KEY_H 20
 extern unsigned char ov_it_key[];
 #define OV_IT_RELIC_H 16
 extern unsigned char ov_it_relic[];
+
+/* Objects of the bank (stream.s) */
+#define B_ACTOR           0
+#define B_GUN             88
+#define B_FACE            94
+#define B_TEX             102
+#define NFRAME            22
+#define F_AIM             15
+#define F_DEAD            21
+#define GUN_MAX           454
+#define FACE_MAX          146
+#define GUN1_H            46
+#define GUN2_H            48
+#define GUN3_H            50
 
 #endif

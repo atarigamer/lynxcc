@@ -264,10 +264,10 @@ static void actor (void)
     if (th_tm[i] > dt) { th_tm[i] -= dt; if (st != A_CHASE) return; v = 0; }
     else { th_tm[i] = 0; v = 1; }
     if (st == A_CHASE) {
-        if (v) { th_tm[i] = t == T_PENITENT ? 7 : 11; th_step[i] ^= 1; }
+        if (v) { th_tm[i] = t == T_PENITENT ? 5 : 8; th_step[i] = (th_step[i] & 0xF0) | ((th_step[i] + 1) & 3); }
         if (!walk_ahead ()) {
             th_dir[i] = (k + ((rnd () & 1) ? 1 : 7)) & 7;
-            th_step[i] = (th_step[i] & 1) | 0x30;
+            th_step[i] = (th_step[i] & 3) | 0x30;
         }
         return;
     }
@@ -443,8 +443,6 @@ void things_move (void)
 
 void things_draw (void)
 {
-    static unsigned char** fr;
-
     aim = 255;
     aimdist = 255;
     for (k = 0; k != nvis; ++k) {
@@ -482,24 +480,25 @@ void things_draw (void)
             continue;
         }
         st = th_state[i];
-        fr = lev.slot[t == lev.slot[0].type ? 0 : 1].frame;
         um_tscale = a_scale[t - T_ACOLYTE];
-        if (st >= A_AIM) {
-            r = st + 4;                         /* aim, fire: atk; pain: hit; die; dead */
-            if (st >= A_FIRE) --r;
-            if (st == A_AIM && th_tm[i] < 5) um_tflags = UM_BRIGHT;     /* the tell */
+        if (st < A_AIM) {
+            r = (oct - th_dir[i]) & 7;          /* seen from: 0 front ... 4 back */
+            if (r > 4) { r = 8 - r; um_tflags = UM_MIRROR; }
+            v = th_step[i] & 3;                 /* left, passing, right, passing */
+            if (v == 3) v = 1;
+            r = r + r + r + v;
         } else {
-            r = (oct - th_dir[i]) & 7;
-            if (r <= 1 || r == 7) r = 0;
-            else if (r == 2) r = 2;
-            else if (r == 6) { r = 2; um_tflags = UM_MIRROR; }
-            else r = 4;
-            if (th_step[i] & 1) {
-                ++r;
-                if (r == 5) um_tflags = UM_MIRROR;      /* walking away: one frame, flipped */
+            r = st + (F_AIM - A_AIM);           /* aim, fire, pain, falling, dead */
+            if (st == A_AIM && th_tm[i] < 5) um_tflags = UM_BRIGHT;     /* the tell */
+            if (st == A_DIE) {
+                v = th_tm[i] >> (t == T_CANTOR ? 4 : 2);
+                if (v < 2) r += 2 - v;
+            } else if (st == A_DEAD) {
+                r = F_DEAD;
             }
         }
-        um_tframe = fr[r];
+        um_tframe = frame (B_ACTOR + (t - T_ACOLYTE) * NFRAME + r);
+        if (!um_tframe) continue;
         if (!um_sprite () || st >= A_DIE) continue;
 target:
         if (um_sx0 <= 84 && um_sx1 >= 76 && um_sidx < aimdist && um_sidx < um_zb[40] + 4) {

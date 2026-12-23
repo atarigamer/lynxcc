@@ -29,6 +29,7 @@ dir:    entry   f0, f1, $0200           ; front end
         entry   f10, f11, 0
         entry   f11, f12, 0
         entry   f12, f13, 0             ; the game's overlay
+        entry   bank, bankend, 0        ; artwork read during play (stream.s)
 f0:     .incbin "front.bin"
 f1:     .incbin "game.bin"
 f2:     .incbin "gen/level1.bin"
@@ -43,3 +44,7 @@ f10:    .incbin "gen/cantor.bin"
 f11:    .incbin "gen/dawn.bin"
 f12:    .incbin "game.bin.ovl"
 f13:
+; The bank starts on a block: its objects are laid out not to cross one
+        .res    ($400 - ((f13 - dir + $CB) .mod $400)) .mod $400, $FF
+bank:   .incbin "gen/bank.bin"
+bankend:

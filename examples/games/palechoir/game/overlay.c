@@ -50,6 +50,9 @@ static void load_level (void)
         th_dir[k] = *p++;
     }
     cart_read (ARENA, lev.arena);
+    memcpy (st_tex, lev.tex, sizeof (st_tex));
+    cart_open (FILE_BANK);
+    st_init (ARENA + lev.arena);        /* all the rest is a cache */
 }
 
 static const unsigned char a_hp[4] = { 22, 36, 75, 250 };       /* acolyte, penitent, warden, Cantor */

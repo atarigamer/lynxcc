@@ -51,6 +51,7 @@ struct state {
 #define FILE_CANTOR     10
 #define FILE_DAWN       11
 #define FILE_OVERLAY    12
+#define FILE_BANK       13              /* artwork read during play: stream.s */
 
 extern unsigned char ARENA[];           /* from exe.cfg: packs and pictures */
 

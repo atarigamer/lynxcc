@@ -97,6 +97,7 @@ class Player:
         self.goal, self.goal_t = None, 0
         self.last, self.still = None, 0
         self.lowest = 100
+        self.waited = 0
 
     def look(self):
         b = self.b
@@ -174,6 +175,7 @@ class Player:
             v = self.arg[s] * 4
             tops.append(self.floor[s] + v * v // (2 * 9 * 64) - 8)
             reach = 3
+        low = self.floor[s] if self.type[s] in (LIFT, PAD) else 0    # passes all heights on its way
         out, edge = set(), {(x, y)}
         for _ in range(reach):
             new = set()
@@ -186,7 +188,7 @@ class Player:
                     c = 200 if t == CRUSH else max(self.ceil[m], self.arg[m]) if t in (DOOR, LOCKED, SECRET) \
                         else self.ceil[m]
                     f = min(self.floor[m], self.arg[m]) if t == LIFT else self.floor[m]
-                    if c - f >= 20 and any(f - h <= 10 and c - max(f, min(h, c - 21)) >= 21 for h in tops):
+                    if c - f >= 20 and any(f - h <= 10 and c - max(f, low if low else h) >= 21 for h in tops):
                         new.add(n)
             out |= new
             edge = new
@@ -233,7 +235,10 @@ class Player:
             if group:
                 break
         else:
-            return "nowhere to go"
+            self.waited += 1            # on the rim of a lift, say: it will move
+            self.b.joy(0, 20)
+            return "nowhere to go" if self.waited > 30 else None
+        self.waited = 0
         g = min(group, key=lambda g: cost[g[0]])
         if g != self.goal:
             self.goal, self.goal_t = g, self.b.t

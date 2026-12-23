@@ -54,16 +54,12 @@
 #define SEC_PULSE       10              /* (depth) */
 #define SEC_TRIGGER     11              /* (sector whose ceiling opens to its arg) */
 
-struct slot {
-    unsigned char       type;
-    unsigned char*      frame[10];      /* f1 f2 s1 s2 b1 b2 atk hit die dead */
-};
 struct level {
     unsigned char       px, py, ang;    /* cell, angle */
     unsigned char       nthings, nsec;
     unsigned char*      sky;
     unsigned char*      song;
-    struct slot         slot[2];
+    unsigned char       tex[16];        /* bank objects of the wall textures */
     char                name[20];
     unsigned            arena;
 };
@@ -128,6 +124,12 @@ void __fastcall__ aim_dyn (unsigned char i, int vx, int vy, int vz);
 extern unsigned char    text_x __zeropage, text_y __zeropage, text_pen __zeropage;
 void __fastcall__ text (const char* s);
 void __fastcall__ number (unsigned char n);     /* three digits, larger */
+
+/* stream.s: artwork read from the cart during play. Objects are in assets.h. */
+extern unsigned char    st_tex[16];
+void __fastcall__ st_init (unsigned char* cache);
+unsigned char* __fastcall__ frame (unsigned char object);
+void __fastcall__ fetch (void* dest, unsigned char object);
 
 /* overlay.c: code that runs in the strip pool, loaded by game.c when needed */
 void ov_start (void);
