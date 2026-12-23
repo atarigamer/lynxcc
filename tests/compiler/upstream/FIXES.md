@@ -38,6 +38,25 @@ Statuses:
 | `3e01ac9b0` | `malloc` and `realloc` wrap for sizes close to 64 KB | `library/libc.c` | **FIXED 2026-12-23** — `realloc` stays in C here. |
 | `fedfc3443` (#1973) | `printf ("%c", 0)` prints nothing | `library/libc.c` | **FIXED 2026-12-23** — `_printf.s` sets the length to 1. |
 
+## Valid source that this fork rejected
+
+| Upstream commit | What | Test | Status |
+|---|---|---|---|
+| `65081aebe` (#975) | `static const T a[];`, used before it is defined | `corpus/forward_arrays.c` | **PORTED 2026-12-23** |
+| `f64bf76ae`, `a0280d491` | ca65: `lda #(sym >> 8) & $ff` gave a range error | `accepts.py` | **PORTED 2026-12-23** |
+| `c4cd57533` | ca65: `.not` inside an expression | `accepts.py` | **PORTED 2026-12-23** |
+| `b6ffa4af6` (#1678) | ca65: a macro that expands itself inside `.struct` printed errors without end | `accepts.py` | **PORTED 2026-12-23** |
+
+A C function that returns a struct of more than two bytes is an error here
+(upstream supports up to four): `CheckStructReturn` in `function.c`, tests in
+`accepts.py` and `corpus/struct_return.c`. Calling an assembler function that
+returns four bytes, like `div()`, works.
+
+Still rejected: `?:` in constant expressions and `#if`, 32-bit `#if` arithmetic,
+`case` values outside the type, macros in `#pragma`, `sta %g+1`, `char` and `long`
+bit-fields, nested initialisers without inner braces, function-type parameters,
+`_Static_assert`, `__COUNTER__`, `inline`.
+
 ## Confirmed live in this fork (repros in `corpus/known/`)
 
 None currently open. When a new find is confirmed it gets a `known-bug`
@@ -58,8 +77,7 @@ stops diverging the harness flags its `known-bug` marker as stale.
 
 All of upstream master up to `568b49d47` was compared with lynxcc, and upstream's
 own `test/val` and `test/ref` programs were built with lynxcc and run on sim65.
-That gave the ten rows dated 2026-12-23 above. Upstream fixes for valid code that
-lynxcc rejects are not in this file's scope.
+That gave the ten rows dated 2026-12-23 above.
 
 ## High-priority candidates without a directed test (applies?)
 

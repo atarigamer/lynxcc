@@ -31,6 +31,7 @@ tests/
 │   ├── inline_ops.py         # asm-shape-pinned S1-S5 peephole passes
 │   ├── loop_ops.py           # asm-shape-pinned loop and extension passes
 │   ├── sp65_check.py         # sp65 sprites decoded like Suzy does
+│   ├── accepts.py            # source to accept, mistakes to report (ca65, cc65)
 │   ├── natural_fuzz.py       # random programs with implicit conversions
 │   ├── library_check.py      # library code vs. host libc / known results
 │   ├── library/              # sources for library_check.py
@@ -95,6 +96,8 @@ sec. 18), and `loop_ops.py`, pinning loop conditions tested at the bottom,
 byte compares without the high byte, zero-page locals not loaded twice and
 sign extension done once (same design, sec. 19). `sp65_check.py` runs with this group: it converts random images with
 `sp65` and decodes them the way Suzy does, including the last-pixel bug.
+`accepts.py` runs last in the group: assembler source whose bytes are compared, and
+mistakes in assembler and C source that must give one clear message.
 
 Then comes the **compiler audit** (`design/LYNX_COMPILER_AUDIT_DESIGN.md`):
 `audit.py` builds batch carts of self-checking test functions — the directed

@@ -779,6 +779,11 @@ static void FunctionCall (ExprDesc* Expr)
     /* The function result is an rvalue in the primary register */
     ED_MakeRValExpr (Expr);
     Expr->Type = GetFuncReturn (Expr->Type);
+    if (!CheckStructReturn (Expr->Type, 0)) {
+        /* Avoid follow-up errors: go on with a struct in memory */
+        Expr->Flags = E_LOC_ABS | E_RTYPE_LVAL;
+        Expr->IVal  = 0;
+    }
 }
 
 
@@ -910,7 +915,7 @@ static void Primary (ExprDesc* E)
                     E->Name  = Sym->V.R.RegOffs;
                 } else if ((Sym->Flags & SC_STATIC) == SC_STATIC) {
                     /* Static variable */
-                    if (Sym->Flags & (SC_EXTERN | SC_STORAGE)) {
+                    if (Sym->Flags & (SC_EXTERN | SC_STORAGE | SC_DECL)) {
                         E->Flags = E_LOC_GLOBAL | E_RTYPE_LVAL;
                         E->Name = (uintptr_t) Sym->Name;
                     } else {
@@ -1459,7 +1464,14 @@ static void StructRef (ExprDesc* Expr)
         unsigned Size = SizeOf (Expr->Type);
 
         /* Safety check */
-        CHECK (Field->V.Offs + Size <= SIZEOF_LONG);
+        CHECK ((unsigned) Field->V.Offs < Size && Size <= SIZEOF_LONG);
+
+        /* An array has no address if it is in the primary */
+        if (IsTypeArray (FinalType)) {
+            Error ("Cannot use an array in a struct returned by value");
+            ED_MakeConstAbs (Expr, 0, type_int);
+            return;
+        }
 
         /* The type of the operation depends on the type of the struct */
         switch (Size) {
@@ -1489,6 +1501,10 @@ static void StructRef (ExprDesc* Expr)
             }
         } else {
             g_asr (Flags, BitOffs);
+            if (SizeOf (FinalType) == SIZEOF_CHAR && IsClassInt (FinalType)) {
+                /* X still holds the byte behind it in the struct */
+                g_regint (TypeOf (FinalType) | CF_FORCECHAR);
+            }
         }
 
         /* Use the new type */

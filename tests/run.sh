@@ -55,6 +55,7 @@ python3 "$HERE/compiler/narrow_ops.py"
 python3 "$HERE/compiler/inline_ops.py"
 python3 "$HERE/compiler/loop_ops.py"
 python3 "$HERE/compiler/sp65_check.py"
+python3 "$HERE/compiler/accepts.py"
 
 echo
 echo "== compiler audit =="

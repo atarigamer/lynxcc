@@ -149,6 +149,12 @@ int F_AllocRegVar (Function* F, const Type* Type);
 ** bank (zero page storage). If there is no register space left, return -1.
 */
 
+int CheckStructReturn (const Type* T, int IsDef);
+/* T is the return type of a function that is called, or defined if IsDef is
+** true. Print an error and return false if it is a struct or union that cannot
+** be returned by value.
+*/
+
 void NewFunc (struct SymEntry* Func);
 /* Parse argument declarations and function body. */
 

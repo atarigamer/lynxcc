@@ -595,6 +595,21 @@ inherited from the upstream cc65&nbsp;2.19 base this SDK forked from.</div><nav 
   cc65&nbsp;2.19.</td>
 <td>execution test <code>corpus/stack_operands.c</code>;<br>upstream commits in <code>tests/compiler/upstream/FIXES.md</code></td>
 </tr>
+<tr>
+<td style="white-space:nowrap">2026-12-23</td>
+<td><code>compile.c</code>, <code>expr.c</code>,<br><code>function.c</code></td>
+<td><strong>Static arrays declared without a size</strong>
+  (<code>static const int t[];</code>), used, and defined later did not link: the
+  code used a label that was never defined. A C function that
+  <strong>returns a struct</strong> of more than two bytes compiled, but only the
+  first two bytes arrived; it is now an error. Reading a member of a returned
+  struct crashed the compiler for <code>div(a, b).quot</code>, and a
+  <code>char</code> member kept the byte next to it as its high byte, so
+  <code>f().c&nbsp;+&nbsp;1</code> or a test of <code>f().c</code> could be wrong.
+  All are inherited from cc65&nbsp;2.19.</td>
+<td>execution tests <code>corpus/forward_arrays.c</code> and
+  <code>corpus/struct_return.c</code>;<br><code>tests/compiler/accepts.py</code>;<br>upstream commits in <code>tests/compiler/upstream/FIXES.md</code></td>
+</tr>
 </tbody>
 </table></div>
 <h2 id="sect-3">3. Known open bugs</h2>

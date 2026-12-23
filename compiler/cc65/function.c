@@ -528,6 +528,27 @@ static void F_EmitDebugInfo (void)
 
 
 
+int CheckStructReturn (const Type* T, int IsDef)
+/* T is the return type of a function that is called, or defined if IsDef is
+** true. Print an error and return false if it is a struct or union that cannot
+** be returned by value. One and two bytes are returned in A/X. A result of four
+** bytes in A/X/sreg can be used, and div() from the library has one, but the
+** return statement loads A/X only. A declaration alone is accepted.
+*/
+{
+    if (IsClassStruct (T)) {
+        unsigned Size = SizeOf (T);
+        if (Size != SIZEOF_CHAR && Size != SIZEOF_INT &&
+            (Size != SIZEOF_LONG || IsDef)) {
+            Error ("Cannot return a struct or union of %u bytes by value", Size);
+            return 0;
+        }
+    }
+    return 1;
+}
+
+
+
 void NewFunc (SymEntry* Func)
 /* Parse argument declarations and function body. */
 {
@@ -539,6 +560,9 @@ void NewFunc (SymEntry* Func)
 
     /* Allocate the function activation record for the function */
     CurrentFunc = NewFunction (Func);
+
+    /* Not all structs can be returned */
+    CheckStructReturn (GetFuncReturn (Func->Type), 1);
 
     /* Reenter the lexical level */
     ReenterFunctionLevel (D);

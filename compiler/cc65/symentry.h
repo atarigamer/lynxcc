@@ -104,6 +104,7 @@ struct CodeEntry;
 #define SC_GOTO_IND     0x80000U        /* Indirect goto */
 
 #define SC_SIGNED_INT   0x100000U       /* Typedef for "signed int" */
+#define SC_DECL         0x200000U       /* Declared, storage may follow later */
 
 
 
