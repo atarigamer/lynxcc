@@ -55,6 +55,7 @@
 #include "coptadd.h"
 #include "coptc02.h"
 #include "coptinline.h"
+#include "coptloop.h"
 #include "coptnarrow.h"
 #include "coptcmp.h"
 #include "coptind.h"
@@ -814,6 +815,10 @@ static OptFunc DOptLongConst    = { OptLongConst,    "OptLongConst",      0, 0, 
 static OptFunc DOptLongAddByte  = { OptLongAddByte,  "OptLongAddByte",    0, 0, 0, 0, 0, 0 };
 static OptFunc DOptLongMulByte  = { OptLongMulByte,  "OptLongMulByte",    0, 0, 0, 0, 0, 0 };
 static OptFunc DOptMulByte      = { OptMulByte,      "OptMulByte",        0, 0, 0, 0, 0, 0 };
+static OptFunc DOptLongExtend   = { OptLongExtend,   "OptLongExtend",     0, 0, 0, 0, 0, 0 };
+static OptFunc DOptLoopRotate   = { OptLoopRotate,   "OptLoopRotate",     0, 0, 0, 0, 0, 0 };
+static OptFunc DOptCmpZeroHigh  = { OptCmpZeroHigh,  "OptCmpZeroHigh",    0, 0, 0, 0, 0, 0 };
+static OptFunc DOptReloadLocal  = { OptReloadLocal,  "OptReloadLocal",    0, 0, 0, 0, 0, 0 };
 static OptFunc DOptLongOps      = { OptLongOps,      "OptLongOps",        0, 0, 0, 0, 0, 0 };
 static OptFunc DOptNarrowX      = { OptNarrowX,      "OptNarrowX",        0, 0, 0, 0, 0, 0 };
 static OptFunc DOptNegAX1       = { OptNegAX1,       "OptNegAX1",       165, 0, 0, 0, 0, 0 };
@@ -910,6 +915,7 @@ static OptFunc* OptFuncs[] = {
     &DOptCmp7,
     &DOptCmp8,
     &DOptCmp9,
+    &DOptCmpZeroHigh,
     &DOptComplAX1,
     &DOptCondBranches1,
     &DOptCondBranches2,
@@ -932,7 +938,9 @@ static OptFunc* OptFuncs[] = {
     &DOptLongAddByte,
     &DOptLongConst,
     &DOptLongMulByte,
+    &DOptLongExtend,
     &DOptLongOps,
+    &DOptLoopRotate,
     &DOptMulByte,
     &DOptNarrowX,
     &DOptNegAX1,
@@ -965,6 +973,7 @@ static OptFunc* OptFuncs[] = {
     &DOptPush1,
     &DOptPush2,
     &DOptPushPop,
+    &DOptReloadLocal,
     &DOptRTS,
     &DOptRTSJumps1,
     &DOptRTSJumps2,
@@ -1285,6 +1294,7 @@ static unsigned RunOptGroup1 (CodeSeg* S)
 
     Changes += RunOptFunc (S, &DOptGotoSPAdj, 1);
     Changes += RunOptFunc (S, &DOptStackPtrOps, 5);
+    Changes += RunOptFunc (S, &DOptLongExtend, 1);      /* Before OptRTS */
     Changes += RunOptFunc (S, &DOptPtrStore1, 1);
     Changes += RunOptFunc (S, &DOptPtrStore2, 1);
     Changes += RunOptFunc (S, &DOptPtrStore3, 1);
@@ -1396,6 +1406,7 @@ static unsigned RunOptGroup3 (CodeSeg* S)
         C += RunOptFunc (S, &DOptBoolTrans, 1);
         C += RunOptFunc (S, &DOptCarryBranch, 1);
         C += RunOptFunc (S, &DOptCarrySign, 1);
+        C += RunOptFunc (S, &DOptCmpZeroHigh, 1);   /* While X is known */
         C += RunOptFunc (S, &DOptJumpTarget1, 1);
         C += RunOptFunc (S, &DOptJumpTarget2, 1);
         C += RunOptFunc (S, &DOptCondBranches1, 1);
@@ -1556,6 +1567,16 @@ static unsigned RunOptGroup7 (CodeSeg* S)
     */
     Changes += RunOptFunc (S, &DOptAddrReuse, 1);
     Changes += RunOptFunc (S, &DOptMulByte, 1);
+
+    /* Test loop conditions at the bottom. This comes last, because the loads
+    ** and compares have their final form, and the start values are known.
+    */
+    Changes += RunOptFunc (S, &DOptReloadLocal, 1);
+    C = RunOptFunc (S, &DOptLoopRotate, 1);
+    Changes += C;
+    if (C) {
+        Changes += RunOptFunc (S, &DOptUnusedLoads, 1);
+    }
 
     /* Adjust branch distances */
     Changes += RunOptFunc (S, &DOptBranchDist, 3);

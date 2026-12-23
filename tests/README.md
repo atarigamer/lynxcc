@@ -29,6 +29,7 @@ tests/
 │   ├── zp_locals_tuning.py   # asm-shape-pinned zplocals promotion tuning
 │   ├── narrow_ops.py         # asm-shape-pinned N1-N6 peephole passes
 │   ├── inline_ops.py         # asm-shape-pinned S1-S5 peephole passes
+│   ├── loop_ops.py           # asm-shape-pinned loop and extension passes
 │   ├── sp65_check.py         # sp65 sprites decoded like Suzy does
 │   ├── natural_fuzz.py       # random programs with implicit conversions
 │   ├── library_check.py      # library code vs. host libc / known results
@@ -86,11 +87,13 @@ loop gets its parameters promoted (same design, sec. 14), and
 pointers used in place for `*p++`, inline long add/sub/and/or/xor,
 branches on compare flags, byte-indexed array loads and stores without
 `ptr1`, and the entry swap of zero-page parameters (same design, sec. 17),
-and `inline_ops.py`, pinning byte multiplies through `mula0y` with element
+`inline_ops.py`, pinning byte multiplies through `mula0y` with element
 addresses computed once, long ops with a constant or a byte on EAX in place
 or through `muleaxy`, 16-bit shifts done in place, `while (n--)` without
 `regsave`, and the sign of `c - byte` taken from the carry (same design,
-sec. 18). `sp65_check.py` runs with this group: it converts random images with
+sec. 18), and `loop_ops.py`, pinning loop conditions tested at the bottom,
+byte compares without the high byte, zero-page locals not loaded twice and
+sign extension done once (same design, sec. 19). `sp65_check.py` runs with this group: it converts random images with
 `sp65` and decodes them the way Suzy does, including the last-pixel bug.
 
 Then comes the **compiler audit** (`design/LYNX_COMPILER_AUDIT_DESIGN.md`):

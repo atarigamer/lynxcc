@@ -128,6 +128,10 @@ S1–S5 (§18), added 2026-12-21, are more passes of the same kind (in
 Y instead of on the C stack (`mula0y`, `mulaxy`, `muleaxy`). Like N1–N6
 they keep the C ABI; the helpers are new entry points, not changed ones.
 
+S6 and S7 (§19), added 2026-12-23 together with three smaller passes (in
+`coptloop.c`), test loop conditions at the bottom and shorten the exit of
+functions with zero-page locals.
+
 Order: G1, G2 (cheap, exact, immediately measurable), then G3 (the big
 one), then G4/G5. G6–G8 are deliberately last: each is a project of its
 own and G7 breaks compatibility.
@@ -1020,3 +1024,91 @@ breakout −62, raycaster −32 (S1), and five more shrink. Nine programs grow
 by 2–17 bytes, mostly those with only one or two byte multiplies, which now
 link `mula0y` or `mulaxy` (11 and 20 bytes) next to `mul8.s`.
 
+## 19. S6, S7: loop conditions at the bottom, shorter exits, single extensions
+
+Added 2026-12-23. As with N1-N6 and S1-S5 nothing changes for user code: the
+calling convention, the runtime and the zero-page pool stay as they are. The
+passes are in `compiler/cc65/coptloop.c`.
+
+### 19.1 S6: loop conditions at the bottom
+
+**OptLoopRotate** runs after the size passes, when loads and compares have
+their final form. A `for` loop ends with a jump back to its condition:
+
+    T:  lda v / cmp #n / bcs X / body / bra T / X:
+
+The jump becomes a copy of the condition with the branch inverted:
+
+        lda v / cmp #n / bcs X
+    B:  body / lda v / cmp #n / bcc B
+    X:
+
+- The condition is up to six instructions without labels, ending in a branch
+  to the instruction behind the jump. It is copied as it is and runs exactly
+  as often as before, so it may also contain calls and hardware accesses.
+- If nothing else jumps to T, `v` was stored with a known value right before,
+  and the condition holds for it, the copy at the top goes. The search for the
+  store stops at labels, branches, calls and stores that could hit `v`. If
+  the body still uses A, the load stays.
+- Without that, the code may grow by at most 5 bytes, and only if the branch
+  back is short. For a long loop the gain is one cycle, so it has to be free.
+- Conditions with more than one branch (16-bit compares) keep the jump:
+  copying them costs 9 bytes or more.
+
+### 19.2 Smaller passes
+
+- **OptCmpZeroHigh**: two bytes compared as int end in `cmp op / txa /
+  sbc #$00 / bcs L` with X zero. Zero minus zero minus the borrow returns the
+  same borrow, so `txa / sbc` goes. It runs in the main group, while the
+  register information still knows that X is zero.
+- **OptReloadLocal**: `lda v / cmp op / bcs L / ldx #$00 / lda v` loads v once.
+  Only for locals in zero page, which no interrupt handler can change.
+- **OptLongExtend**: `jsr along / jsr axlong` extends the sign twice; the
+  second call goes. `along` and `aulong` were also missing from the table of
+  runtime helpers in `codeinfo.c`, so the compiler extended a signed char into
+  X before calling `along`, which ignores X and sets it.
+
+### 19.3 S7: exit code of functions with zero-page locals
+
+With a return value to keep, restoring five bytes takes 17 bytes of code
+either way, so it is now done without a loop (39 instead of about 90 cycles).
+Doing the same for the save, or for six bytes, was tried and dropped: it made
+the examples 141 bytes larger.
+
+### 19.4 S8, strength reduction of `k * i`: not done
+
+Replacing the multiply in a loop by a running sum needs proof that nothing in
+the loop changes `i` or skips its increment, for every path through the body.
+The peephole optimiser has no loop analysis that could give it. The sum also
+needs two more zero-page bytes, which have to be saved and set up. A mistake
+would be a silent miscompile, so it is not a safe optimisation here.
+
+### 19.5 Tests and measurements
+
+- `tests/compiler/loop_ops.py` pins the shapes.
+  `tests/compiler/corpus/loop_rotate.c` executes loops that start below, at
+  and above their limit, change the variable, `break`, `continue` and
+  `return`, have calls in the condition, and store the start value through a
+  pointer.
+- `tests/compiler/natural_fuzz.py` with new seeds found two older bugs on the
+  way (design/LYNX_NATURAL_FUZZ_DESIGN.md section 4).
+
+`-Ors` benchmarks (against master cfdc704):
+
+| bench | cycles | bytes | Δ cycles | Δ bytes |
+|---|---:|---:|---:|---:|
+| arraysum | 52148 | 386 | −1.3% | 0 |
+| bubble | 170474 | 285 | 0.0% | 0 |
+| crc16 | 130013 | 273 | −3.4% | +8 |
+| fib | 376803 | 94 | 0.0% | 0 |
+| fixmul | 35256 | 366 | −1.3% | −2 |
+| interp | 227446 | 610 | 0.0% | 0 |
+| sieve | 28463 | 144 | −23.0% | −2 |
+| sprites | 357900 | 626 | +0.2% | −11 |
+| strops | 47620 | 747 | −0.2% | −2 |
+| xorshift | 36559 | 276 | −0.2% | −3 |
+| **total** | **1462682** | **3807** | **−0.9%** | **−12** |
+
+The time saved depends on how short the loops are: sieve's three loops are
+nearly all condition. The SDK examples (38 programs) are 73 bytes smaller
+in total; the largest changes are tetris −24 and setbpp +10.

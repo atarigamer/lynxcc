@@ -32,6 +32,16 @@
 
 
 
+int CarryLive (CodeSeg* S, unsigned I);
+/* Like CUsedAt (coptnarrow.h), but calls and returns do not use the carry.
+** Also used by coptloop.c.
+*/
+
+int NZLive (CodeSeg* S, unsigned I);
+/* Like NZUsedAt, but calls and returns do not use the flags. Also used by
+** coptloop.c.
+*/
+
 unsigned OptMulByte (CodeSeg* S);
 /* S1: x * byte through pusha0/pushax + tosmula0 becomes mula0y/mulaxy, or
 ** inline shift-and-add code for a constant if --codesize allows.

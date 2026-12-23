@@ -346,8 +346,11 @@ static void F_SaveZpHw (Function* F, const CodeMark* Entry)
         return;
     }
 
-    /* Restore at the exit, keeping the return value in A (and X) */
-    if (Bytes <= 4) {
+    /* Restore at the exit, keeping the return value in A (and X). With a value
+    ** to keep, five bytes take as much code without a loop as with one, and
+    ** half the time.
+    */
+    if (Bytes <= (Keep? 5U : 4U)) {
         if (Keep) {
             AddCodeLine ("tay");
         }

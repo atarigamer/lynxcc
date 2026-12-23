@@ -53,6 +53,7 @@ python3 "$HERE/compiler/byte_int_compare.py"
 python3 "$HERE/compiler/zp_locals_tuning.py"
 python3 "$HERE/compiler/narrow_ops.py"
 python3 "$HERE/compiler/inline_ops.py"
+python3 "$HERE/compiler/loop_ops.py"
 python3 "$HERE/compiler/sp65_check.py"
 
 echo
