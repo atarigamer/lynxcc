@@ -1029,7 +1029,7 @@ unsigned OptCmp9 (CodeSeg* S)
             (L[1]->OPC == OP65_BVC              ||
              L[1]->OPC == OP65_BVS)                     &&
             L[1]->JumpTo != 0                           &&
-            L[1]->JumpTo->Owner == L[3]                 &&
+            CE_SkipsTo (L[1], L[3])                     &&
             L[2]->OPC == OP65_EOR                       &&
             CE_IsKnownImm (L[2], 0x80)                  &&
             L[3]->OPC == OP65_ASL                       &&

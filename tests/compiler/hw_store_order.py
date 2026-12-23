@@ -20,7 +20,8 @@ OptStore5 (lda/ldx/sta/stx), OptLoad2 (inline ldaxysp), OptTransfers3
 (tax + store moved up) and OptShift5 (16-bit >> 1). `volatile` does not help:
 the cc65 back end does not see it. Fixed by CE_IsIOAccess in
 compiler/cc65/codeent.c, which keeps those passes away from stores to fixed
-numeric addresses; design/LYNX_HW_REGISTER_ORDER_DESIGN.md has the details.
+numeric addresses, and OptStore4 away from removing a read of a register that
+was just written; design/LYNX_HW_REGISTER_ORDER_DESIGN.md has the details.
 
 This test compiles directed repros plus a fixed-seed batch of random
 register-assignment functions at every -O level and runs the same static
@@ -78,6 +79,9 @@ void r_add(void)        { SUZY.hoff += 5; }
 void r_idx(unsigned char i) { ((unsigned*)0xFC00)[i] = gv; }
 void r_dlong(long l)    { DIVIDEND = l; }
 
+/* OptStore4: a register is read back, it may not hold what was written */
+void r_back(void)       { SUZY.hoff = gv; gw = SUZY.hoff; }
+
 /* control: plain RAM, OptStore5 must still store the high byte first */
 void ram_store(void)    { gw = gv; }
 """
@@ -86,6 +90,7 @@ void ram_store(void)    { gw = gv; }
 CONTROLS = [
     (["-O"], "_ram_store", r"lda\s+_gv\+1\s*\n\s*sta\s+_gw\+1"),
     (["-O"], "_r_var", r"sta\s+\$FC04\s*\n(?:.*\n)*?\s*st[ax]\s+\$FC04\+1"),
+    (["-Ors"], "_r_back", r"ld[ax]\s+\$FC04\s*\n"),
 ]
 
 REGS16 = ["SUZY.hoff", "SUZY.voff", "SUZY.hsizeoff", "SUZY.vsizeoff",

@@ -327,7 +327,8 @@ unsigned OptStore4 (CodeSeg* S)
 **      ldx     yy
 **
 ** and remove the useless load, provided that the next insn doesn't use flags
-** from the load.
+** from the load. Not done for a hardware register (CE_IsIOAccess): it can read
+** back something other than what was written.
 */
 {
     unsigned Changes = 0;
@@ -354,6 +355,7 @@ unsigned OptStore4 (CodeSeg* S)
             L[3]->AM == L[1]->AM                            &&
             strcmp (L[0]->Arg, L[2]->Arg) == 0              &&
             strcmp (L[1]->Arg, L[3]->Arg) == 0              &&
+            !CE_IsIOAccess (L[0])                           &&
             !LoadFlagsNeeded (S, I+4)) {
 
             /* Register has already the correct value, remove the loads */
@@ -395,7 +397,9 @@ unsigned OptStore5 (CodeSeg* S)
 **
 ** Not done when either store goes to a hardware register (CE_IsIOAccess):
 ** the swap would write the high byte first, and a 16-bit Lynx register must
-** be written low byte first.
+** be written low byte first. Also not done when the second store may change
+** what the first load reads: in "lda (ptr1),y / ldx #$00 / sta ptr1 /
+** stx ptr1+1" it would destroy the pointer.
 */
 {
     unsigned Changes = 0;
@@ -417,6 +421,11 @@ unsigned OptStore5 (CodeSeg* S)
             L[3]->OPC == OP65_STX               &&
             !CE_IsIOAccess (L[2])               &&
             !CE_IsIOAccess (L[3])               &&
+            L[2]->AM != AM65_ZPX                &&
+            L[2]->AM != AM65_ABSX               &&
+            L[2]->AM != AM65_ZPX_IND            &&
+            !CE_StoreMayHit (L[3], L[0])        &&
+            !CE_StoreMayHit (L[3], L[2])        &&
             !RegXUsed (S, I+4)) {
 
             CodeEntry* E = CS_GetEntry (S, I+1);

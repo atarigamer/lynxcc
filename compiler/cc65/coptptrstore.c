@@ -370,7 +370,7 @@ unsigned OptPtrStore1 (CodeSeg* S)
               RegValIsKnown (L[1]->RI->In.RegY)))               &&
             (L[2]->OPC == OP65_BCC || L[2]->OPC == OP65_JCC)    &&
             L[2]->JumpTo != 0                                   &&
-            L[2]->JumpTo->Owner == L[4]                         &&
+            CE_SkipsTo (L[2], L[4])                             &&
             L[3]->OPC == OP65_INX                               &&
             CE_IsCallTo (L[4], "pushax")                        &&
             L[5]->OPC == OP65_LDX                               &&
@@ -583,7 +583,7 @@ unsigned OptPtrStore2 (CodeSeg* S)
               RegValIsKnown (L[1]->RI->In.RegY)))               &&
             (L[2]->OPC == OP65_BCC || L[2]->OPC == OP65_JCC)    &&
             L[2]->JumpTo != 0                                   &&
-            L[2]->JumpTo->Owner == L[4]                         &&
+            CE_SkipsTo (L[2], L[4])                             &&
             L[3]->OPC == OP65_INX                               &&
             CE_IsCallTo (L[4], "pushax")                        &&
             L[5]->OPC == OP65_LDY                               &&
@@ -907,8 +907,9 @@ unsigned OptPtrStore3 (CodeSeg* S)
             ** for:
             **          lda     regbank+n
             **          ldx     regbank+n+1
+            ** With a label on the pushax, A/X may come from elsewhere.
             */
-            if (I > 1) {
+            if (I > 1 && !CE_HasLabel (L[0])) {
                 CodeEntry* P[2];
                 P[0] = CS_GetEntry (S, I-2);
                 P[1] = CS_GetEntry (S, I-1);

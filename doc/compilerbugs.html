@@ -374,11 +374,24 @@ inherited from the upstream cc65&nbsp;2.19 base this SDK forked from.</div><nav 
 </tr>
 <tr>
 <td style="white-space:nowrap">2026-12-23</td>
-<td><code>coptptrload.c</code>, <code>expr.c</code></td>
-<td>A byte array indexed by <strong>one of two 16-bit values</strong>
+<td><code>coptptrload.c</code>, <code>coptptrstore.c</code>,<br>
+  <code>coptshift.c</code>, <code>coptcmp.c</code>,<br>
+  <code>coptstore.c</code>, <code>expr.c</code></td>
+<td>A byte read or written through <strong>one of two pointers</strong>
+  (<code>*(c&nbsp;?&nbsp;p&nbsp;:&nbsp;&amp;a[i])</code>) at <code>-O</code>
+  and above, or changed through one (<code>*(c&nbsp;?&nbsp;p&nbsp;:&nbsp;q)&nbsp;+=&nbsp;v</code>)
+  at <code>-Ors</code>, always used the second one, and a choice shifted or divided
+  (<code>(c&nbsp;?&nbsp;x&nbsp;:&nbsp;a+b)&nbsp;/&nbsp;16U</code>) could lose
+  the high byte of <code>x</code> or gain a stray bit. A byte array indexed by
+  <strong>one of two 16-bit values</strong>
   (<code>a[c&nbsp;?&nbsp;i&nbsp;:&nbsp;j]</code>) at <code>-O</code> and above
-  always took the high byte of the second one, inherited from cc65&nbsp;2.19.
-  A <strong>bit-field</strong> multiplied in place by a constant such as 65536
+  always took the high byte of the second one. A 16-bit variable that is set
+  from <strong>a byte read through a pointer</strong> was wrong when the pointer
+  points to its own high byte, and in some sums such as
+  <code>(1&nbsp;?&nbsp;*p&nbsp;:&nbsp;w)&nbsp;+&nbsp;v</code>. A 16-bit
+  <strong>hardware register</strong> that is read right after it was written gave
+  the written value instead of what the hardware returns. All inherited from
+  cc65&nbsp;2.19. A <strong>bit-field</strong> multiplied in place by a constant such as 65536
   did not change instead of becoming 0.</td>
 <td><code>design/LYNX_NATURAL_FUZZ_DESIGN.md</code> &sect;4;
   execution test <code>corpus/implicit_convert.c</code></td>
