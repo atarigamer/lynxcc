@@ -1,0 +1,5 @@
+gearlynx-src/
+obj/
+lynxrun
+boot.o
+boot.rom

@@ -159,6 +159,94 @@ static void heap (void) {
 #endif
 }
 
+/* Functions that the host doesn't have: it prints what they should give */
+#ifdef __CC65__
+#include <inttypes.h>
+#define NUM(call, want) pn (call)
+#define STR(call, want) ln (call)
+#else
+#define NUM(call, want) pn (want)
+#define STR(call, want) ln (want)
+#endif
+static void special (void) {
+    static char s[600], t[20];
+    static UNS k;
+    static UNS bad;
+    static INT first;
+    (void) t;
+    for (k = 0; k < 600; ++k)
+        s[k] = (char) (k % 251);
+#ifdef __CC65__
+    _swap (s, s + 300, 257);
+#endif
+    NUM (s[0], 300 % 251);
+    NUM (s[256], 556 % 251);
+    NUM (s[257], 257 % 251);
+    NUM (s[300], 0);
+    NUM (s[556], 256 % 251);
+    NUM (s[557], 557 % 251);
+#ifdef __CC65__
+    bzero (s + 1, 256);
+    _bzero (s + 300, 3);
+#endif
+    NUM (s[0], 300 % 251);
+    NUM (s[1], 0);
+    NUM (s[256], 0);
+    NUM (s[257], 257 % 251);
+    NUM (s[302], 0);
+    NUM (s[303], 3);
+    strcpy (s, "Az[@`{09\x80");
+    STR (strlower (s), "az[@`{09\x80");
+    STR (strupper (s), "AZ[@`{09\x80");
+    STR (strlwr (s), "az[@`{09\x80");
+    STR (strupr (s), "AZ[@`{09\x80");
+    NUM (isascii (0x7F) != 0, 1);
+    NUM (isascii (0x80) != 0, 0);
+    NUM (isascii (0x141) != 0, 0);
+    NUM (toascii ('A'), 0x41);
+    NUM (imaxabs (-70000L) == 70000L, 1);
+    NUM (strtoimax ("-70000x", 0, 10) == -70000L, 1);
+    NUM (strtoumax ("0xFFFFFFFF", 0, 0) == 0xFFFFFFFFUL, 1);
+    strcpy (s, "  one \"two  three\" \"\" four\"five");
+    STR (strqtok (s, " "), "one");
+    STR (strqtok (0, " "), "two  three");
+    STR (strqtok (0, " "), "");
+    STR (strqtok (0, " "), "four");
+    STR (strqtok (0, " "), "five");
+    NUM (strqtok (0, " ") == 0, 1);
+    /* The same seed gives the same numbers, all from 0 to RAND_MAX */
+    srand (4711);
+    first = rand ();
+    bad = 0;
+    for (k = 0; k < 1000; ++k)
+        bad += (UNS) rand () > RAND_MAX;
+    NUM (bad, 0);
+    srand (4711);
+    NUM (rand () == first, 1);
+    /* A block that is added to the heap is used, whole */
+#ifdef __CC65__
+    k = _heapmemavail ();
+    _heapadd (s, 600);
+    bad = _heapmemavail () - k;
+#endif
+    NUM (bad, 600);
+    NUM (_heapmaxavail () <= _heapmemavail (), 1);
+#ifdef __CC65__
+    {
+        void* p = malloc (100);
+        bad = _heapblocksize (p) >= 100 && _heapblocksize (p) < 110;
+        free (p);
+        bad += _heapmemavail () == k + 600;
+    }
+#endif
+    NUM (bad, 2);
+    /* Flags in any order, a negative width, no characters, 0x and zeros */
+    pn (sprintf (s, "%0+5d|%0-5d|%0 5d|%#06x|%#x|%-+5d|", 42, 42, 42, 255, 0, 7));
+    ln (s);
+    pn (sprintf (s, "%*d|%*s|%.0s|%.*s|%.*s|", -5, 42, -4, "ab", "gone", 0, "gone", -1, "all"));
+    ln (s);
+}
+
 int run (void) {
     int i, j;
     INT k;
@@ -361,5 +449,6 @@ int run (void) {
     pn (sprintf (b, "%s|%c|%s", "", 'c', "tail"));
     ln (b);
     heap ();
+    special ();
     return 0;
 }

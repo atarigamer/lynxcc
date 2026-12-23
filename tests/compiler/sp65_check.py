@@ -88,6 +88,44 @@ def decode(data, bits, literal):
     return quads
 
 
+def options_check(tmp):
+    """Options that must work or must be refused. Returns the number of errors."""
+    src, dst = os.path.join(tmp, "s.pcx"), os.path.join(tmp, "s.h")
+    big = 2 ** 32
+    write_pcx(src, 16, 8, 16, [[(x // 3 + y) % 16 for x in range(16)] for y in range(8)])
+    sheet = f"{dst},ident=s,fw=4,fh=4"
+    cases = [(ok, args.split()) for ok, args in (
+        (1, "--slice 12,4,4,4"), (1, "--slice 0,0,16,8"),
+        (0, "--slice 0,0,0,4"), (0, "--slice 0,0,4,0"), (0, "--slice 13,0,4,4"),
+        (0, f"--slice {big - 4},0,8,4"), (0, f"--slice 0,{big - 2},4,4"),
+        (0, f"--slice 0,0,{big - 1},1"),
+        (1, "-c lynx-sprite,mode=shaped,edge=15"), (1, "-c lynx-sprite,ax=15,ay=7"),
+        (0, "-c lynx-sprite,mode=shaped,edge=16"), (0, "-c lynx-sprite,edge=x"),
+        (0, "-c lynx-sprite,ax=16"), (0, "-c lynx-sprite,ay=8"),
+        (0, "-c lynx-sprite,ax=1x"), (0, "-c lynx-sprite,ax=-1"),
+        (0, "-c lynx-sprite,mode=other"),
+        (1, f"--sprite-sheet {sheet}"), (1, f"--sprite-sheet {sheet},margin=2"),
+        (1, f"--sprite-sheet {sheet},gap=1,first=1,count=2"),
+        (1, f"--sprite-sheet {sheet},base=10"),
+        (1, f"--sprite-sheet {sheet},base=2,format=asm"),
+        (0, f"--sprite-sheet {sheet},base=2"), (0, f"--sprite-sheet {sheet},base=7"),
+        (0, f"--sprite-sheet {sheet},margin={big // 2}"),
+        (0, f"--sprite-sheet {sheet},margin=3"), (0, f"--sprite-sheet {sheet},gap={big - 4}"),
+        (0, f"--sprite-sheet {sheet},cols={big // 4 + 1}"),
+        (0, f"--sprite-sheet {sheet},cols=5"),
+        (0, f"--sprite-sheet {sheet},first={big - 1},count=2"),
+        (0, f"--sprite-sheet {sheet},first=8"), (0, f"--sprite-sheet {sheet},count=9"),
+        (0, f"--sprite-sheet {dst},ident=s,fw=17,fh=4"),
+        (0, f"--sprite-sheet {dst},ident=1s,fw=4,fh=4"))]
+    errors = 0
+    for ok, args in cases:
+        run = subprocess.run([SP65, "-r", src] + args, capture_output=True, text=True)
+        if run.returncode != (0 if ok else 1) or "Precondition" in run.stderr:
+            errors += 1
+            print(f"sp65 {' '.join(args)}: exit code {run.returncode}, {run.stderr}")
+    return errors
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--count", type=int, default=300)
@@ -99,6 +137,7 @@ def main():
     rng = random.Random(args.seed)
     failures = 0
     with tempfile.TemporaryDirectory() as tmp:
+        failures += options_check(tmp)
         src, dst = os.path.join(tmp, "i.pcx"), os.path.join(tmp, "o.bin")
         for case in range(args.count):
             bits = rng.randint(1, 4)
@@ -116,11 +155,12 @@ def main():
             if rng.random() < 0.5:
                 ax = ay = 0
             mode = rng.choice(("literal", "packed", "shaped"))
+            edge = rng.randrange(1 << bits) if mode == "shaped" else 0
             # sp65 takes the depth from the highest index in the image
             bits = max(1, max(map(max, rows)).bit_length())
             write_pcx(src, width, height, 1 << bits, rows)
             run = subprocess.run([SP65, "-r", src, "-c",
-                                  f"lynx-sprite,mode={mode},ax={ax},ay={ay}",
+                                  f"lynx-sprite,mode={mode},ax={ax},ay={ay},edge={edge}",
                                   "-w", dst + ",format=bin"],
                                  capture_output=True, text=True)
             if run.returncode:
@@ -136,13 +176,15 @@ def main():
             if ax:
                 want += [[left(y) for y in up], [left(y) for y in down]]
             got = decode(data, bits, mode == "literal")
-            # Pixels after the end of a line are not drawn, or drawn as pen 0
+            # Pixels after the end of a line are not drawn, or drawn as pen 0.
+            # The shaped mode leaves out the edge pen there.
             ok = len(got) == len(want)
             for g_quad, w_quad in zip(got, want):
                 ok = ok and len(g_quad) == len(w_quad)
                 for g, w in zip(g_quad, w_quad):
                     size = max(len(g), len(w))
-                    ok = ok and g + [0] * (size - len(g)) == w + [0] * (size - len(w))
+                    ok = ok and (g + [edge] * (size - len(g))
+                                 == w + [0] * (size - len(w)))
             if not ok:
                 failures += 1
                 if failures <= 3:

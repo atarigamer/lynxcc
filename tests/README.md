@@ -32,18 +32,22 @@ tests/
 │   ├── loop_ops.py           # asm-shape-pinned loop and extension passes
 │   ├── sp65_check.py         # sp65 sprites decoded like Suzy does
 │   ├── accepts.py            # source to accept, mistakes to report (ca65, cc65)
+│   ├── operand_types.py      # every operator with every operand type: no crash
 │   ├── natural_fuzz.py       # random programs with implicit conversions
 │   ├── library_check.py      # library code vs. host libc / known results
 │   ├── library/              # sources for library_check.py
+│   ├── libc_random.py        # random C library calls vs. host libc
 │   ├── audit.py              # CI stage: corpus + fixed-seed generator
 │   ├── corpus/               # directed execution-checked test functions
 │   │   └── known/            # repros for known, not-yet-fixed miscompiles
 │   ├── gen/                  # lynxsmith and natsmith program generators
 │   ├── harness/              # batch-cart builder, GearLynx runner, oracles
 │   └── upstream/             # post-2.19 upstream fix mining (T6)
+├── hardware/       # programs that use the hardware + all examples, on lynxrun
 ├── integration/    # boot examples on GearLynx, diff screenshot vs golden
 ├── bench/          # code-quality benchmarks (cycles/bytes, vs llvm-mos)
 ├── golden/         # committed reference screenshot hashes
+├── emu/lynxrun/    # command line Lynx made from GearLynx (NOT shipped)
 ├── emu/gearlynx/   # the headless emulator + MCP harness (NOT shipped)
 └── emu/sim65/      # vendored upstream sim65: CPU-only executor (NOT shipped)
 ```
@@ -96,8 +100,10 @@ sec. 18), and `loop_ops.py`, pinning loop conditions tested at the bottom,
 byte compares without the high byte, zero-page locals not loaded twice and
 sign extension done once (same design, sec. 19). `sp65_check.py` runs with this group: it converts random images with
 `sp65` and decodes them the way Suzy does, including the last-pixel bug.
-`accepts.py` runs last in the group: assembler source whose bytes are compared, and
-mistakes in assembler and C source that must give one clear message.
+`accepts.py` and `operand_types.py` run last in the group. The first has assembler source whose bytes are compared, and
+mistakes in assembler and C source that must give one clear message, and
+`operand_types.py` compiles every operator with every combination of operand
+types: wrong ones must give an error, never an internal error.
 
 Then comes the **compiler audit** (`design/LYNX_COMPILER_AUDIT_DESIGN.md`):
 `audit.py` builds batch carts of self-checking test functions — the directed
@@ -129,14 +135,27 @@ build at no `-O`, so pass about 10 files at a time on sim65 (6 on GearLynx).
 Then come **random programs with implicit conversions** (`natural_fuzz.py`,
 `design/LYNX_NATURAL_FUZZ_DESIGN.md`), whose expected results come from the
 generator's own interpreter with 16-bit `int`, and `library_check.py`, which runs
-C library, arithmetic, decompression and sound player code. Both execute on
-`sim65`.
+C library, arithmetic, decompression and sound player code. `libc_random.py`
+makes random calls of `printf`, `scanf`, `strtol`, string, memory, sorting and heap
+functions and compares them with the host's (`--seeds A-B` for more). All
+execute on `sim65`.
 
 Then the **benchmarks** (`bench/`, see its README): ten small programs
 compiled at `-Ors`, run on `sim65` for cycles and bytes, with checksums
 pinned against `bench/baseline-Ors.json` (a changed checksum fails; cycle
 and byte deltas are informational). They are the yardstick for the optimiser
 work in `design/LYNX_LLVMMOS_GAP_DESIGN.md`.
+
+Then the **hardware** tests (`design/LYNX_HARDWARE_TEST_DESIGN.md`).
+`hardware_check.py` runs small programs for the cartridge, EEPROMs, ComLynx, Suzy
+math, sprites, sound, screen and multicart loader on `lynxrun`, and
+`examples_check.py` compares the screens of all examples with
+`golden/lynxrun.txt`, starting from two different memory contents. They skip until
+you build `lynxrun` once, which downloads the GearLynx sources and needs no BIOS:
+
+```bash
+make -C tests/emu/lynxrun
+```
 
 Last are the **integration** tests, which boot each built example `.lnx` on
 the headless GearLynx emulator, step a fixed number of frames with no input,

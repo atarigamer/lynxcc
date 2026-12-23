@@ -31,6 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 SRC = os.path.join(HERE, "library")
 SIM = os.path.join(ROOT, "tests", "emu", "sim65")
+MAX_OUTPUT = 4000000
 LEVELS = (["-Ors"], ["-O"], [])
 
 DRIVER = """
@@ -74,7 +75,7 @@ def assemble(tmp, src):
     return obj
 
 
-def run_sim(tmp, flags, sources):
+def run_sim(tmp, flags, sources, cycles=4000000000):
     """Compile the sources, run them on sim65 and return what they print."""
     driver = os.path.join(tmp, "driver.c")
     with open(driver, "w") as f:
@@ -91,22 +92,33 @@ def run_sim(tmp, flags, sources):
     libs = [os.path.join(ROOT, "lib", n) for n in
             ("lynx-audio.lib", "lynx-compress.lib", "lynx-math.lib", "lynx.lib")]
     call(tool("ld65"), "-C", os.path.join(tmp, "sim.cfg"), "-o", rom, *objs, *libs)
-    run = subprocess.run([os.path.join(SIM, "sim65"), "-x", "4000000000", rom],
-                         capture_output=True)
-    output = run.stdout.decode("latin-1")
+    with subprocess.Popen([os.path.join(SIM, "sim65"), "-x", str(cycles), rom],
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as run:
+        # A program that went wrong may print without end
+        output = run.stdout.read(MAX_OUTPUT).decode("latin-1")
+        if len(output) == MAX_OUTPUT:
+            run.kill()
     return output if run.returncode == 0 else output + f"(sim65 exit code {run.returncode})"
 
 
-def check_libc(tmp, flags):
-    src = os.path.join(SRC, "libc.c")
-    host_cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
-    if host_cc is None:
-        return None
+def host_compiler():
+    return shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+
+
+def run_host(tmp, src):
+    """Compile src here and return what it prints."""
     driver, exe = os.path.join(tmp, "host.c"), os.path.join(tmp, "host")
     with open(driver, "w") as f:
         f.write(HOST_DRIVER)
-    call(host_cc, "-w", "-fwrapv", "-funsigned-char", "-o", exe, driver, src)
-    want = subprocess.run([exe], check=True, capture_output=True).stdout.decode("latin-1")
+    call(host_compiler(), "-w", "-fwrapv", "-funsigned-char", "-o", exe, driver, src)
+    return subprocess.run([exe], check=True, capture_output=True).stdout.decode("latin-1")
+
+
+def check_libc(tmp, flags):
+    if host_compiler() is None:
+        return None
+    src = os.path.join(SRC, "libc.c")
+    want = run_host(tmp, src)
     got = run_sim(tmp, flags, [src])
     bad = [f"line {i + 1}: host {w!r}, sim65 {g!r}" for i, (w, g)
            in enumerate(zip(want.split("\n"), got.split("\n"))) if w != g]
@@ -220,26 +232,34 @@ def check_sound(tmp, flags):
     return check_marks(run_sim(tmp, flags, sources), 1)
 
 
-def main():
+def missing():
     needed = [tool("cc65"), tool("abccc"), os.path.join(SIM, "sim65"),
               os.path.join(ROOT, "lib", "lynx.lib")]
-    if not all(map(os.path.exists, needed)):
+    return not all(map(os.path.exists, needed))
+
+
+def make_config(tmp):
+    """Write sim.cfg with a table for interrupt handlers and the heap."""
+    with open(os.path.join(SIM, "sim.cfg")) as f:
+        cfg = f.read()
+    table = ("    CONDES: type = interruptor, label = __INTERRUPTOR_TABLE__,\n"
+             "            count = __INTERRUPTOR_COUNT__, segment = RODATA,\n"
+             "            import = __CALLIRQ__;\n")
+    heap = ("    __ONCE_RUN__:  type = export, "
+            "value = __BSS_RUN__ + __BSS_SIZE__;\n")
+    with open(os.path.join(tmp, "sim.cfg"), "w") as f:
+        cfg = cfg.replace("FEATURES {\n", "FEATURES {\n" + table)
+        # The heap starts behind the BSS, see libraries/libc/_heap.s
+        f.write(cfg.replace("SYMBOLS {\n", "SYMBOLS {\n" + heap))
+
+
+def main():
+    if missing():
         print("library_check: SKIP (toolchain, libraries or sim65 not built)")
         return 0
     failed = 0
     with tempfile.TemporaryDirectory() as tmp:
-        # The simulator configuration has no table for interrupt handlers
-        with open(os.path.join(SIM, "sim.cfg")) as f:
-            cfg = f.read()
-        table = ("    CONDES: type = interruptor, label = __INTERRUPTOR_TABLE__,\n"
-                 "            count = __INTERRUPTOR_COUNT__, segment = RODATA,\n"
-                 "            import = __CALLIRQ__;\n")
-        heap = ("    __ONCE_RUN__:  type = export, "
-                "value = __BSS_RUN__ + __BSS_SIZE__;\n")
-        with open(os.path.join(tmp, "sim.cfg"), "w") as f:
-            cfg = cfg.replace("FEATURES {\n", "FEATURES {\n" + table)
-            # The heap starts behind the BSS, see libraries/libc/_heap.s
-            f.write(cfg.replace("SYMBOLS {\n", "SYMBOLS {\n" + heap))
+        make_config(tmp)
         for check in (check_libc, check_numbers, check_sound):
             name = check.__name__[6:]
             for flags in LEVELS:

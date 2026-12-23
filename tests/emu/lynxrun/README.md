@@ -1,0 +1,30 @@
+<!--
+SPDX-License-Identifier: MPL-2.0
+
+This Source Code Form is subject to the terms of the Mozilla Public License,
+v. 2.0. If a copy of the MPL was not distributed with this file, You can
+obtain one at https://mozilla.org/MPL/2.0/.
+
+Part of the Lynx Game Development SDK (lynxcc). See doc/licenses.html.
+-->
+
+# lynxrun: a command line Lynx
+
+Runs a `.lnx` file without a window, sound card or BIOS, for the tests in
+`tests/hardware`. `lynxrun.cpp` is a small main program around the core of
+[GearLynx](https://github.com/drhelius/Gearlynx).
+
+```bash
+make -C tests/emu/lynxrun        # needs git, a C++ compiler and bin/ca65, bin/ld65
+```
+
+The Makefile downloads GearLynx at a pinned commit into `gearlynx-src/`. That code
+is GPL-3.0: like the program made from it, it is ignored by git, never committed
+and not part of any SDK release. To use another version change `VERSION` and
+`COMMIT` together, then check the examples (`tests/golden/lynxrun.txt`).
+
+`boot.s` replaces the Lynx boot ROM. It loads the unencrypted loader that the
+lynxcc cart layouts begin with, so no Atari file is needed.
+
+The options are listed at the top of `lynxrun.cpp`. A program that doesn't end in
+time makes lynxrun print the address where it was.
