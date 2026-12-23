@@ -99,7 +99,7 @@ it at every level, including without `-O`.
 | `coptcmp.c` | A 16-bit signed compare in front of an addition | `OptCmp9` removed the `asl` whose carry the code behind the branch still used |
 | `expr.c` | `p += b` with a byte `b` | The offset was scaled in 8 bits |
 | `expr.c` | `(&local)[i]` | The value of the variable was taken for its address |
-| `coptptrload.c` | `(&a[0])[0]--` with a local array | `OptPtrLoad14` read through `sp` behind a `pushax`, which moves `sp` |
+| `coptptrload.c` | `(&a[0])[0]--` with a local array | `OptPtrLoad14` and `OptPtrLoad15` read through `sp` behind a `pushax`, which moves `sp` |
 | `coptptrstore.c` | `(&a[0])[4] = v` with a local array | `OptPtrStore2` took the offset of the array on the stack for the index and dropped the real one |
 | `coptstop.c` | `(p->x = k) + 5` with a local `k` | The load of `k` was repeated with its old offset although `staxspidx` had moved the stack pointer since |
 | `coptstop.c` | `(k >> 13) ^ k` with a local `k` | `AdjustStackOffset` put a `ldy` between `lda (sp),y` and the `bpl` of the sign extension, which then always branched |

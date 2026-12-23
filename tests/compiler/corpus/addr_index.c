@@ -186,6 +186,22 @@ static u16 ai_const_rmw (void)
     return (u16) (sum * 7u + a[0] + a[1] * 2u + a[2] * 3u + a[3] * 4u);
 }
 
+/* The same with 16-bit elements */
+static u16 ai_const_rmw16 (void)
+{
+    u16 w[4];
+    u16 sum;
+    w[0] = 0x1234u;
+    w[1] = 0xFF00u;
+    w[2] = 0x00FFu;
+    w[3] = 0x8001u;
+    sum = --(&w[0])[0];
+    sum += (&w[0])[1]--;
+    sum += ++(&w[0])[2];
+    sum += (&w[0])[3] += 0x0F0Fu;
+    return (u16) (sum * 7u + w[0] + w[1] * 2u + w[2] * 3u + w[3] * 4u);
+}
+
 /* The same as a store, with another local below the array */
 static u32 ai_const_store (u32 crc, u32 v, u8 c)
 {
@@ -210,6 +226,7 @@ u32 t_addr_index (void)
     crc = ai_members (crc);
     crc = ai_arrays (crc);
     crc = crcstep (crc, (u32) ai_const_rmw ());
+    crc = crcstep (crc, (u32) ai_const_rmw16 ());
     crc = ai_const_store (crc, 0x89ABCDEFUL, 0x5A);
     return ai_far (crc);
 }

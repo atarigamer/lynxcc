@@ -1399,6 +1399,8 @@ unsigned OptPtrLoad15 (CodeSeg* S)
 **      tax
 **      dey
 **      lda     (zp),y
+**
+** With the pushax, zp can't be the stack pointer, because the push moves it.
 */
 {
     unsigned Changes = 0;
@@ -1422,7 +1424,8 @@ unsigned OptPtrLoad15 (CodeSeg* S)
             unsigned PushAX = CE_IsCallTo (L[2], "pushax");
 
             /* Check for the remainder of the sequence */
-            if (CS_GetEntries (S, L+3, I+3, 1 + PushAX)         &&
+            if ((!PushAX || strcmp (L[0]->Arg, "sp") != 0)      &&
+                CS_GetEntries (S, L+3, I+3, 1 + PushAX)         &&
                 !CS_RangeHasLabel (S, I+3, 1 + PushAX)          &&
                 L[2+PushAX]->OPC == OP65_LDY                    &&
                 CE_IsCallTo (L[3+PushAX], "ldaxidx")) {
