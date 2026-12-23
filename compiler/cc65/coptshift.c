@@ -345,7 +345,7 @@ unsigned OptShift2 (CodeSeg* S)
             L[0]->JumpTo != 0                                           &&
             CS_GetEntries (S, L+1, I+1, 3)                              &&
             L[1]->OPC == OP65_DEX                                       &&
-            L[0]->JumpTo->Owner == L[2]                                 &&
+            CE_SkipsTo (L[0], L[2])                                     &&
             !CS_RangeHasLabel (S, I, 2)                                 &&
             L[2]->OPC == OP65_JSR                                       &&
             SHIFT_TYPE (Shift = GetShift (L[2]->Arg)) == SHIFT_TYPE_ASR &&
@@ -434,7 +434,7 @@ unsigned OptShift3 (CodeSeg* S)
             L[0]->RI->In.RegX == 0                              &&
             CS_GetEntries (S, L+1, I+1, 2)                      &&
             L[1]->OPC == OP65_INX                               &&
-            L[0]->JumpTo->Owner == L[2]                         &&
+            CE_SkipsTo (L[0], L[2])                             &&
             !CS_RangeHasLabel (S, I, 2)                         &&
             L[2]->OPC == OP65_JSR                               &&
             (Shift = GetShift (L[2]->Arg)) != SHIFT_NONE        &&
@@ -582,7 +582,8 @@ unsigned OptShift5 (CodeSeg* S)
 **      rol     a
 **      sta     bbb
 **
-** or similar, provided that a/x is not used later
+** or similar, provided that a/x is not used later and that the first store
+** doesn't change the byte that is loaded behind it.
 */
 {
     unsigned Changes = 0;
@@ -613,6 +614,8 @@ unsigned OptShift5 (CodeSeg* S)
             (L[4]->AM == AM65_ABS || L[4]->AM == AM65_ZP)       &&
             ((ShiftType != SHIFT_ASR_1 && ShiftType != SHIFT_LSR_1) ||
              (!CE_IsIOAccess (L[3]) && !CE_IsIOAccess (L[4])))  &&
+            !CE_StoreMayHit (L[3], L[1])                        &&
+            !CE_StoreMayHit (L[4], L[0])                        &&
             !RegAXUsed (S, I+5)) {
 
             CodeEntry* X;

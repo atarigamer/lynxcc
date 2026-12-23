@@ -434,6 +434,22 @@ int CE_IsConstImm (const CodeEntry* E)
 
 
 
+int CE_SkipsTo (const CodeEntry* E, const CodeEntry* Target)
+/* Return true if E is a branch to Target and nothing else jumps there. A pass
+** that replaces a sequence like "bcc L / inx / L: ..." including the entry at
+** L must check this, since the state (carry, X) that E's path guarantees at L
+** does not hold for other jumps to it.
+*/
+{
+    return E->JumpTo != 0                               &&
+           E->JumpTo->Owner == Target                   &&
+           CL_GetRefCount (E->JumpTo) == 1              &&
+           (E->JumpTo->Flags & CLF_RETAINED) == 0       &&
+           CE_GetLabelCount (Target) == 1;
+}
+
+
+
 int CE_IsKnownImm (const CodeEntry* E, unsigned long Num)
 /* Return true if the argument of E is a constant immediate value that is
 ** equal to Num.
@@ -506,6 +522,78 @@ void CE_SplitArg (const char* Arg, char* Base, unsigned Size, long* Offs, int* K
     if (Arg[I] != '\0') {
         *Known = 0;
     }
+}
+
+
+
+int CE_StoreMayHit (const CodeEntry* Store, const CodeEntry* Access)
+/* Return true if the store may change what the other instruction reads or
+** writes, or the pointer that it goes through. A pass that moves the store over
+** that instruction must check this.
+*/
+{
+    char SB[64], AB[64];
+    long SO, AO;
+    int  SK, AK;
+    int  Direct = 0;
+    int  Same;
+
+    switch (Access->AM) {
+        case AM65_IMP:
+        case AM65_ACC:
+        case AM65_IMM:
+            return 0;
+        case AM65_ZP:
+        case AM65_ABS:
+            Direct = 1;
+            break;
+        case AM65_ZPX:
+        case AM65_ZPY:
+        case AM65_ABSX:
+        case AM65_ABSY:
+        case AM65_ZP_INDY:
+        case AM65_ZPX_IND:
+        case AM65_ZP_IND:
+            break;
+        default:
+            return 1;
+    }
+    if (Store->AM != AM65_ZP && Store->AM != AM65_ABS) {
+        return 1;
+    }
+
+    CE_SplitArg (Store->Arg, SB, sizeof (SB), &SO, &SK);
+    CE_SplitArg (Access->Arg, AB, sizeof (AB), &AO, &AK);
+    if (SB[0] == '\0' || AB[0] == '\0') {
+        return 1;
+    }
+    Same = (strcmp (SB, AB) == 0);
+
+    if (Direct) {
+        if (SB[0] == '$' && AB[0] == '$') {
+            /* Two numeric addresses */
+            return !SK || !AK ||
+                   strtol (SB+1, 0, 16) + SO == strtol (AB+1, 0, 16) + AO;
+        }
+        /* Different symbols are different objects */
+        return Same && (!SK || !AK || SO == AO);
+    }
+
+    if (Access->AM == AM65_ZPX || Access->AM == AM65_ZPY ||
+        Access->AM == AM65_ABSX || Access->AM == AM65_ABSY) {
+        /* The index does not leave the object. A numeric base is no object. */
+        return Same || SB[0] == '$' || AB[0] == '$';
+    }
+
+    /* Indirect. Check the pointer itself first. */
+    if (Same && (!SK || !AK || SO == AO || SO == AO + 1)) {
+        return 1;
+    }
+    /* The pointer may point to a variable, but not to one of the compiler's own
+    ** zero page locations. (sp) is the C stack.
+    */
+    return GetZPInfo (Store->Arg) == 0          &&
+           strcmp (Access->Arg, "sp") != 0;
 }
 
 

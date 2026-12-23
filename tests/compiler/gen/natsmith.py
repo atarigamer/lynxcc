@@ -119,7 +119,7 @@ class P:
         k = e.k
         if k == "c":
             return e.d["t"]
-        if k in ("v", "idx", "deref", "pidx", "fld", "pfld"):
+        if k in ("v", "idx", "deref", "pidx", "fld", "pfld", "sel"):
             return p.lty(e)
         if k == "cast":
             return e.d["t"]
@@ -147,6 +147,8 @@ class P:
     def lty(p, e):
         if e.k in ("v", "idx", "deref", "pidx"):
             return e.d["t"]
+        if e.k == "sel":
+            return p.lty(e.a[1])
         return SD[e.d["s"]][e.d["fl"]]
 
     # ---- eval
@@ -174,6 +176,8 @@ class P:
                 e.f.add("m")
                 raise Fix
             return l[i], e.d["fl"]
+        if k == "sel":
+            return p.ref(e.a[1] if p.ev(e.a[0], st) else e.a[2], st)
         pp = st.n(e.d["n"])
         o, i = m[pp][0]
         if k == "deref":
@@ -241,7 +245,7 @@ class P:
         e.d["ev"] = 1
         if k == "c":
             return e.d["v"]
-        if k in ("v", "idx", "deref", "pidx", "fld", "pfld"):
+        if k in ("v", "idx", "deref", "pidx", "fld", "pfld", "sel"):
             l, i = p.ref(e, st)
             return l[i]
         if k == "cast":
@@ -545,6 +549,8 @@ class P:
                 "pre+": "(*++%s)",
                 "pre-": "(*--%s)",
             }[e.d["st"]] % e.d["n"]
+        if k == "sel":
+            return "(*(%s ? &%s : &%s))" % (p.pr(e.a[0]), E(e.a[1]), E(e.a[2]))
         if k == "cast":
             return "(%s)%s" % (e.d["t"], p.pr(e.a[0]))
         if k in ("bin", "opasg") and e.d["op"] in "/%" and "ev" not in e.d:
@@ -618,7 +624,7 @@ class P:
         s = p.em(e)
         return (
             s
-            if e.k in ("v", "idx", "fld", "pfld", "pidx", "call", "deref") or (e.k == "c" and s[0] != "-")
+            if e.k in ("v", "idx", "fld", "pfld", "pidx", "call", "deref", "sel") or (e.k == "c" and s[0] != "-")
             else "(%s)" % s
         )
 
@@ -871,6 +877,10 @@ class Gen:
     def lv(g, d, w):
         """lvalue; w: will be written; returns node or None"""
         r = g.r
+        if d > 0 and r.random() < 0.08:
+            l = g.sel(d - 1, w)
+            if l:
+                return l
         for _ in range(12):
             if g.f.ptrs and r.random() < 0.3:
                 q = r.choice(list(g.f.ptrs))
@@ -914,6 +924,27 @@ class Gen:
             if o[1] == "a":
                 return N("idx", [e], n=o[0], t=o[2], sz=o[3])
             return N("fld", [e], n=o[0], s=o[1], fl=r.choice(list(SD[o[1]])), sz=o[3])
+        return None
+
+    def sel(g, d, w):
+        """*(c ? &a : &b) with two objects of the same type, or None"""
+
+        def ok(l):
+            return (
+                l is not None
+                and l.k != "sel"
+                and g.p.lty(l)[0] != "b"
+                and not (l.k == "v" and any(x[0] == l.d["n"] and x[4] is True for x in g.f.locs))
+            )
+
+        c = g.ex(d)
+        a = g.lv(d, w)
+        if not ok(a):
+            return None
+        for _ in range(8):
+            b = g.lv(d, w)
+            if ok(b) and g.p.lty(b) == g.p.lty(a):
+                return N("sel", [c, a, b])
         return None
 
     def ixe(g, d):
@@ -1116,12 +1147,11 @@ class Gen:
             if l is None:
                 break
             # reject if l modifies something rhs read
-            mods = [l.d["n"]] if l.k == "deref" and l.d["st"] else []
-            idx_mod = (g.W & R) - (
-                {l.d["n"]}
-                if l.k in ("v", "idx", "fld")
-                else {g.f.ptrs[l.d["n"]][0]} if l.d["n"] in g.f.ptrs else set()
-            )
+            ls = l.a[1:] if l.k == "sel" else [l]
+            mods = [x.d["n"] for x in ls if x.k == "deref" and x.d["st"]]
+            idx_mod = (g.W & R) - {
+                x.d["n"] if x.k in ("v", "idx", "fld") else g.f.ptrs[x.d["n"]][0] for x in ls
+            }
             if not idx_mod and not any(m in R for m in mods):
                 break
             return None

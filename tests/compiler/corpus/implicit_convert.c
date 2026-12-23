@@ -200,6 +200,82 @@ static u32 ic_loop (void)
     return ic_wide (0);
 }
 
+/* A bit-field times a constant that only has bits above the int */
+static u16 ic_mulfield (u16 v)
+{
+    ic_b.a = 5;
+    ic_b.g = v;
+    ic_b.h = 9;
+    ic_b.g *= 65536L;
+    return (u16) (ic_b.g + ic_b.a + ic_b.h);
+}
+
+/* A byte array indexed by one of two 16-bit values */
+static u8 ic_big[600];
+static u8 ic_choice (u8 c, u16 v)
+{
+    ic_i = 0x0105;
+    ic_big[v & 7] = c;
+    ic_big[0x0105] = 77;
+    ic_big[0x0105 & 0xFF] = 78;
+    return ic_big[c ? (v & 7) : ic_i];
+}
+
+/* A sum and another value that join just before a shift, a load or a store.
+** The carry of the sum says nothing about the other value.
+*/
+static u8  ic_z;
+static u16 ic_joinshift (u8 c, const u8* p)
+{
+    u16 r = (u16) ((c ? 0x1234 : (p[0] + p[1])) >> 4);
+    r += (u16) ((c ? ic_i : (p[0] + p[1])) / 16U);
+    return r;
+}
+
+static u8 ic_joinload (u8 c, u8* p)
+{
+    u8 r = *(c ? p : &ic_big[ic_z]);
+    r += *(c ? p : p + ic_z);
+    return r;
+}
+
+static u8 ic_joinstore (u8 c, u8* p, u8 v)
+{
+    u8  r = v;
+    u8* q;
+    *(c ? p : &ic_big[ic_z]) = v;
+    *(c ? p + 1 : p + ic_z) = v + 1;
+    /* A pointer in zero page may only be used in place for its own arm */
+    q = &r;
+    *(c ? p : q) += 6;
+    r += *q;
+    return (u8) (ic_big[ic_z] + p[0] + p[1] + p[2] + r);
+}
+
+/* A byte that is extended into the variable it was read from, or into the
+** place of the pointer to it: the high byte must not be written first.
+*/
+static u16 ic_w;
+static u16 ic_overlap (u16 v, u8* p)
+{
+    u16 l = v;
+    u8* q = (u8*) &ic_w + 1;
+    u16 r;
+    ic_w = v;
+    ic_w = *q;
+    r = ic_w;
+    q = (u8*) &l + 1;
+    l = *q;
+    r = (r << 1) + l;
+    r += (1 ? *p : ic_w) + v;
+    ic_w = v;
+    ic_w = (u16) ((ic_w << 8) | (ic_w >> 8)) << 1;
+    r ^= ic_w;
+    ic_w = v;
+    ic_w = (u16) ((ic_w << 8) | (ic_w >> 8)) >> 1;
+    return r + ic_w;
+}
+
 u32 t_implicit_convert (void)
 {
     static const u16 vals[] = {
@@ -229,6 +305,16 @@ u32 t_implicit_convert (void)
         crc = crcstep (crc, ic_store (i & 1));
         crc = crcstep (crc, ic_shifted ());
         crc = crcstep (crc, ic_loop ());
+        crc = crcstep (crc, ic_choice (i & 1, v));
+        crc = crcstep (crc, ic_mulfield (v));
+        ic_z = (u8) (i + 1);
+        ic_i = v & 0x7FFF;
+        crc = crcstep (crc, ic_joinshift (i & 1, buf));
+        buf[2] = 7;
+        ic_z = 2;
+        crc = crcstep (crc, ic_joinload (i & 1, buf));
+        crc = crcstep (crc, ic_joinstore (i & 1, buf, (u8) v));
+        crc = crcstep (crc, ic_overlap (v, buf));
     }
     return crc;
 }

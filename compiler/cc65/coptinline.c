@@ -63,7 +63,7 @@ static int IsPlainOperand (const CodeEntry* E)
 
 
 
-static int CarryLive (CodeSeg* S, unsigned I)
+int CarryLive (CodeSeg* S, unsigned I)
 /* Like CUsedAt, but a subroutine call, a jump to a subroutine and a return
 ** end the search with "not used": compiled code never passes the carry into
 ** a runtime helper (except booleq ... booluge, which count as a use) or back
@@ -143,7 +143,7 @@ static int SplitArg (const char* Arg, char* Base, unsigned Size, long* Offs)
 
 
 
-static int NZLive (CodeSeg* S, unsigned I)
+int NZLive (CodeSeg* S, unsigned I)
 /* Like NZUsedAt (coptnarrow.c), but a subroutine call, a jump to a
 ** subroutine and a return end the search with "not used" (no runtime helper
 ** but booleq ... booluge reads the N or Z flag, and none is returned to a

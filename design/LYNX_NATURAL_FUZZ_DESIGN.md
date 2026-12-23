@@ -26,6 +26,10 @@ and has its own oracle: an interpreter in the generator that evaluates each
 statement with 16-bit `int` and 32-bit `long`. The expected result is part of
 the test. No host compiler is involved.
 
+An object can also be reached through a choice between two addresses
+(`*(c ? &a : &b)`, node `sel`), as in `*(c ? p : &a[i]) += v`. This was added on
+2026-12-23, so a seed gives another program than before that day.
+
 Undefined behaviour (signed overflow, division by zero, a shift count or index
 out of range) is avoided: when the interpreter meets it, the generator changes the
 program and starts again. What the standard leaves to the compiler is modelled
@@ -79,6 +83,12 @@ it at every level, including without `-O`.
 | `coptstop.c` | A loop condition between a load and a push | The load was removed although the code at the branch target still used the register |
 | `coptstop.c` | A 16-bit store through a pushed address | The inlined `staxspidx` left 0 in Y instead of the offset, which later code reused |
 | `codeseg.c` | A zero branch that is a jump target | X was assumed to be zero on both paths |
+| `expr.c` | `s.g *= 65536L` | The constant was not reduced to 16 bits, and the multiply became a shift by zero |
+| `coptptrload.c` | `a[c ? i : j]` with a byte array | The high byte of the index was loaded again from the variable of one arm, although both arms join there |
+| `coptptrload.c`, `coptptrstore.c` | `*(c ? p : &a[i])`, read or written | The addition in one arm and the access behind the join were folded into `a,y`, for both arms |
+| `coptptrstore.c` | `*(c ? p : q) += v` with `q` in zero page | The load of `q` in front of the join was taken for the address of both arms |
+| `coptshift.c` | `(c ? x : a + b) >> 4`, `/ 16U` | The shift behind the join used the carry of the addition as bit 8, also for the other arm |
+| `coptstore.c`, `coptshift.c` | `w = *(u8*)p` where `p` points to the high byte of `w`; `(u16)*q + v` | `OptStore5` wrote the high byte before the load that still needed it, or into the pointer of that load |
 | `codeinfo.c` | Runtime helpers | The table did not say that they change `tmp1` or Y |
 
 Rules for new optimiser steps that follow from these:
@@ -93,6 +103,13 @@ Rules for new optimiser steps that follow from these:
   take its carry from the compare. Look for that before a compare is removed.
 - Before a boolean helper or compare is replaced, check `RegAXUsed` behind the
   branch.
+- A pattern such as `bcc L / inx / L: ...` that also replaces the entry at `L`
+  must check `CE_SkipsTo (Branch, Target)`: another jump to `L` brings its own A,
+  X and carry. Without this, the join of a `?:` is folded into one of its arms.
+  The same goes for a pass that looks back at the instructions in front of the
+  first entry: that entry must not have a label then.
+  (`coptcmp.c` `OptCmp9` has the same check, no source that needs it is known.)
+- Before a store is moved over another access, ask `CE_StoreMayHit (Store, Access)`.
 - `LoadExpr` clears the lazy-conversion flags of the `ExprDesc`. Code that removes
   the load and evaluates the expression again must restore a saved copy.
 

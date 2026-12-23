@@ -85,6 +85,8 @@ literal operand (`$FC04`, `$FC04+1`). RAM variables are always symbols
   2026-12-16) removes the reload of a long that was just stored. It does
   not reorder stores, but it skips longs stored to an I/O address, because a
   hardware register can read back something other than what was written.
+  `OptStore4`, which does the same for 16 bits, has the same check since
+  2026-12-23.
 
 Stores through a pointer (`sta (ptr1),y`) are not covered by the predicate,
 and do not need to be: none of the four passes can reorder an indirect pair

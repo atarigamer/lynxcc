@@ -5,21 +5,21 @@
     "arraysum": {
       "lynxcc": {
         "bytes": 386,
-        "cycles": 52858,
+        "cycles": 52148,
         "result": "00003492"
       }
     },
     "bubble": {
       "lynxcc": {
         "bytes": 285,
-        "cycles": 170400,
+        "cycles": 170474,
         "result": "aca56e2e"
       }
     },
     "crc16": {
       "lynxcc": {
-        "bytes": 265,
-        "cycles": 134625,
+        "bytes": 273,
+        "cycles": 130013,
         "result": "0000fdad"
       }
     },
@@ -32,8 +32,8 @@
     },
     "fixmul": {
       "lynxcc": {
-        "bytes": 368,
-        "cycles": 35731,
+        "bytes": 366,
+        "cycles": 35256,
         "result": "0000fb1a"
       }
     },
@@ -46,29 +46,29 @@
     },
     "sieve": {
       "lynxcc": {
-        "bytes": 146,
-        "cycles": 36955,
+        "bytes": 144,
+        "cycles": 28463,
         "result": "00000035"
       }
     },
     "sprites": {
       "lynxcc": {
-        "bytes": 637,
-        "cycles": 357266,
+        "bytes": 626,
+        "cycles": 357900,
         "result": "00029c7e"
       }
     },
     "strops": {
       "lynxcc": {
         "bytes": 747,
-        "cycles": 47718,
+        "cycles": 47620,
         "result": "bb49c3fc"
       }
     },
     "xorshift": {
       "lynxcc": {
-        "bytes": 279,
-        "cycles": 36635,
+        "bytes": 276,
+        "cycles": 36559,
         "result": "54382421"
       }
     }

@@ -158,11 +158,12 @@ unsigned OptPtrLoad1 (CodeSeg* S)
 
             /* If the instruction before the clc is a ldx, replace the
             ** txa by an lda with the same location of the ldx. Otherwise
-            ** transfer the value in X to A.
+            ** transfer the value in X to A. The clc must not be a jump target,
+            ** or X may come from somewhere else: "a[c ? i : j]".
             */
             if ((P = CS_GetPrevEntry (S, I)) != 0 &&
                 P->OPC == OP65_LDX                &&
-                !CE_HasLabel (P)) {
+                !CE_HasLabel (L[0])) {
                 X = NewCodeEntry (OP65_LDA, P->AM, P->Arg, 0, P->LI);
             } else {
                 X = NewCodeEntry (OP65_TXA, AM65_IMP, 0, 0, L[3]->LI);
@@ -363,7 +364,7 @@ unsigned OptPtrLoad3 (CodeSeg* S)
             (L[3]->AM == AM65_ABS || L[3]->AM == AM65_ZP)    &&
             (L[4]->OPC == OP65_BCC || L[4]->OPC == OP65_JCC) &&
             L[4]->JumpTo != 0                                &&
-            L[4]->JumpTo->Owner == L[6]                      &&
+            CE_SkipsTo (L[4], L[6])                          &&
             L[5]->OPC == OP65_INX                            &&
             L[6]->OPC == OP65_LDY                            &&
             CE_IsKnownImm (L[6], 0)                          &&
@@ -479,7 +480,7 @@ unsigned OptPtrLoad4 (CodeSeg* S)
             !CE_HasLabel (L[4])                              &&
             (L[5]->OPC == OP65_BCC || L[5]->OPC == OP65_JCC) &&
             L[5]->JumpTo != 0                                &&
-            L[5]->JumpTo->Owner == L[7]                      &&
+            CE_SkipsTo (L[5], L[7])                          &&
             !CE_HasLabel (L[5])                              &&
             L[6]->OPC == OP65_INX                            &&
             !CE_HasLabel (L[6])                              &&
@@ -985,7 +986,7 @@ unsigned OptPtrLoad11 (CodeSeg* S)
             (L[1]->AM == AM65_ABS || L[1]->AM == AM65_ZP || L[1]->AM == AM65_IMM)    &&
             (L[2]->OPC == OP65_BCC || L[2]->OPC == OP65_JCC) &&
             L[2]->JumpTo != 0                                &&
-            L[2]->JumpTo->Owner == L[4]                      &&
+            CE_SkipsTo (L[2], L[4])                          &&
             L[3]->OPC == OP65_INX                            &&
             L[4]->OPC == OP65_LDY                            &&
             CE_IsKnownImm (L[4], 0)                          &&
@@ -1116,7 +1117,7 @@ unsigned OptPtrLoad12 (CodeSeg* S)
             CE_IsKnownImm (L[5], 1)                             &&
             L[6]->OPC == OP65_BCC                               &&
             L[6]->JumpTo != 0                                   &&
-            L[6]->JumpTo->Owner == L[8]                         &&
+            CE_SkipsTo (L[6], L[8])                             &&
             L[7]->OPC == OP65_INX                               &&
             L[8]->OPC == OP65_STA                               &&
             L[8]->AM == AM65_ZP                                 &&
@@ -1683,7 +1684,7 @@ unsigned OptPtrLoad18 (CodeSeg* S)
             (L[3]->AM == AM65_ABS || L[3]->AM == AM65_ZP)    &&
             (L[4]->OPC == OP65_BCC || L[4]->OPC == OP65_JCC) &&
             L[4]->JumpTo != 0                                &&
-            L[4]->JumpTo->Owner == L[6]                      &&
+            CE_SkipsTo (L[4], L[6])                          &&
             L[5]->OPC == OP65_INX                            &&
             L[6]->OPC == OP65_LDY                            &&
             CE_IsKnownImm (L[6], 0)                          &&

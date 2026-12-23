@@ -217,6 +217,13 @@ void CE_SetNumArg (CodeEntry* E, long Num);
 int CE_IsConstImm (const CodeEntry* E);
 /* Return true if the argument of E is a constant immediate value */
 
+int CE_SkipsTo (const CodeEntry* E, const CodeEntry* Target);
+/* Return true if E is a branch to Target and nothing else jumps there. A pass
+** that replaces a sequence like "bcc L / inx / L: ..." including the entry at
+** L must check this, since the state (carry, X) that E's path guarantees at L
+** does not hold for other jumps to it.
+*/
+
 int CE_IsKnownImm (const CodeEntry* E, unsigned long Num);
 /* Return true if the argument of E is a constant immediate value that is
 ** equal to Num.
@@ -245,6 +252,12 @@ int CE_IsIOAccess (const CodeEntry* E);
 void CE_SplitArg (const char* Arg, char* Base, unsigned Size, long* Offs, int* Known);
 /* Split "sym+1+2" / "sym-3" into the base symbol and a numeric offset. *Known
 ** is set to false if the offset is not a plain number.
+*/
+
+int CE_StoreMayHit (const CodeEntry* Store, const CodeEntry* Access);
+/* Return true if the store may change what the other instruction reads or
+** writes, or the pointer that it goes through. A pass that moves the store over
+** that instruction must check this.
 */
 
 int CE_UseLoadFlags (CodeEntry* E);
