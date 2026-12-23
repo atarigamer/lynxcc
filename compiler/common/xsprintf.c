@@ -209,8 +209,10 @@ static void FormatInt (PrintfCtrl* P, uintmax_t Val)
     /* Determine the translation table */
     P->CharTable = (P->Flags & fUpcase)? "0123456789ABCDEF" : "0123456789abcdef";
 
-    /* Check if the value is negative */
-    if ((P->Flags & fUnsigned) == 0 && ((intmax_t) Val) < 0) {
+    /* Check if the value is negative. Unsigned values have no sign. */
+    if ((P->Flags & fUnsigned) != 0) {
+        /* No leader */
+    } else if (((intmax_t) Val) < 0) {
         Val = -((intmax_t) Val);
         Lead[LeadCount++] = '-';
     } else if ((P->Flags & fPlus) != 0) {
@@ -233,8 +235,8 @@ static void FormatInt (PrintfCtrl* P, uintmax_t Val)
 
     /* Determine the leaders for alternative forms */
     if ((P->Flags & fHash) != 0) {
-        if (P->Base == 16) {
-            /* Start with 0x */
+        if (P->Base == 16 && P->ArgLen > 0) {
+            /* Start with 0x. A zero has no digits at this point and no 0x. */
             Lead[LeadCount++] = '0';
             Lead[LeadCount++] = (P->Flags & fUpcase)? 'X' : 'x';
         } else if (P->Base == 8) {
@@ -329,8 +331,8 @@ static void FormatStr (PrintfCtrl* P, const char* Val)
         WidthPadding = 0;
     }
 
-    /* Output left padding */
-    if ((P->Flags & fMinus) != 0 && WidthPadding > 0) {
+    /* Output left padding if the string is right justified */
+    if ((P->Flags & fMinus) == 0 && WidthPadding > 0) {
         AddPadding (P, ' ', WidthPadding);
         WidthPadding = 0;
     }
@@ -553,9 +555,10 @@ int xvsnprintf (char* Buf, size_t Size, const char* Format, va_list ap)
                 break;
 
             case 'X':
-                P.Flags |= (fUnsigned | fUpcase);
+                P.Flags |= fUpcase;
                 /* FALLTHROUGH */
             case 'x':
+                P.Flags |= fUnsigned;
                 P.Base = 16;
                 FormatInt (&P, NextUVal (&P));
                 break;
