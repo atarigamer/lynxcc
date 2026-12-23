@@ -10,9 +10,10 @@
 /* Compiler-audit corpus (design/LYNX_COMPILER_AUDIT_DESIGN.md sec. T7).
 **
 ** Operands of binary operations that the compiler treated as something they are
-** not: a stack variable at an offset that was no longer right, a constant that
-** had already been loaded, and a byte at a fixed address that was taken for a
-** constant (cc65 issue 1075, an internal compiler error).
+** not: a stack variable at an offset that was no longer right, a value whose sign
+** was tested after the flags had been overwritten, a constant that had already
+** been loaded, and a byte at a fixed address that was taken for a constant (cc65
+** issue 1075, an internal compiler error).
 */
 
 #include "audit.h"
@@ -116,10 +117,43 @@ static u32 so_address (u32 crc)
     return crcstep (crc, (u32) (u16) (SO_FIXED - SO_FIXED));
 }
 
+/* The left operand is on the stack while a local variable is loaded, tested and
+** used. The index of the load must be loaded again before the test, but must not
+** change its result: a sign extension and a "? :" depend on it.
+*/
+static u8 so_s8[4];
+
+static u32 so_tested (u32 crc, i16 start)
+{
+    u16* w = so_w;
+    u8*  c = so_s8;
+    i16  k = start;
+    i8   s = (i8) start;
+
+    while (k-- > 0) {
+        c[k & 3] = (u8) k;
+    }
+    *w = (u16) (((k >> 13) ^ k) ? ((0 != k) ? 1 : 0) : 0);
+    crc = crcstep (crc, (u32) *w);
+    k = (i16) (start - 300);
+    w[1] = (u16) ((k >> 9) ^ k);
+    crc = crcstep (crc, (u32) w[1]);
+    w[2] = (u16) ((k >> 13) + k);
+    crc = crcstep (crc, (u32) w[2]);
+    w[3] = (u16) ((s ? k : start) - k);
+    crc = crcstep (crc, (u32) w[3]);
+    crc = crcstep (crc, (u32) (u16) (k - (s < 0 ? s : start)));
+    crc = crcstep (crc, (u32) (u16) ((k >> 8) | (s >> 2)));
+    return crcstep (crc, (u32) c[0]);
+}
+
 u32 t_stack_operands (void)
 {
     u32 crc = so_assign (0, 0x1234u, 0xA5);
     crc = so_assign (crc, 0xFFFEu, 0x01);
+    crc = so_tested (crc, 7);
+    crc = so_tested (crc, 200);
+    crc = so_tested (crc, 0);
     crc = so_extend (crc);
     return so_address (crc);
 }

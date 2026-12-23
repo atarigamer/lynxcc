@@ -102,6 +102,7 @@ it at every level, including without `-O`.
 | `coptptrload.c` | `(&a[0])[0]--` with a local array | `OptPtrLoad14` read through `sp` behind a `pushax`, which moves `sp` |
 | `coptptrstore.c` | `(&a[0])[4] = v` with a local array | `OptPtrStore2` took the offset of the array on the stack for the index and dropped the real one |
 | `coptstop.c` | `(p->x = k) + 5` with a local `k` | The load of `k` was repeated with its old offset although `staxspidx` had moved the stack pointer since |
+| `coptstop.c` | `(k >> 13) ^ k` with a local `k` | `AdjustStackOffset` put a `ldy` between `lda (sp),y` and the `bpl` of the sign extension, which then always branched |
 | `expr.c` | `longVar + (f (), 5)`, `*(u8*)0xFC00 + longVar` | `typeadjust` took an operand that is in a register or in memory for a constant and did not extend it |
 | `stdfunc.c` | `strcmp (local, "")` | A misplaced parenthesis: the stack offset was always 1 |
 | `codeinfo.c` | Runtime helpers | The table did not say that they change `tmp1` or Y |
@@ -126,6 +127,8 @@ Rules for new optimiser steps that follow from these:
   (`coptcmp.c` `OptCmp9` has the same check, no source that needs it is known.)
 - Before a boolean conversion in front of a branch is dropped, ask
   `BranchFlagsNeeded (S, I)`: the code on either side may test Z again.
+- A `ldy` or `ldx` that is put back behind an instruction changes N and Z. Ask
+  `LoadFlagsNeeded` first, and set the flags again (`ora #$00`) if they are used.
 - `(sp),y` means something else behind `pushax`, `pusha` and every other call that
   moves the stack pointer. Don't move an access through `sp` over a call.
 - When a pattern ends in `ldy #$00`, check that it is zero. A constant index may be

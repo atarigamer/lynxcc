@@ -42,6 +42,7 @@
 /* cc65 */
 #include "codeent.h"
 #include "codeinfo.h"
+#include "coptind.h"
 #include "coptstop.h"
 #include "error.h"
 
@@ -464,9 +465,7 @@ static void AdjustStackOffset (StackOpData* D, unsigned Offs)
 
         CodeEntry* E = CS_GetEntry (D->Code, I);
 
-        /* Check if this entry does a stack access, and if so, if it's a plain
-        ** load from stack, since this is needed later.
-        */
+        /* Check if this entry does a stack access */
         int Correction = 0;
         if ((E->Use & REG_SP) != 0) {
 
@@ -474,7 +473,7 @@ static void AdjustStackOffset (StackOpData* D, unsigned Offs)
             CHECK (E->AM == AM65_ZP_INDY || E->RI->In.RegY >= (short) Offs);
             CHECK (strcmp (E->Arg, "sp") == 0);
             /* We need to correct this one */
-            Correction = (E->OPC == OP65_LDA)? 2 : 1;
+            Correction = 1;
 
         } else if (CE_IsCallTo (E, "ldaxysp")) {
             /* We need to correct this one */
@@ -515,44 +514,21 @@ static void AdjustStackOffset (StackOpData* D, unsigned Offs)
                 ++I;
             }
 
-            /* If we need the value of Y later, be sure to reload it */
+            /* If we need the value of Y later, be sure to reload it. This
+            ** changes the flags. If they are still needed, as by the branch
+            ** in "lda (sp),y / bpl", set them again from A. An ora keeps the
+            ** carry.
+            */
             if (RegYUsed (D->Code, I+1)) {
-                CodeEntry* N;
                 const char* Arg = MakeHexArg (E->RI->In.RegY);
-                if (Correction == 2 && (N = CS_GetNextEntry(D->Code, I)) != 0 &&
-                    ((N->Info & OF_ZBRA) != 0) && N->JumpTo != 0) {
-                    /* The Y register is used but the load instruction loads A
-                    ** and is followed by a branch that evaluates the zero flag.
-                    ** This means that we cannot just insert the load insn
-                    ** for the Y register at this place, because it would
-                    ** destroy the Z flag. Instead place load insns at the
-                    ** target of the branch and after it.
-                    ** Note: There is a chance that this code won't work. The
-                    ** jump may be a backwards jump (in which case the stack
-                    ** offset has already been adjusted) or there may be other
-                    ** instructions between the load and the conditional jump.
-                    ** Currently the compiler does not generate such code, but
-                    ** it is possible to force the optimizer into something
-                    ** invalid by use of inline assembler.
-                    */
-
-                    /* Add load insn after the branch */
-                    CodeEntry* X = NewCodeEntry (OP65_LDY, AM65_IMM, Arg, 0, E->LI);
-                    InsertEntry (D, X, I+2);
-
-                    /* Add load insn before branch target */
-                    CodeEntry* Y = NewCodeEntry (OP65_LDY, AM65_IMM, Arg, 0, E->LI);
-                    int J = CS_GetEntryIndex (D->Code, N->JumpTo->Owner);
-                    CHECK (J > I);      /* Must not happen */
-                    InsertEntry (D, Y, J);
-
-                    /* Move the label to the new insn */
-                    CodeLabel* L = CS_GenLabel (D->Code, Y);
-                    CS_MoveLabelRef (D->Code, N, L);
-                } else {
-                    CodeEntry* X = NewCodeEntry (OP65_LDY, AM65_IMM, Arg, 0, E->LI);
+                int Flags = LoadFlagsNeeded (D->Code, I+1);
+                CodeEntry* X = NewCodeEntry (OP65_LDY, AM65_IMM, Arg, 0, E->LI);
+                InsertEntry (D, X, I+1);
+                /* Skip this instruction in the next round */
+                ++I;
+                if (Flags) {
+                    X = NewCodeEntry (OP65_ORA, AM65_IMM, "$00", 0, E->LI);
                     InsertEntry (D, X, I+1);
-                    /* Skip this instruction in the next round */
                     ++I;
                 }
             }
@@ -2512,7 +2488,9 @@ unsigned OptStackOps (CodeSeg* S)
                 } else if ((E->Use & REG_SP) != 0                       &&
                            (E->AM != AM65_ZP_INDY               ||
                             RegValIsUnknown (E->RI->In.RegY)    ||
-                            E->RI->In.RegY < 2)) {
+                            E->RI->In.RegY < 2                  ||
+                            (E->OPC == OP65_CMP         &&
+                             RegYUsed (S, I+1)))) {
 
                     /* If we are using the stack, and we don't have "indirect Y"
                     ** addressing mode, or the value of Y is unknown, or less
@@ -2520,7 +2498,9 @@ unsigned OptStackOps (CodeSeg* S)
                     ** an unknown value of Y means that we cannot correct the
                     ** stack offset, while having an offset less than two means
                     ** that the code works with the value on stack which is to
-                    ** be removed.
+                    ** be removed. If Y is used later, AdjustStackOffset must
+                    ** load it again behind the access. It can't do this for a
+                    ** compare, since the load destroys the result.
                     */
                     I = Data.PushIndex;
                     State = Initialize;

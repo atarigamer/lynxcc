@@ -575,6 +575,17 @@ inherited from the upstream cc65&nbsp;2.19 base this SDK forked from.</div><nav 
 </tr>
 <tr>
 <td style="white-space:nowrap">2026-12-23</td>
+<td><code>coptstop.c</code></td>
+<td><strong>The sign of a local variable</strong> could be lost at
+  <code>-O</code> and above when it is used while another operand waits on the
+  stack: <code>(k&nbsp;&gt;&gt;&nbsp;13)&nbsp;^&nbsp;k</code> shifted a negative
+  <code>k</code> as if it were positive in some places. The index register was
+  loaded between the load of the variable and the test of its sign. Inherited
+  from cc65&nbsp;2.19.</td>
+<td>execution test <code>corpus/stack_operands.c</code>;<br>random programs <code>tests/compiler/natural_fuzz.py</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-23</td>
 <td><code>expr.c</code> (<code>typeadjust</code>)</td>
 <td><strong>A <code>long</code> plus or minus a byte at a fixed
   address</strong> (<code>*(unsigned&nbsp;char*)0xFC00&nbsp;+&nbsp;v</code>)
