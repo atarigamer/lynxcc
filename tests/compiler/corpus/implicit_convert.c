@@ -200,6 +200,27 @@ static u32 ic_loop (void)
     return ic_wide (0);
 }
 
+/* A bit-field times a constant that only has bits above the int */
+static u16 ic_mulfield (u16 v)
+{
+    ic_b.a = 5;
+    ic_b.g = v;
+    ic_b.h = 9;
+    ic_b.g *= 65536L;
+    return (u16) (ic_b.g + ic_b.a + ic_b.h);
+}
+
+/* A byte array indexed by one of two 16-bit values */
+static u8 ic_big[600];
+static u8 ic_choice (u8 c, u16 v)
+{
+    ic_i = 0x0105;
+    ic_big[v & 7] = c;
+    ic_big[0x0105] = 77;
+    ic_big[0x0105 & 0xFF] = 78;
+    return ic_big[c ? (v & 7) : ic_i];
+}
+
 u32 t_implicit_convert (void)
 {
     static const u16 vals[] = {
@@ -229,6 +250,8 @@ u32 t_implicit_convert (void)
         crc = crcstep (crc, ic_store (i & 1));
         crc = crcstep (crc, ic_shifted ());
         crc = crcstep (crc, ic_loop ());
+        crc = crcstep (crc, ic_choice (i & 1, v));
+        crc = crcstep (crc, ic_mulfield (v));
     }
     return crc;
 }

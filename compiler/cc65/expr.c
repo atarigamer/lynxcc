@@ -3965,10 +3965,13 @@ static void opeq (const GenDesc* Gen, ExprDesc* Expr, const char* Op)
             if (CheckedSizeOf (Expr->Type) == SIZEOF_CHAR) {
                 flags |= CF_FORCECHAR;
             }
-            /* Only the bits of the lhs matter: "c *= 65536" gives 0 */
-            if (!IsBitField && Gen->Func != g_add && Gen->Func != g_sub &&
+            /* Only the bits of the lhs matter: "c *= 65536" gives 0. For a
+            ** bit-field these are the bits of the int it was loaded into.
+            */
+            if (Gen->Func != g_add && Gen->Func != g_sub &&
                 Gen->Func != g_asl && Gen->Func != g_asr) {
-                Expr2.IVal &= 0xFFFFFFFFUL >> (32 - CheckedSizeOf (Expr->Type) * CHAR_BITS);
+                unsigned Size = IsBitField? SIZEOF_INT : CheckedSizeOf (Expr->Type);
+                Expr2.IVal &= 0xFFFFFFFFUL >> (32 - Size * CHAR_BITS);
             }
         }
 

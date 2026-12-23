@@ -373,6 +373,17 @@ inherited from the upstream cc65&nbsp;2.19 base this SDK forked from.</div><nav 
   execution test <code>corpus/retained_label_marks.c</code></td>
 </tr>
 <tr>
+<td style="white-space:nowrap">2026-12-23</td>
+<td><code>coptptrload.c</code>, <code>expr.c</code></td>
+<td>A byte array indexed by <strong>one of two 16-bit values</strong>
+  (<code>a[c&nbsp;?&nbsp;i&nbsp;:&nbsp;j]</code>) at <code>-O</code> and above
+  always took the high byte of the second one, inherited from cc65&nbsp;2.19.
+  A <strong>bit-field</strong> multiplied in place by a constant such as 65536
+  did not change instead of becoming 0.</td>
+<td><code>design/LYNX_NATURAL_FUZZ_DESIGN.md</code> &sect;4;
+  execution test <code>corpus/implicit_convert.c</code></td>
+</tr>
+<tr>
 <td style="white-space:nowrap">2026-12-22</td>
 <td><code>expr.c</code>, <code>typeconv.c</code>,<br><code>shiftexpr.c</code></td>
 <td><strong>Implicit conversions</strong> were wrong in several places, at every

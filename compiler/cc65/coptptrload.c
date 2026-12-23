@@ -158,11 +158,12 @@ unsigned OptPtrLoad1 (CodeSeg* S)
 
             /* If the instruction before the clc is a ldx, replace the
             ** txa by an lda with the same location of the ldx. Otherwise
-            ** transfer the value in X to A.
+            ** transfer the value in X to A. The clc must not be a jump target,
+            ** or X may come from somewhere else: "a[c ? i : j]".
             */
             if ((P = CS_GetPrevEntry (S, I)) != 0 &&
                 P->OPC == OP65_LDX                &&
-                !CE_HasLabel (P)) {
+                !CE_HasLabel (L[0])) {
                 X = NewCodeEntry (OP65_LDA, P->AM, P->Arg, 0, P->LI);
             } else {
                 X = NewCodeEntry (OP65_TXA, AM65_IMP, 0, 0, L[3]->LI);

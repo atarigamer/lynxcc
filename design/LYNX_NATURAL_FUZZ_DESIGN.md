@@ -79,6 +79,8 @@ it at every level, including without `-O`.
 | `coptstop.c` | A loop condition between a load and a push | The load was removed although the code at the branch target still used the register |
 | `coptstop.c` | A 16-bit store through a pushed address | The inlined `staxspidx` left 0 in Y instead of the offset, which later code reused |
 | `codeseg.c` | A zero branch that is a jump target | X was assumed to be zero on both paths |
+| `expr.c` | `s.g *= 65536L` | The constant was not reduced to 16 bits, and the multiply became a shift by zero |
+| `coptptrload.c` | `a[c ? i : j]` with a byte array | The high byte of the index was loaded again from the variable of one arm, although both arms join there |
 | `codeinfo.c` | Runtime helpers | The table did not say that they change `tmp1` or Y |
 
 Rules for new optimiser steps that follow from these:
