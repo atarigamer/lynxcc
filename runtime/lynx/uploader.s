@@ -1,6 +1,7 @@
         .include "lynx/lynx.inc"
         .include        "lynx/extzp.inc"
         .interruptor    _UpLoaderIRQ
+        .import         irqpend
         .export         __UPLOADER__: absolute = 1
 
 load_len=_FileDestAddr
@@ -46,8 +47,8 @@ read_byte:
         rts
 
 _UpLoaderIRQ:
-        lda     INTSET
-        and     #$10
+        lda     irqpend         ; Interrupts latched by IRQStub
+        and     #SERIAL_INTERRUPT
         bne     @L0
         clc
         rts

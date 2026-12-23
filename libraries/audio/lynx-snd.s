@@ -89,6 +89,12 @@ SndCurFrqHi:            .res    4
 SndCurWaveLo:           .res    4
 SndCurWaveHi:           .res    4
 
+; State of snd_pause
+SndPaused:              .res    1       ; Not 0 between snd_pause and snd_continue
+SndSaveTimer:           .res    1       ; STIMCTLA
+SndSaveStereo:          .res    1       ; MSTEREO
+SndSaveCtl:             .res    4       ; Count and reload bits of AUDnCTLA
+
 MAX_INSTRUMENTS         .set    64
 SndEnvVolPtrLo:         .res    MAX_INSTRUMENTS
 SndEnvVolPtrHi:         .res    MAX_INSTRUMENTS
@@ -218,6 +224,7 @@ init0:  stz     SndActive,x
         stz     SndRetAFlag
         stz     SndRetAFlag2
         stz     SndSema
+        stz     SndPaused
         plp
         rts
 
@@ -1294,17 +1301,8 @@ _snd_play:
         pha
         lda SndActive,x
         _IFNE
-                dec SndReqStop,x
-                lda #1
-                sta SndDelay,x
-start0:         lda SndActive,x
-                bne start0
+                jsr SndHalt
         _ENDIF
-        bra start1
-SndStartSoundx:
-        php
-        pha
-start1:
         sei
         pla
         sta SndPtrLo,x
@@ -1321,43 +1319,36 @@ start1:
         stz SndReqStop,x
         plp
         rts
-SndStartSound2:
-        pha
-        lda SndActive,x         ; check default
-        beq start20                  ; inactive => ok
-        phx
-        ldx #3                  ; search free channel
-start21:
-        lda SndActive,x
-        beq start22                ; found =>
-        dex
-        bpl start21
-        plx                     ; not found
-        dec SndReqStop,x        ; stop default-channel
-        lda #1
-        sta SndDelay,x
-start23:
-        lda SndActive,x
-        bne start23
-        bra start20
-start22:
-        pla             ; clear stack
-start20:
-        pla
-        phx
-        jsr SndStartSoundx      ; launch new sound
-        plx
+
+;----------------------------------------------------------------------------
+; Stop the active channel X and wait until it is silent. The sound interrupt
+; does the work, so while it is off (snd_pause) the channel is stopped here:
+; waiting for it would never end. X and Y are preserved.
+;
+
+SndHalt:
+        lda SndPaused
+        _IFEQ
+                dec SndReqStop,x
+                lda #1
+                sta SndDelay,x
+halt0:          lda SndActive,x
+                bne halt0
+        _ELSE
+                phy
+                jsr SndStop
+                ldy SndOffsets,x
+                lda #0
+                sta AUD0VOL,y
+                ply
+        _ENDIF
         rts
 
 _snd_stop:
         ldx #3
-        lda SndActive,x
+stop0:  lda SndActive,x
         _IFNE
-stop0:          dec SndReqStop,x
-                lda #1
-                sta SndDelay,x
-stop1:          lda SndActive,x
-                bne stop1
+                jsr SndHalt
         _ENDIF
         dex
         bpl stop0
@@ -1366,13 +1357,7 @@ stop1:          lda SndActive,x
 _snd_stop_channel:
         tax
         lda SndActive,x
-        _IFNE
-                dec SndReqStop,x
-                lda #1
-                sta SndDelay,x
-stopc1:         lda SndActive,x
-                bne stopc1
-        _ENDIF
+        bne SndHalt
         rts
 
 _snd_active:
@@ -1387,40 +1372,55 @@ act0:   ldy SndActive,x
         ldx #0                  ; high byte of the (char) result
         rts
 
+; A second snd_pause must not save the state of the paused hardware, and
+; snd_continue only restores what a snd_pause saved.  A channel that did not
+; count before the pause (one the game drives itself, for example) does not
+; start to count after it.
+
 _snd_pause:
         php
         sei
-        lda STIMCTLA
-        sta SndPauseOff1+1
-        stz STIMCTLA
-        lda MSTEREO
-        sta SndPauseOff2+1
-        lda #$ff
-        sta MSTEREO
-        lda #$18
-        trb AUD0CTLA
-        trb AUD1CTLA
-        trb AUD2CTLA
-        trb AUD3CTLA
+        lda SndPaused
+        _IFEQ
+                inc SndPaused
+                lda STIMCTLA
+                sta SndSaveTimer
+                stz STIMCTLA
+                lda MSTEREO
+                sta SndSaveStereo
+                lda #$ff
+                sta MSTEREO
+                ldx #3
+pause0:         ldy SndOffsets,x
+                lda AUD0CTLA,y
+                and #$18
+                sta SndSaveCtl,x
+                eor AUD0CTLA,y
+                sta AUD0CTLA,y
+                dex
+                bpl pause0
+        _ENDIF
         plp
         rts
 
 _snd_continue:
         php
         sei
-SndPauseOff1:
-        lda #0 ; Selbsmodifizierter Code!!!
-        sta STIMCTLA
-SndPauseOff2:
-        lda #0 ; Selbsmodifizierter Code!!!
-        sta MSTEREO
-
-        lda #$18
-        tsb AUD0CTLA
-        tsb AUD1CTLA
-        tsb AUD2CTLA
-        tsb AUD3CTLA
-
+        lda SndPaused
+        _IFNE
+                stz SndPaused
+                lda SndSaveTimer
+                sta STIMCTLA
+                lda SndSaveStereo
+                sta MSTEREO
+                ldx #3
+cont0:          ldy SndOffsets,x
+                lda AUD0CTLA,y
+                ora SndSaveCtl,x
+                sta AUD0CTLA,y
+                dex
+                bpl cont0
+        _ENDIF
         plp
         rts
 

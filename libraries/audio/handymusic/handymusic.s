@@ -409,18 +409,13 @@ HandyMusic_PlayPCM:
 ;   Tied to VBL (60 Hz) by the interruptor above.              *
 ;****************************************************************
 HandyMusic_Main:
-        sei                                     ; Quickly disable IRQs
-
         lda     HandyMusic_Enable               ; Is HandyMusic enabled?
-        bne     @CActive                        ; If not, bail.
-        rts
-@CActive:
-        lda     HandyMusic_Active               ; Or already in a decode?
-        beq     @Decode00
-        rts
-@Decode00:
-        inc     HandyMusic_Active               ; We're decoding now.
-        cli                                     ; Re-enable so we don't miss anything.
+        beq     @Exit                           ; If not, bail.
+        lda     #1                              ; Mark that we're decoding now.
+        tsb     HandyMusic_Active               ; Already in a decode? A single
+        bne     @Exit                           ; instruction can't be interrupted.
+        cli                                     ; Don't miss anything (we may run
+                                                ; in the VBL interrupt).
 
 ; Update all channels (SFX/Instrument processing)
         ldx     #3
@@ -447,7 +442,7 @@ HandyMusic_Main:
 @BGMPlayCheck10:
 
         stz     HandyMusic_Active               ; Done with decoding.
-        rts
+@Exit:  rts
 
 ;****************************************************************
 ; HandyMusic_DecodeMusic:                                      *

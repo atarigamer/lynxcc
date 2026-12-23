@@ -43,6 +43,11 @@
         .import         gfx_drawindex
         .import         gfx_drawpage
 
+; The interrupt enabled below needs a handler, also in a program that links no
+; module with an .interruptor.
+
+        .forceimport    __CALLIRQ__
+
         .export         _gfx_init
 
 .code

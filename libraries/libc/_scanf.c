@@ -311,7 +311,7 @@ static void SkipWhite (void)
 
 static void ReadSign (void)
 /* Read an optional sign and skip it. Store 1 in Positive if the value is
-** positive, store 0 otherwise.
+** positive, store 0 otherwise. The sign is part of the field width.
 */
 {
     /* We can ignore the high byte of C here, since if it is EOF, the lower
@@ -323,6 +323,7 @@ static void ReadSign (void)
 
     /* Negative value */
     asm ("sta %v", Converted);
+    ++Width;
     asm ("jsr %v", ReadChar);
     asm ("lda #$00");           /* Flag as negative */
     asm ("beq %g", Store);
@@ -332,6 +333,7 @@ NotNeg:
     asm ("cmp #'+'");
     asm ("bne %g", Pos);
     asm ("sta %v", Converted);
+    ++Width;
     asm ("jsr %v", ReadChar);   /* Skip the + sign */
 Pos:
     asm ("lda #$01");           /* Flag as positive */
@@ -360,8 +362,9 @@ static void __fastcall__ ReadInt (unsigned char Base)
 
     /* Read the integer value */
     IntVal = 0L;
-    while ((bool) isxdigit (C) && ++Width != 0
+    while (Width != UINT_MAX && (bool) isxdigit (C)
            && (Val = HexVal ((char) C)) < Base) {
+        ++Width;
         ++CharCount;
         IntVal = IntVal * (long) Base + (long) Val;
         ReadChar ();
@@ -425,27 +428,29 @@ static void __fastcall__ ScanInt (unsigned char Base)
     /* Read an optional sign */
     ReadSign ();
 
-    /* If Base is unknown (zero), figure it out */
-    if (Base == 0) {
-        if (CHAR (C) == '0') {
+    /* If Base is unknown (zero), figure it out. A hexadecimal number may have
+    ** a prefix. Width counts up to UINT_MAX, where nothing is left to read.
+    */
+    if ((Base & 0x0F) == 0) {
+        if (CHAR (C) == '0' && Width != UINT_MAX) {
             ReadChar ();
-            switch (CHAR (C)) {
-                case 'x':
-                case 'X':
-                    Base = 16;
-                    Converted = true;
-                    ReadChar ();
-                    break;
-                default:
+            if ((CHAR (C) == 'x' || CHAR (C) == 'X') && Width < UINT_MAX - 1) {
+                Base = 16;
+                Converted = true;
+                Width += 2;
+                ReadChar ();
+            } else {
+                if (Base == 0) {
                     Base = 8;
+                }
 
-                    /* Restart at the beginning of the number because it might
-                    ** be only a single zero digit (which already was read).
-                    */
-                    PushBack ();
-                    C = '0';
+                /* Restart at the beginning of the number because it might
+                ** be only a single zero digit (which already was read).
+                */
+                PushBack ();
+                C = '0';
             }
-        } else {
+        } else if (Base == 0) {
             Base = 10;
         }
     }
@@ -550,6 +555,7 @@ Percent:
                 /* A conversion. Skip the percent sign. */
                 /* 0. Check for %% */
                 if (GetFormat () == '%') {
+                    SkipWhite ();
                     goto Percent;
                 }
 

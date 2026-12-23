@@ -59,7 +59,6 @@
 
 viewpage:       .byte   <GFX_PAGE0_ADDR, >GFX_PAGE0_ADDR
 
-drawpagenum:    .byte   0       ; Number (0/1) of the current draw page
 swaprequest:    .byte   0       ; Flag: swap pages at next VBL
 
 .code
@@ -76,14 +75,20 @@ _gfx_setviewpage:
         bra     @L2
 @L1:    ldy     #<GFX_PAGE1_ADDR
         ldx     #>GFX_PAGE1_ADDR
-@L2:    sty     viewpage
+@L2:    php                     ; The VBL interrupt changes viewpage
+        sei
+        sty     viewpage
         stx     viewpage+1
+        bra     dispadr
 
-; Fall through: write DISPADR for the current view page, honoring the
+; Write DISPADR for the current view page, honoring the
 ; flip state and display depth (a flipped display scans backward from
 ; the end of the buffer, whose offset depends on bits/pixel).
 
 set_dispadr:
+        php
+        sei
+dispadr:
         ldy     viewpage
         ldx     viewpage+1
         lda     __viddma
@@ -109,6 +114,7 @@ set_dispadr:
         tax
 @store: sty     DISPADRL        ; $FD94
         stx     DISPADRH        ; $FD95
+        plp
         rts
 
 ;-----------------------------------------------------------------------------
@@ -184,12 +190,18 @@ gfx_vbl_irq:
 
         lda     swaprequest
         beq     @L0
-        lda     drawpagenum     ; View the page just drawn
-        jsr     _gfx_setviewpage
-        lda     drawpagenum     ; Draw into the other one
-        eor     #1
-        sta     drawpagenum
-        jsr     _gfx_setdrawpage
         stz     swaprequest
+        lda     gfx_drawpage+1  ; View the page just drawn, also when
+        cmp     #>GFX_PAGE1_ADDR ; gfx_setdrawpage has selected it
+        beq     @page1
+        lda     #0
+        jsr     _gfx_setviewpage
+        lda     #1              ; Draw into the other one
+        jsr     _gfx_setdrawpage
+        bra     @L0
+@page1: lda     #1
+        jsr     _gfx_setviewpage
+        lda     #0
+        jsr     _gfx_setdrawpage
 @L0:    clc                     ; Never claim the interrupt
         rts

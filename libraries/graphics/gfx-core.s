@@ -42,7 +42,7 @@ gfx_drawpage:   .byte   <GFX_PAGE0_ADDR, >GFX_PAGE0_ADDR
 
 .bss
 
-gfx_drawindex:  .res    1       ; Current drawing pen (set white by gfx_init)
+gfx_drawindex:  .res    1       ; Current drawing pen (set black by gfx_init)
 
 .code
 
@@ -61,8 +61,10 @@ _gfx_sprite:
 gfx_draw_sprite:
         sta     SCBNEXTL
         stx     SCBNEXTH
-        lda     gfx_drawpage
-        ldx     gfx_drawpage+1
+@page:  ldx     gfx_drawpage+1  ; The VBL interrupt may swap the pages here.
+        lda     gfx_drawpage    ; A mix of both addresses would draw over the
+        cpx     gfx_drawpage+1  ; C stack, which ends where page 1 starts.
+        bne     @page
         sta     VIDBASL
         stx     VIDBASH
         lda     #1

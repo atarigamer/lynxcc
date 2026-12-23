@@ -59,6 +59,11 @@ ser_txdone:     .res    1               ; $80 while a transmit is in progress
 ; Both the Tx and Rx interrupts are level sensitive instead of edge sensitive.
 ; Due to this bug you have to disable the interrupt before clearing it.
 
+;
+; The receiver computes the parity of every byte, also in the MARK and SPACE
+; modes, where the ninth bit is a constant and says nothing about the byte.
+; There a parity error does not count: about half of all bytes have one.
+
 ser_irq:
         lda     irqpend         ; Interrupts latched by IRQStub; Poll all pending interrupts
         and     #SERIAL_INTERRUPT
@@ -69,8 +74,10 @@ ser_irq:
         bit     ser_txdone
         bmi     @tx_irq         ; Transmit in progress
         ldx     SERDAT
-        lda     SERCTL
-        and     #RxParityErr|RxOverrun|RxFrameErr|RxBreak
+        lda     ser_ctl         ; TxParEnable is the bit of RxParityErr
+        and     #TxParEnable
+        ora     #RxOverrun|RxFrameErr|RxBreak
+        and     SERCTL
         beq     @rx_irq
         tsb     ser_stat        ; Save error condition
         bit     #RxBreak

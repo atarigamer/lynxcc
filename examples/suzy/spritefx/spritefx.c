@@ -133,7 +133,7 @@ static SCB_REHVST_PAL scb = {
 ** transparent elsewhere. Drawn on top of the shape at the anchor. */
 static SCB_REHV_PAL mk = {
     BPP_4 | TYPE_NORMAL, PACKED | REHV, NO_COLLIDE,
-    (char *)marker, (unsigned char *)marker, 0, 0, 0x0100, 0x0100,
+    0, (unsigned char *)marker, 0, 0, 0x0100, 0x0100,
     { 0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF }
 };
 
