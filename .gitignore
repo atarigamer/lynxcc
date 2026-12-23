@@ -20,7 +20,8 @@ examples/**/*.s
 # theme extracted from the reference cartridge; hmdemo.s is the HandyMusic demo's
 # .incbin glue; sfx.s is the hand-authored sfxtest effect streams; sprpckdata.s
 # is the .incbin glue that embeds sprpck's binary .spr output for sprpcktest;
-# stardata.s is the starship .incbin glue for its hmcc-compiled music/SFX blobs).
+# stardata.s is the starship .incbin glue for its hmcc-compiled music/SFX blobs;
+# palechoir's engine, fast paths, sound driver and cart directory are assembly).
 !examples/mikey/sndtune/theme.s
 !examples/mikey/sfxtest/sfx.s
 !examples/mikey/handymusic/hmdemo.s
@@ -29,7 +30,19 @@ examples/**/*.s
 !examples/games/lander/landergame.s
 !examples/games/lander/landerbass.s
 !examples/games/starship/stardata.s
+!examples/games/palechoir/cart.s
+!examples/games/palechoir/engine/umbra.s
+!examples/games/palechoir/game/*.s
+examples/games/palechoir/**/*.gen.s
 !examples/suzy/sprpcktest/sprpckdata.s
+
+# palechoir's linked programs and host tools. Its packed levels and pictures in
+# gen/ are committed, so that a plain make needs no Python or host compiler.
+examples/games/palechoir/*.bin
+examples/games/palechoir/*.ovl
+examples/games/palechoir/*.lbl
+examples/games/palechoir/render
+examples/games/palechoir/lynxtest
 
 # hmcc-compiled music/SFX blobs, their equates and the Makefile-generated C
 # header of those equates (every hmcc-using example rebuilds them from its

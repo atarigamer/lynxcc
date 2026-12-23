@@ -83,6 +83,7 @@ EXELIST = \
 SUBDIR_EXAMPLES = \
         games/invaders \
         games/lander \
+        games/palechoir \
         games/starship \
         suzy/spritetest \
         suzy/spritesheet \
