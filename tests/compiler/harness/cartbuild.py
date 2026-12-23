@@ -154,6 +154,15 @@ def parse_labels(lblfile):
 SIMDIR = os.path.join(ROOT, "tests", "emu", "sim65")
 
 
+class CartTooBig(RuntimeError):
+    """The batch links, but does not fit into the memory of the target."""
+
+
+def link_error(level, cmd, output):
+    cls = CartTooBig if "memory area overflow" in output else RuntimeError
+    return cls("link failed (%s):\n%s\n%s" % (level, " ".join(cmd), output))
+
+
 def build(sources, level, builddir, extra_cflags=None, quiet=False,
           backend="lnx"):
     """Build one batch cart. Returns dict with rom path, label addresses,
@@ -208,8 +217,7 @@ def build(sources, level, builddir, extra_cflags=None, quiet=False,
            "-m", os.path.join(builddir, "audit.map"), "-Ln", lbl] + asms
     r = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True)
     if r.returncode != 0:
-        raise RuntimeError("link failed (%s):\n%s\n%s"
-                           % (level, " ".join(cmd), r.stderr or r.stdout))
+        raise link_error(level, cmd, r.stderr or r.stdout)
 
     labels = parse_labels(lbl)
     return {

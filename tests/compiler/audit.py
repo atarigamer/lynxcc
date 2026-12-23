@@ -19,7 +19,8 @@ Runs the differential-optimization audit over
      gen/lynxsmith.py + harness/differential.py).
 
 Batches are executed in emulator-sized chunks; each chunk is one cart
-per -O level on headless GearLynx. SKIPS execution (exit 0) when the
+per -O level on headless GearLynx, and a chunk that does not fit into Lynx
+memory is split in halves. SKIPS execution (exit 0) when the
 emulator or bin/cc65 is absent — the asm scan and host-oracle comparison
 still run wherever possible, matching how tests/run.sh treats the other
 emulator-dependent stages.
@@ -40,6 +41,19 @@ sys.path.insert(0, os.path.join(HERE, "harness"))
 
 # The pinned CI seed: any find is reproducible from this number alone.
 DEFAULT_SEED = 20260719
+
+
+def run_chunk(differential, files, tag):
+    """Run a chunk, in halves if the cart does not fit into Lynx memory."""
+    try:
+        return differential.main(["--tag", tag] + files)
+    except differential.cartbuild.CartTooBig:
+        if len(files) == 1:
+            raise
+    print("   too big for one cart, split")
+    half = len(files) // 2
+    first = run_chunk(differential, files[:half], tag + "a")
+    return run_chunk(differential, files[half:], tag + "b") or first
 
 
 def main(argv):
@@ -68,14 +82,12 @@ def main(argv):
             check=True, capture_output=True)
         files += sorted(glob.glob(os.path.join(gen, "*.c")))
 
+    chunks = [files[i:i + args.chunk]
+              for i in range(0, len(files), args.chunk)]
     rc = 0
-    for i in range(0, len(files), args.chunk):
-        chunk = files[i:i + args.chunk]
-        print("-- audit chunk %d/%d --"
-              % (i // args.chunk + 1,
-                 (len(files) + args.chunk - 1) // args.chunk))
-        r = differential.main(["--tag", "audit%d" % (i // args.chunk)] + chunk)
-        rc = rc or r
+    for i, chunk in enumerate(chunks):
+        print("-- audit chunk %d/%d --" % (i + 1, len(chunks)))
+        rc = run_chunk(differential, chunk, "audit%d" % i) or rc
     if rc == 0:
         print("compiler audit: OK (%d files)" % len(files))
     return rc

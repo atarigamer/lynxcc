@@ -217,7 +217,8 @@ full sandbox rebuild + all examples → design note (new
 ```
 tests/compiler/
     audit.py                CI stage: corpus + fixed-seed generator batch,
-                            chunked into emulator-sized carts
+                            chunked into emulator-sized carts,
+                            split again if one is too big
     harness/
         audit.h             shared test-function header; u8..i32 pinned on
                             both oracles (-DAUDIT_HOST -> stdint), crcstep()
