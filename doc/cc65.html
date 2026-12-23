@@ -1337,8 +1337,8 @@ associativity and promotion rules:</p>
         <code>+=</code>, <code>-=</code>, <code>*=</code>, <code>/=</code>,
         <code>%=</code>, <code>&amp;=</code>, <code>|=</code>, <code>^=</code>,
         <code>&lt;&lt;=</code>, <code>&gt;&gt;=</code>. Struct assignment is
-        supported even though structs may not be returned from, or passed by value
-        to, functions (<a href="#sect-4">see section 4</a>).</p>
+        supported even though only structs of one or two bytes may be returned
+        from a function, and none should be passed by value (<a href="#sect-4">see section 4</a>).</p>
 </li>
 <li>
 <p><strong>Conditional, comma, cast and <code>sizeof</code>:</strong> the ternary

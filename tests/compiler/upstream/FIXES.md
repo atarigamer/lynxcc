@@ -77,7 +77,8 @@ stops diverging the harness flags its `known-bug` marker as stale.
 
 All of upstream master up to `568b49d47` was compared with lynxcc, and upstream's
 own `test/val` and `test/ref` programs were built with lynxcc and run on sim65.
-That gave the ten rows dated 2026-12-23 above.
+That gave the ten rows dated 2026-12-23 in the first table, and the table of valid
+source that was rejected.
 
 ## High-priority candidates without a directed test (applies?)
 

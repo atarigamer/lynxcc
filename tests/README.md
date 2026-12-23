@@ -107,7 +107,7 @@ generator — at every optimization level (no `-O`, `-O`, `-Oi`, `-Ors`, and
 each build on headless GearLynx — or, when GearLynx or its BIOS is absent
 (CI, cloud sessions), on the vendored upstream `sim65` in `emu/sim65/`
 (Suzy-operator files are skipped there) — and compares the per-function CRC
-tables.
+tables. A batch that does not fit into Lynx memory is run in halves.
 The unoptimized build is the oracle; a host-compiled twin of the same sources
 is the second oracle. Any level diverging from the oracle is a compiler bug.
 Repros for known, not-yet-fixed miscompiles live in `corpus/known/` with a

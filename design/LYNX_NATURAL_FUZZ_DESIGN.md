@@ -106,6 +106,7 @@ it at every level, including without `-O`.
 | `expr.c` | `longVar + (f (), 5)`, `*(u8*)0xFC00 + longVar` | `typeadjust` took an operand that is in a register or in memory for a constant and did not extend it |
 | `stdfunc.c` | `strcmp (local, "")` | A misplaced parenthesis: the stack offset was always 1 |
 | `codeinfo.c` | Runtime helpers | The table did not say that they change `tmp1` or Y |
+| `expr.c` | `f ().c + 1`, `div (a, b).quot` | A `char` member of a struct in A/X kept the byte next to it as its high byte, and a wrong check stopped the compiler for members behind the first. Found by `corpus/struct_return.c`, not by the generator |
 
 Rules for new optimiser steps that follow from these:
 
