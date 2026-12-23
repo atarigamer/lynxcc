@@ -1304,6 +1304,9 @@ unsigned OptPtrLoad14 (CodeSeg* S)
 **      ldx     #$00
 **      lda     (zp),y
 **
+** The code in between must not change zp either: it may be "jsr pushax" with
+** the stack pointer as zp, in "(&a[0])[i]--" with a local array.
+**
 ** For the signed helper ldaidx, the load is followed by the sign-extension
 ** tail (bpl/dex) (design/LYNX_SIGNED_INDEXED_FOLD_DESIGN.md).
 */
@@ -1330,6 +1333,12 @@ unsigned OptPtrLoad14 (CodeSeg* S)
             strncmp (L[0]->Arg, L[1]->Arg, Len) == 0            &&
             strcmp (L[1]->Arg + Len, "+1") == 0                 &&
             (L[2]->Chg & REG_AX) == 0                           &&
+            (L[2]->OPC == OP65_JSR?
+                strcmp (L[0]->Arg, "sp") != 0           :
+                (L[2]->Info & OF_LOAD) != 0      ||
+                L[2]->AM == AM65_IMP             ||
+                L[2]->AM == AM65_IMM             ||
+                !CE_StoreMayHit (L[2], L[0]))                   &&
             L[3]->OPC == OP65_LDY                               &&
             (CE_IsCallTo (L[4], "ldauidx")               ||
              (CE_IsCallTo (L[4], "ldaidx")               &&

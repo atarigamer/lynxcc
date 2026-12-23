@@ -1430,6 +1430,19 @@ int LoadFlagsNeeded (CodeSeg* S, unsigned I)
 
 
 
+int BranchFlagsNeeded (CodeSeg* S, unsigned I)
+/* Return true if N and Z are evaluated again behind the conditional branch at
+** I, on one of the two paths, before they're set again.
+*/
+{
+    CodeEntry* E = CS_GetEntry (S, I);
+    return LoadFlagsNeeded (S, I+1) ||
+           (E->JumpTo != 0 &&
+            LoadFlagsNeeded (S, CS_GetEntryIndex (S, E->JumpTo->Owner)));
+}
+
+
+
 static int HasFlagsOfReg (CodeSeg* S, unsigned I, unsigned Reg)
 /* Return true if N and Z always reflect the value of Reg (REG_A, REG_X or
 ** REG_Y) when the insn at I is reached. This is not so after a call of a

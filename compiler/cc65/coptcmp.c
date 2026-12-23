@@ -40,6 +40,7 @@
 #include "codeinfo.h"
 #include "error.h"
 #include "coptcmp.h"
+#include "coptind.h"
 
 
 
@@ -260,7 +261,8 @@ unsigned OptBoolTrans (CodeSeg* S)
 /* Try to remove the call to boolean transformer routines where the call is
 ** not really needed. It is needed if the boolean value in A/X is used behind
 ** the branch: other steps may have dropped a "ldx #$00 / lda #$00" there, on
-** the path where the value is known to be zero.
+** the path where the value is known to be zero. The same goes for the Z flag,
+** which describes the boolean, not the compare, if it is tested again.
 */
 {
     unsigned Changes = 0;
@@ -280,7 +282,8 @@ unsigned OptBoolTrans (CodeSeg* S)
             (Cond = FindBoolCmpCond (E->Arg)) != CMP_INV &&
             (N = CS_GetNextEntry (S, I)) != 0            &&
             (N->Info & OF_ZBRA) != 0                     &&
-            !RegAXUsed (S, I+1)) {
+            !RegAXUsed (S, I+1)                          &&
+            !BranchFlagsNeeded (S, I+1)) {
 
             /* Make the boolean transformer unnecessary by changing the
             ** the conditional jump to evaluate the condition flags that
@@ -778,7 +781,8 @@ unsigned OptCmp6 (CodeSeg* S)
             (N = CS_GetNextEntry (S, I)) != 0           &&
             (N->Info & OF_ZBRA) != 0                    &&
             !CE_HasLabel (N)                            &&
-            !RegAXUsed (S, I+1)) {
+            !RegAXUsed (S, I+1)                         &&
+            !BranchFlagsNeeded (S, I+1)) {
 
             /* The tos... functions will return a boolean value in a/x and
             ** the Z flag says if this value is zero or not. We will call
@@ -1008,7 +1012,9 @@ unsigned OptCmp9 (CodeSeg* S)
 **    bcc/bcs   somewhere
 **
 ** If A is not used later (which should be the case), we can branch on the N
-** flag instead of the carry flag and remove the asl.
+** flag instead of the carry flag and remove the asl. The code behind the branch
+** may rely on the carry that the branch has tested, because OptJumpTarget2 has
+** made the branch skip a clc or sec.
 */
 {
     unsigned Changes = 0;
@@ -1039,7 +1045,10 @@ unsigned OptCmp9 (CodeSeg* S)
              L[4]->OPC == OP65_JCC              ||
              L[4]->OPC == OP65_JCS)                     &&
             !CE_HasLabel (L[4])                         &&
-            !RegAUsed (S, I+4)) {
+            L[4]->JumpTo != 0                           &&
+            !RegAUsed (S, I+4)                          &&
+            !CarryUsed (S, I+5, 4)                      &&
+            !CarryUsed (S, CS_GetEntryIndex (S, L[4]->JumpTo->Owner), 4)) {
 
             /* Replace the branch condition */
             switch (GetBranchCond (L[4]->OPC)) {

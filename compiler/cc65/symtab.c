@@ -597,7 +597,8 @@ SymEntry* AddStructSym (const char* Name, unsigned Type, unsigned Size, SymTable
 
 
 
-SymEntry* AddBitField (const char* Name, unsigned Offs, unsigned BitOffs, unsigned Width)
+SymEntry* AddBitField (const char* Name, unsigned Offs, unsigned BitOffs,
+                       unsigned Width, int Signed)
 /* Add a bit field to the local symbol table and return the symbol entry */
 {
     /* Do we have an entry with this name already? */
@@ -612,8 +613,10 @@ SymEntry* AddBitField (const char* Name, unsigned Offs, unsigned BitOffs, unsign
         /* Create a new entry */
         Entry = NewSymEntry (Name, SC_BITFIELD);
 
-        /* Set the symbol attributes. Bit-fields are always of type unsigned */
-        Entry->Type         = type_uint;
+        /* Set the symbol attributes. Bit-fields are of type unsigned
+        ** unless they were declared "signed int".
+        */
+        Entry->Type         = Signed? type_int : type_uint;
         Entry->V.B.Offs     = Offs;
         Entry->V.B.BitOffs  = BitOffs;
         Entry->V.B.BitWidth = Width;

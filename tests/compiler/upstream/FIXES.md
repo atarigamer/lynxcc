@@ -27,6 +27,16 @@ Statuses:
 | `d628772cd1` (2021-02) | signed char compared with unsigned numeric constants gives wrong results | `corpus/scharcmp_uconst.c` | **FIXED 2026-07-19** — direct port of the upstream fix into `hie_compare`: the char-vs-constant fast path now requires a signed constant; mixed signedness compares full-width unsigned. |
 | `c8956ce19b` (2022-03) | signed long compared with smaller unsigned types gives wrong results (`-2L < 40000u` false) | `corpus/slongcmp_mixed.c` | **FIXED 2026-07-19** — fork equivalent of the upstream fix: `g_typeadjust` now applies the usual arithmetic conversions (a smaller unsigned operand converts to plain signed long; only an unsigned long makes the operation unsigned), and `hie_compare`'s constant fold and unsigned strength reduction follow the converted common type. Also corrects signed-long `/`/`%` with smaller unsigned operands. |
 | `1450f146a5` (2021-05) | `[]`/`()`/`.`/`->` after a postfix `++`/`--` — this fork REJECTED `p++[0]` with a parse error (accepts-valid bug, not a miscompile) | `corpus/upstream_shapes.c` (`p++[0]` shape) | **FIXED 2026-07-19** — upstream port: postfix `++`/`--` moved into `hie11`'s postfix-operator loop. |
+| `f321bb16e` (#1562) | `a == 1 \|\| b == 2 && c == 4` without parentheses | `corpus/logic_mixed.c` | **FIXED 2026-12-23** — `hieOr` no longer tests an `&&` result twice; `BranchFlagsNeeded` guards the steps that drop a boolean conversion. Not a port: lynxcc has no flag tracking. |
+| `33e103fdc` (#1040) | `ptr += byteVar`: offset scaled in 8 bits | `corpus/ptr_offset.c` | **FIXED 2026-12-23** — `ScalePtrOffset` in `expr.c` widens before it scales. |
+| `210848952` (#1077) | `(&local)[i]` uses the value of the variable as an address | `corpus/addr_index.c` | **FIXED 2026-12-23** — `ArrayRef` handles an rvalue stack address. |
+| `210848952` (#1075) | `*(u8*)0xFC00 + longVar`: internal compiler error | `corpus/stack_operands.c` | **FIXED 2026-12-23** — `typeadjust` only takes unloaded rvalues for constants. Upstream gave numeric constants a location of their own instead, which touches every use of `E_LOC_ABS`. |
+| `14988f5dd` | Shift count with a side effect and a constant value | `corpus/shift_effects.c` | **FIXED 2026-12-23** — `shiftexpr.c` keeps the code in front of the constant. |
+| `178573a12` | `strlen ("ab\0cd")` | `corpus/string_literals.c` | **FIXED 2026-12-23** — Also handles `"abc" + 1`. |
+| probably `8fb257662` | Line continuation in a string leaves a newline | `corpus/string_literals.c` | **FIXED 2026-12-23** — Fixed in `CopyQuotedString`; upstream rewrote its preprocessor. |
+| `ff535b8e1` | `signed int x : 3` reads as unsigned | `corpus/signed_bitfields.c` | **FIXED 2026-12-23** — Own implementation. Plain `int` fields stay unsigned, as upstream. |
+| `3e01ac9b0` | `malloc` and `realloc` wrap for sizes close to 64 KB | `library/libc.c` | **FIXED 2026-12-23** — `realloc` stays in C here. |
+| `fedfc3443` (#1973) | `printf ("%c", 0)` prints nothing | `library/libc.c` | **FIXED 2026-12-23** — `_printf.s` sets the length to 1. |
 
 ## Confirmed live in this fork (repros in `corpus/known/`)
 
@@ -44,11 +54,19 @@ stops diverging the harness flags its `known-bug` marker as stale.
 | `eadaf2fef8` (2021-02) | deferred post-inc/dec in unevaluated context (`sizeof (i++)`) | covered |
 | `6e61093e79` / `f1c715c455` (2021) | pointer subtraction sign/rare cases | covered |
 
-## High-priority candidates not yet probed (applies?)
+## Second pass, 2026-12-23
 
-Ordered by how directly the fix touches wrong-code paths this fork
-exercises. Each should get a directed corpus shape (fails-before-fix if it
-reproduces), then a port decision.
+All of upstream master up to `568b49d47` was compared with lynxcc, and upstream's
+own `test/val` and `test/ref` programs were built with lynxcc and run on sim65.
+That gave the ten rows dated 2026-12-23 above. Upstream fixes for valid code that
+lynxcc rejects are not in this file's scope.
+
+## High-priority candidates without a directed test (applies?)
+
+Written on 2026-07-19. The random programs of `natural_fuzz.py` have since run over
+all of these passes, but no directed test names them. Ordered by how directly the fix
+touches wrong-code paths this fork exercises. Each should get a directed corpus shape
+(fails-before-fix if it reproduces), then a port decision.
 
 | Upstream commit | What | Files |
 |---|---|---|

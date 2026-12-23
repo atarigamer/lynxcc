@@ -591,6 +591,21 @@ and the one defined by the ISO standard:</p>
         identifier, or by <code>*</code>, is diagnosed as a bad type name instead
         of being silently treated as <code>int</code>.</p>
 </li>
+<li>
+<p>A bit-field declared as plain <code>int</code> is unsigned:
+        <code>int x : 3;</code> holds 0 to 7. ISO C leaves this choice to the
+        compiler. Write <code>signed int x : 3;</code> for &minus;4 to 3. The
+        same goes for a typedef: <code>int16_t</code> from
+        <code>stdint.h</code> is <code>signed int</code>, so
+        <code>int16_t x : 3;</code> is signed. Unsigned fields need less code.</p>
+</li>
+<li>
+<p>A backslash at the end of a line continues a string literal on the next
+        line without adding a newline, as in ISO C. Up to cc65 2.19 the newline
+        became part of the string. A multi-line <code>asm ("...")</code> string
+        needs <code>\n</code> in front of the backslash if the lines are separate
+        instructions.</p>
+</li>
 </ul>
 <p>There may be some more minor differences I'm currently not aware of. The
 biggest problem is the missing float data type. With this limitation in

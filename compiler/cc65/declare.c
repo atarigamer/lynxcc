@@ -698,7 +698,8 @@ static SymEntry* ParseUnionDecl (const char* Name)
 
             /* Add a field entry to the table. */
             if (FieldWidth > 0) {
-                AddBitField (Decl.Ident, 0, 0, FieldWidth);
+                AddBitField (Decl.Ident, 0, 0, FieldWidth,
+                             (Spec.Flags & DS_SIGNED_INT) != 0);
             } else {
                 AddLocalSym (Decl.Ident, Decl.Type, SC_STRUCTFIELD, 0);
             }
@@ -794,7 +795,7 @@ static SymEntry* ParseStructDecl (const char* Name)
                     /* Add an anonymous bit-field that aligns to the next
                     ** storage unit.
                     */
-                    AddBitField (Ident, StructSize, BitOffs, INT_BITS - BitOffs);
+                    AddBitField (Ident, StructSize, BitOffs, INT_BITS - BitOffs, 0);
 
                     /* No bits left */
                     StructSize += SIZEOF_INT;
@@ -853,7 +854,8 @@ static SymEntry* ParseStructDecl (const char* Name)
                 ** in expressions.
                 */
                 unsigned Offs = StructSize + (BitOffs / CHAR_BITS);
-                AddBitField (Decl.Ident, Offs, BitOffs % CHAR_BITS, FieldWidth);
+                AddBitField (Decl.Ident, Offs, BitOffs % CHAR_BITS, FieldWidth,
+                             (Spec.Flags & DS_SIGNED_INT) != 0);
                 BitOffs += FieldWidth;
                 CHECK (BitOffs <= (int) INT_BITS);
                 if (BitOffs == INT_BITS) {
@@ -988,6 +990,8 @@ static void ParseTypeSpec (DeclSpec* D, long Default, TypeCode Qualifiers)
                 default:
                     D->Type[0].C = T_INT;
                     D->Type[1].C = T_END;
+                    /* Only matters for bit-fields: "int x:3" is unsigned */
+                    D->Flags |= DS_SIGNED_INT;
                     break;
             }
             break;
@@ -1111,6 +1115,9 @@ static void ParseTypeSpec (DeclSpec* D, long Default, TypeCode Qualifiers)
                 /* It's a typedef */
                 NextToken ();
                 TypeCopy (D->Type, Entry->Type);
+                if (Entry->Flags & SC_SIGNED_INT) {
+                    D->Flags |= DS_SIGNED_INT;
+                }
                 break;
             } else if (NextTok.Tok == TOK_IDENT ||
                        (Entry == 0 && NextTok.Tok == TOK_STAR)) {
@@ -1742,6 +1749,11 @@ void ParseDeclSpec (DeclSpec* D, unsigned DefStorage, long DefType)
 
     /* Parse the type specifiers passing any initial type qualifiers */
     ParseTypeSpec (D, DefType, Qualifiers);
+
+    /* A typedef remembers if it was made with "signed", for bit-fields */
+    if ((D->StorageClass & SC_TYPEMASK) == SC_TYPEDEF && (D->Flags & DS_SIGNED_INT)) {
+        D->StorageClass |= SC_SIGNED_INT;
+    }
 }
 
 
@@ -2116,16 +2128,21 @@ static unsigned ParseStructInit (Type* T, int AllowFlexibleMembers)
                 /* Read the data, check for a constant integer, do a range
                 ** check.
                 */
-                ParseScalarInitInternal (type_uint, &ED);
+                long Min = 0;
+                long Max = (long) Mask;
+                if (IsSignSigned (Entry->Type)) {
+                    Max >>= 1;
+                    Min = -Max - 1;
+                }
+                ParseScalarInitInternal (Entry->Type, &ED);
                 if (!ED_IsConstAbsInt (&ED)) {
                     Error ("Constant initializer expected");
                     ED_MakeConstAbsInt (&ED, 1);
                 }
-                if (ED.IVal > (long) Mask) {
+                if (ED.IVal < Min || ED.IVal > Max) {
                     Warning ("Truncating value in bit-field initializer");
-                    ED.IVal &= (long) Mask;
                 }
-                Val = (unsigned) ED.IVal;
+                Val = (unsigned) ED.IVal & Mask;
             }
 
             /* Add the value to the currently stored bit-field value */

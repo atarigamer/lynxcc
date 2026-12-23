@@ -25,6 +25,9 @@
 ;       return 0;
 ;     }
 ;     size += HEAP_ADMIN_SPACE;
+;     if (size < HEAP_ADMIN_SPACE) {
+;         return 0;             /* Overflow */
+;     }
 ;     if (size < sizeof (struct freeblock)) {
 ;         size = sizeof (struct freeblock);
 ;     }
@@ -131,6 +134,7 @@ _malloc:
         sta     ptr1
         bcc     @L1
         inc     ptr1+1
+        beq     OutOfHeapSpace          ; The size did overflow
 @L1:    ldx     ptr1+1
         bne     @L2
         cmp     #HEAP_MIN_BLOCKSIZE+1

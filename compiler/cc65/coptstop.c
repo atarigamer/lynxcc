@@ -2210,8 +2210,20 @@ static void CheckLoads (CodeSeg* S, LoadInfo* LI, const CodeEntry* E)
 /* E may write to memory. If it may change what one of the tracked loads has
 ** read before, the op can't read that location again: in "0 - g++" and in
 ** "g++ & x", A has the old value of g when g itself is already incremented.
+** A call may move the stack pointer without changing A or X. The offset of a
+** tracked load from the stack is wrong then: in "(p->x = k) - 5", staxspidx
+** drops the address below k.
 */
 {
+    if (E->OPC == OP65_JSR && !HarmlessCall (E->Arg)) {
+        if (LI->A.Flags & LI_RELOAD_Y) {
+            LI->A.Flags = (LI->A.Flags & ~(LI_DIRECT | LI_RELOAD_Y)) | LI_DONT_REMOVE;
+        }
+        if (LI->X.Flags & LI_RELOAD_Y) {
+            LI->X.Flags = (LI->X.Flags & ~(LI_DIRECT | LI_RELOAD_Y)) | LI_DONT_REMOVE;
+        }
+        return;
+    }
     if ((E->Info & OF_STORE) == 0 && !IsMemRMW (E)) {
         return;
     }

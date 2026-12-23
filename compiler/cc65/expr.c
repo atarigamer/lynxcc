@@ -232,8 +232,8 @@ static int ExprIsNonNeg (const ExprDesc* E)
         return 1;
     }
     if (ED_IsBitField (E)) {
-        /* Bit-fields are always read zero-extended */
-        return 1;
+        /* Bit-fields are read zero-extended unless declared signed */
+        return !E->BitSigned;
     }
     if ((E->Flags & E_NONNEG) != 0 && SizeOf (E->Type) == SIZEOF_INT) {
         return 1;
@@ -299,6 +299,9 @@ static unsigned typeadjust (ExprDesc* lhs, ExprDesc* rhs, int NoPush)
 ** code generator flags for the operation.
 ** If NoPush is given, it is assumed that the operation does not expect the lhs
 ** to be on stack, and that lhs is in a register instead.
+** An operand counts as constant only if its value is known and has not been
+** loaded. A variable at a fixed address is not constant, and without NoPush both
+** operands have been loaded, even if one is a constant with code in front.
 ** Beware: The function does only accept int types.
 */
 {
@@ -311,7 +314,7 @@ static unsigned typeadjust (ExprDesc* lhs, ExprDesc* rhs, int NoPush)
 
     /* Generate type adjustment code if needed */
     ltype = TypeOf (lhst);
-    if (ED_IsLocAbs (lhs)) {
+    if (NoPush && ED_IsConstAbs (lhs)) {
         ltype |= CF_CONST;
     }
     if (NoPush) {
@@ -319,7 +322,7 @@ static unsigned typeadjust (ExprDesc* lhs, ExprDesc* rhs, int NoPush)
         ltype |= CF_REG;
     }
     rtype = TypeOf (rhst);
-    if (ED_IsLocAbs (rhs)) {
+    if (NoPush && ED_IsConstAbs (rhs)) {
         rtype |= CF_CONST;
     }
     flags = NonNegAdjust (g_typeadjust (ltype, rtype), lhs, rhs);
@@ -1331,10 +1334,14 @@ static void ArrayRef (ExprDesc* Expr)
                     /* Constant numeric address. Just add it */
                     g_inc (CF_INT, Expr->IVal);
                 } else if (ED_IsLocStack (Expr)) {
-                    /* Base address is a local variable address */
-                    if (IsTypeArray (Expr->Type)) {
+                    /* Base address is a local variable address. The type may
+                    ** be a pointer, too: (&x)[i].
+                    */
+                    if (ED_IsRVal (Expr)) {
+                        /* Add the address of the location */
                         g_addaddr_local (CF_INT, Expr->IVal);
                     } else {
+                        /* Add the contents of the location */
                         g_addlocal (CF_PTR, Expr->IVal);
                     }
                 } else {
@@ -1431,9 +1438,8 @@ static void StructRef (ExprDesc* Expr)
         FinalType->C |= Q;
     }
 
-    /* A bit-field narrower than an unsigned int promotes to (signed) int,
-    ** which can represent all its values (C99 6.3.1.1): "s.f > -5" is a
-    ** signed compare.
+    /* A bit-field narrower than an int promotes to (signed) int, which can
+    ** represent all its values (C99 6.3.1.1): "s.f > -5" is a signed compare.
     */
     if (SymIsBitField (Field) && Field->V.B.BitWidth < INT_BITS) {
         TypeCode FieldQ = GetQualifier (FinalType);
@@ -1478,6 +1484,9 @@ static void StructRef (ExprDesc* Expr)
                 g_and (CF_INT | CF_UNSIGNED | CF_CONST,
                        (0x0001U << Field->V.B.BitWidth) - 1U);
             }
+            if (IsSignSigned (Field->Type)) {
+                SignExtendBits (Field->V.B.BitWidth);
+            }
         } else {
             g_asr (Flags, BitOffs);
         }
@@ -1506,7 +1515,8 @@ static void StructRef (ExprDesc* Expr)
 
         /* Make the expression a bit field if necessary */
         if (SymIsBitField (Field)) {
-            ED_MakeBitField (Expr, Field->V.B.BitOffs, Field->V.B.BitWidth);
+            ED_MakeBitField (Expr, Field->V.B.BitOffs, Field->V.B.BitWidth,
+                             IsSignSigned (Field->Type));
         }
     }
 
@@ -1686,7 +1696,7 @@ void StoreBitField (ExprDesc* Expr, int AddrOffs)
     Store (&Unit, 0);
 
     ED_MakeRValExpr (Expr);
-    ED_MakeBitField (Expr, BitOffs, BitWidth);
+    ED_MakeBitField (Expr, BitOffs, BitWidth, Expr->BitSigned);
 }
 
 
@@ -3213,16 +3223,8 @@ static void parseadd (ExprDesc* Expr)
                 flags = CF_PTR;
                 Expr->Type = Expr2.Type;
             } else if (IsClassInt (lhst) && IsClassInt (rhst)) {
-                /* Integer addition. Note: Result is never constant.
-                ** Problem here is that typeadjust does not know if the
-                ** variable is an rvalue or lvalue, so if both operands
-                ** are dereferenced constant numeric addresses, typeadjust
-                ** thinks the operation works on constants. Removing
-                ** CF_CONST here means handling the symptoms, however, the
-                ** whole parser is such a mess that I fear to break anything
-                ** when trying to apply another solution.
-                */
-                flags = typeadjust (Expr, &Expr2, 0) & ~CF_CONST;
+                /* Integer addition. Result is never constant. */
+                flags = typeadjust (Expr, &Expr2, 0);
             } else {
                 /* OOPS */
                 Error ("Invalid operands for binary operator '+'");
@@ -3690,8 +3692,14 @@ static void hieOr (ExprDesc *Expr)
             }
             LoadExpr (CF_FORCECHAR, &Expr2);
 
-            /* If there is more to come, add shortcut boolean eval. */
-            g_truejump (CF_NONE, TrueLab);
+            /* If there is more to come, add shortcut boolean eval. After a
+            ** "&&" the jump is already in place, as above. The code comes here
+            ** only if the operand is false, with flags that depend on the
+            ** compare that failed, so they must not be tested again.
+            */
+            if (!AndOp) {
+                g_truejump (CF_NONE, TrueLab);
+            }
 
         }
 
@@ -3866,6 +3874,20 @@ static void hieQuest (ExprDesc* Expr)
 
 
 
+static void ScalePtrOffset (ExprDesc* Offs, Type* PtrType)
+/* The integer in the primary, described by Offs, is about to be added to or
+** subtracted from a pointer of type PtrType. Multiply it by the size of what
+** the pointer points to. This must be done with the size of the pointer:
+** scaling a char as a char loses the high byte in "p += c".
+*/
+{
+    g_typecast (TypeOf (PtrType) | CF_FORCECHAR, TypeOf (Offs->Type));
+    Offs->Type = PtrType;
+    g_scale (TypeOf (PtrType), CheckedSizeOf (Indirect (PtrType)));
+}
+
+
+
 static void opeq (const GenDesc* Gen, ExprDesc* Expr, const char* Op)
 /* Process "op=" operators. */
 {
@@ -3997,7 +4019,7 @@ static void opeq (const GenDesc* Gen, ExprDesc* Expr, const char* Op)
         LoadExpr (CF_NONE, &Expr2);
         if (MustScale) {
             /* lhs is a pointer, scale rhs */
-            g_scale (TypeOf (Expr2.Type), CheckedSizeOf (Expr->Type+1));
+            ScalePtrOffset (&Expr2, Expr->Type);
         }
 
         /* If the lhs is character sized, the operation may be later done
@@ -4102,7 +4124,7 @@ static void addsubeq (const GenDesc* Gen, ExprDesc *Expr, const char* Op)
         LoadExpr (CF_NONE, &Expr2);
         if (MustScale) {
             /* lhs is a pointer, scale rhs */
-            g_scale (TypeOf (Expr2.Type), CheckedSizeOf (Indirect (Expr->Type)));
+            ScalePtrOffset (&Expr2, Expr->Type);
         }
     }
 

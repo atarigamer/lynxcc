@@ -36,6 +36,7 @@
 /* cc65 */
 #include "codeent.h"
 #include "codeinfo.h"
+#include "coptind.h"
 #include "coptneg.h"
 
 
@@ -105,7 +106,9 @@ unsigned OptBNegA2 (CodeSeg* S)
 **      jsr     bnega
 **      jeq/jne ..
 **
-** Adjust the conditional branch and remove the call to the subroutine.
+** Adjust the conditional branch and remove the call to the subroutine. Like in
+** the other functions here that do so, Z has the opposite meaning afterwards,
+** so it must not be tested again behind the branch.
 */
 {
     unsigned Changes = 0;
@@ -136,7 +139,8 @@ unsigned OptBNegA2 (CodeSeg* S)
             !CE_HasLabel (L[0])                 &&
             (L[1]->Info & OF_ZBRA) != 0         &&
             !CE_HasLabel (L[1])                 &&
-            !RegAXUsed (S, I+2)) {
+            !RegAXUsed (S, I+2)                 &&
+            !BranchFlagsNeeded (S, I+2)) {
 
             /* Invert the branch */
             CE_ReplaceOPC (L[1], GetInverseBranch (L[1]->OPC));
@@ -240,7 +244,8 @@ unsigned OptBNegAX2 (CodeSeg* S)
             CE_IsCallTo (L[1], "ldaxysp")       &&
             CE_IsCallTo (L[2], "bnegax")        &&
             (L[3]->Info & OF_ZBRA) != 0         &&
-            GetRegInfo (S, I+3, REG_AXY) == REG_NONE) {
+            GetRegInfo (S, I+3, REG_AXY) == REG_NONE &&
+            !BranchFlagsNeeded (S, I+3)) {
 
             CodeEntry* X;
 
@@ -313,7 +318,8 @@ unsigned OptBNegAX3 (CodeSeg* S)
             !CE_HasLabel (L[1])                 &&
             (L[2]->Info & OF_ZBRA) != 0         &&
             !CE_HasLabel (L[2])                 &&
-            !RegAXUsed (S, I+3)) {
+            !RegAXUsed (S, I+3)                 &&
+            !BranchFlagsNeeded (S, I+3)) {
 
             /* ldx --> ora */
             CE_ReplaceOPC (L[0], OP65_ORA);
@@ -373,7 +379,8 @@ unsigned OptBNegAX4 (CodeSeg* S)
             !CE_HasLabel (L[0])                 &&
             (L[1]->Info & OF_ZBRA) != 0         &&
             !CE_HasLabel (L[1])                 &&
-            !RegAXUsed (S, I+2)) {
+            !RegAXUsed (S, I+2)                 &&
+            !BranchFlagsNeeded (S, I+2)) {
 
             CodeEntry* X;
 

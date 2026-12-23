@@ -5710,7 +5710,8 @@ had been used with an argument of 1.</p>
 by <code>block</code> to <code>size</code> bytes. If <code>block</code> is <code>NULL</code>, <code>realloc</code>
 behaves as if <code>malloc</code> had been called. If <code>size</code> is zero, <code>realloc</code>
 behaves as if <code>free</code> had been called. On error (not enough memory
-available), <code>realloc</code> returns <code>NULL</code>.</p>
+available), <code>realloc</code> returns <code>NULL</code> and the old block stays
+as it is.</p>
 </dd>
 <dt>Notes</dt>
 <dd>

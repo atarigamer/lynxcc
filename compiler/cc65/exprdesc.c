@@ -66,18 +66,21 @@ ExprDesc* ED_Init (ExprDesc* Expr)
     Expr->LVal      = 0;
     Expr->BitOffs   = 0;
     Expr->BitWidth  = 0;
+    Expr->BitSigned = 0;
     Expr->IdxValid  = 0;
     return Expr;
 }
 
 
 
-void ED_MakeBitField (ExprDesc* Expr, unsigned BitOffs, unsigned BitWidth)
+void ED_MakeBitField (ExprDesc* Expr, unsigned BitOffs, unsigned BitWidth,
+                      int BitSigned)
 /* Make this expression a bit field expression */
 {
     Expr->Flags   |= E_BITFIELD;
     Expr->BitOffs  = BitOffs;
     Expr->BitWidth = BitWidth;
+    Expr->BitSigned = BitSigned;
 }
 
 

@@ -54,6 +54,11 @@ struct ExprDesc;
 
 
 
+void SignExtendBits (unsigned Width);
+/* Sign-extend the lower Width bits of the primary to an int. The other bits
+** must be zero.
+*/
+
 void LoadExpr (unsigned Flags, struct ExprDesc* Expr);
 /* Load an expression into the primary register if it is not already there. */
 

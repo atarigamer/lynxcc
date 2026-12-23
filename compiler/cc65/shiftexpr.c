@@ -126,7 +126,7 @@ void ShiftExpr (struct ExprDesc* Expr)
         }
 
         /* Get the right hand side */
-        ExprWithCheck (hie8, &Expr2);
+        MarkedExprWithCheck (hie8, &Expr2);
 
         /* Check the type of the rhs */
         if (!IsClassInt (Expr2.Type)) {
@@ -134,8 +134,11 @@ void ShiftExpr (struct ExprDesc* Expr)
             ED_MakeConstAbsInt (&Expr2, 1);
         }
 
-        /* Check for a constant right side expression */
-        rconst = ED_IsConstAbs (&Expr2);
+        /* Check for a constant right side expression. A constant that comes
+        ** with code, as in "x >> (f (), 8)", is loaded like any other value:
+        ** the code below would remove that code.
+        */
+        rconst = ED_IsConstAbs (&Expr2) && ED_CodeRangeIsEmpty (&Expr2);
         if (!rconst) {
 
             /* Not constant, load into the primary */

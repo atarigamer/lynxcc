@@ -28,23 +28,28 @@ import random, sys, copy
 BITS = {"u8": 8, "i8": 8, "u16": 16, "i16": 16, "u32": 32, "i32": 32}
 
 
+# bit-fields: b7 is unsigned with 7 bits, s7 signed
+
+
 def bits(t):
     return int(t[1:])
 
 
 def signed(t):
-    return t[0] == "i"
+    return t[0] in "is"
 
 
 def conv(v, t):
     n = bits(t)
     v &= (1 << n) - 1
-    if t[0] == "i" and v >> (n - 1):
+    if signed(t) and v >> (n - 1):
         v -= 1 << n
     return v
 
 
 def promo(t):
+    if t[0] == "s":
+        return "i16"
     if t[0] == "b":
         return "i16" if bits(t) < 16 else "u16"
     return "i16" if bits(t) == 8 else t
@@ -106,6 +111,9 @@ STRUCT = [
     ("f", "b3"),
     ("g", "b7"),
     ("h", "b5"),
+    ("i", "s4"),
+    ("j", "s9"),
+    ("k", "s3"),
     ("p", "u8"),
 ]
 STRUCT2 = [("x", "i16"), ("y", "u8")]
@@ -163,6 +171,8 @@ class P:
             l = m[st.n(e.d["n"])]
             if "m" in e.f:
                 i &= len(l) - 1
+            else:
+                i += e.d.get("at", 0)
             if not 0 <= i < len(l):
                 e.f.add("m")
                 raise Fix
@@ -534,6 +544,8 @@ class P:
             return "(%s) & %d" % (s, e.d["sz"] - 1) if "m" in e.f else s
 
         if k == "idx":
+            if "at" in e.d:
+                return "(&%s[%d])[%s]" % (e.d["n"], 0 if "m" in e.f else e.d["at"], ix())
             return "%s[%s]" % (e.d["n"], ix())
         if k == "fld":
             return "%s[%s].%s" % (e.d["n"], ix(), e.d["fl"])
@@ -573,10 +585,11 @@ class P:
             return "%s %s %s" % (a, e.d["op"], b)
         if k == "cmp":
             return "%s %s %s" % (p.pr(e.a[0]), e.d["op"], p.pr(e.a[1]))
-        if k == "land":
-            return "%s && %s" % (p.pr(e.a[0]), p.pr(e.a[1]))
-        if k == "lor":
-            return "%s || %s" % (p.pr(e.a[0]), p.pr(e.a[1]))
+        if k in ("land", "lor"):
+            # np: only the parentheses that are needed
+            bare = ("land", "cmp", "bin", "sh", "not") + (("lor",) if k == "lor" else ())
+            a, b = [E(x) if "np" in e.d and x.k in bare else p.pr(x) for x in e.a]
+            return "%s %s %s" % (a, "&&" if k == "land" else "||", b)
         if k == "not":
             return "!" + p.pr(e.a[0])
         if k in ("neg", "com"):
@@ -762,11 +775,11 @@ class Gen:
             g.gl.append((pre + "g%d" % i, "s", t, 1, [g.val(t)]))
         for i in range(r.randint(2, 3)):
             t = r.choice(["u8", "u8", "u8", "i8", "u16", "i16", "u32"])
-            n = r.choice([4, 8, 16, 32])
+            n = r.choice([4, 8, 16, 32, 32, 128])
             g.gl.append((pre + "a%d" % i, "a", t, n, [g.val(t) for _ in range(n)]))
         for i in range(r.randint(1, 2)):
             s = r.choice("SR")
-            n = r.choice([2, 4, 8])
+            n = r.choice([2, 4, 8, 32])
             g.gl.append(
                 (
                     pre + "s%d" % i,
@@ -774,7 +787,7 @@ class Gen:
                     s,
                     n,
                     [
-                        {f: g.val(t) if t[0] != "b" else conv(r.randint(0, 200), t) for f, t in SD[s].items()}
+                        {f: g.val(t) if t[0] not in "bs" else conv(r.randint(0, 200), t) for f, t in SD[s].items()}
                         for _ in range(n)
                     ],
                 )
@@ -922,6 +935,8 @@ class Gen:
                 continue
             g.note(o[0], w)
             if o[1] == "a":
+                if r.random() < 0.15:
+                    return N("idx", [e], n=o[0], t=o[2], sz=o[3], at=r.randrange(o[3]))
                 return N("idx", [e], n=o[0], t=o[2], sz=o[3])
             return N("fld", [e], n=o[0], s=o[1], fl=r.choice(list(SD[o[1]])), sz=o[3])
         return None
@@ -933,7 +948,7 @@ class Gen:
             return (
                 l is not None
                 and l.k != "sel"
-                and g.p.lty(l)[0] != "b"
+                and g.p.lty(l)[0] not in "bs"
                 and not (l.k == "v" and any(x[0] == l.d["n"] and x[4] is True for x in g.f.locs))
             )
 
@@ -963,6 +978,23 @@ class Gen:
             return N("bin", [g.const(True), e], op=r.choice("+-"))
         return g.ex(d)
 
+    def logic(g, n, d):
+        """n operands joined by && and ||, often without parentheses"""
+        r = g.r
+        if n == 1:
+            c = r.random()
+            if c < 0.65:
+                b = g.const() if r.random() < 0.6 else g.ex(d - 1)
+                return N("cmp", [g.ex(d - 1), b], op=r.choice(["<", ">", "<=", ">=", "==", "==", "!="]))
+            return N("not", [g.ex(d - 1)]) if c < 0.75 else g.ex(d)
+        k = r.randint(1, n - 1)
+        a = [g.logic(k, d), g.logic(n - k, d)]
+        return N(r.choice(["land", "lor"]), a, **({"np": 1} if r.random() < 0.85 else {}))
+
+    def effect(g, d, v):
+        """the value v behind a comma operator, whose code must be kept"""
+        return N("comma", [g.ex(d), v])
+
     def ex(g, d):
         r = g.r
         c = r.random()
@@ -983,11 +1015,11 @@ class Gen:
         if c < 0.50:
             return N("bin", [g.const(), g.ex(d - 1)], op=r.choice("+-*&|^/%"))
         if c < 0.58:
-            return N(
-                "sh",
-                [g.ex(d - 1), N("c", v=r.randint(0, 9), t="i16") if r.random() < 0.75 else g.ex(d - 2)],
-                op=r.choice(["<<", ">>", ">>"]),
-            )
+            a = g.ex(d - 1) if r.random() < 0.9 else g.const()
+            b = N("c", v=r.randint(0, 9), t="i16") if r.random() < 0.75 else g.ex(d - 2)
+            if b.k == "c" and r.random() < 0.15:
+                b = g.effect(d - 1, b)
+            return N("sh", [a, b], op=r.choice(["<<", ">>", ">>"]))
         if c < 0.68:
             return N(
                 "cmp",
@@ -995,7 +1027,7 @@ class Gen:
                 op=r.choice(["<", ">", "<=", ">=", "==", "!="]),
             )
         if c < 0.72:
-            return N(r.choice(["land", "lor"]), [g.ex(d - 1), g.ex(d - 1)])
+            return g.logic(r.choice([2, 2, 3, 4]), d - 1)
         if c < 0.75:
             return N(r.choice(["not", "neg", "com"]), [g.ex(d - 1)])
         if c < 0.82:
@@ -1070,7 +1102,12 @@ class Gen:
         if c < 0.66 or dep <= 0:
             return N("chk", [g.full(3)])
         if c < 0.80:
-            q = g.full(3)
+            if r.random() < 0.4:
+                g.R = set()
+                g.W = set()
+                q = g.logic(r.choice([2, 3, 3, 4, 5]), 1)
+            else:
+                q = g.full(3)
             return N(
                 "if",
                 [q],
@@ -1126,6 +1163,19 @@ class Gen:
                 g.W = set()
                 e = g.ex(2)
                 if q not in g.R | g.W:
+                    if r.random() < 0.6:
+                        # from one end by any distance, mostly given by a char
+                        op = r.choice("+-")
+                        e = N("bin", [e, N("c", v=o[3] - 1, t="i16")], op="&")
+                        t = r.choice(["u8", "u8", "u8", "u16", "i16", "i32"] + ["i8"] * (o[3] <= 128))
+                        if t == "i8" and r.random() < 0.5:
+                            e = N("neg", [e])
+                            op = "+-"[op == "+"]
+                            at = 0 if op == "-" else o[3] - 1
+                        else:
+                            at = 0 if op == "+" else o[3] - 1
+                        to = N("ptr", n=q, o=o[0], i=at, arr=o[1] != "s")
+                        return N("blk", ds=[], b=[to, N("padd", [N("cast", [e], t=t)], n=q, op=op, sz=o[3])])
                     return N("padd", [e], n=q, op=r.choice("++-"), sz=o[3])
             return N("ptr", n=q, o=o[0], i=r.randrange(o[3]) if r.random() < 0.5 else 0, arr=o[1] != "s")
         so = [o for o in g.objs if o[1] in "SR"]
@@ -1241,7 +1291,7 @@ class Gen:
 
 HDR = """typedef unsigned char u8; typedef signed char i8; typedef unsigned int u16; typedef signed int i16;
 typedef unsigned long u32; typedef signed long i32;
-struct S { u8 a; i16 b; i8 c; u16 d; u32 e; u16 f:3; u16 g:7; u16 h:5; u8 p; };
+struct S { u8 a; i16 b; i8 c; u16 d; u32 e; u16 f:3; u16 g:7; u16 h:5; i16 i:4; i16 j:9; i16 k:3; u8 p; };
 struct R { i16 x; u8 y; };
 extern u32 crc; extern void chk (u32 v);
 """
