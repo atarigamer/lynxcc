@@ -720,7 +720,7 @@ SymEntry* AddLabelSym (const char* Name, unsigned Flags)
         for (i = 0; i < CollCount (Entry->V.L.DefsOrRefs); i++) {
             DOR = CollAt (Entry->V.L.DefsOrRefs, i);
 
-            if ((DOR->Flags & SC_DEF) && (Flags & SC_REF) && (Flags & (SC_GOTO|SC_GOTO_IND))) {
+            if ((DOR->Flags & SC_DEF) && (Flags & SC_REF) && (Flags & SC_GOTO)) {
                 /* We're processing a goto and here is its destination label.
                 ** This means the difference between SP values is already known,
                 ** so we simply emit the SP adjustment code.
@@ -782,7 +782,6 @@ SymEntry* AddLabelSym (const char* Name, unsigned Flags)
 
         /* Set a new label number */
         Entry->V.L.Label = GetLocalLabel ();
-        Entry->V.L.IndJumpFrom = NULL;
 
         /* Create Collection for label definition and references */
         Entry->V.L.DefsOrRefs = NewCollection ();
@@ -1003,11 +1002,6 @@ SymTable* GetGlobalSymTab (void)
     return SymTab0;
 }
 
-SymTable* GetLabelSymTab (void)
-/* Return the global symbol table */
-{
-    return LabelTab;
-}
 
 
 

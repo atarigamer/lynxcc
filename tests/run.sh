@@ -59,6 +59,7 @@ python3 "$HERE/compiler/inline_ops.py"
 python3 "$HERE/compiler/loop_ops.py"
 python3 "$HERE/compiler/sp65_check.py"
 python3 "$HERE/compiler/accepts.py"
+python3 "$HERE/compiler/preproc_fuzz.py"
 python3 "$HERE/compiler/operand_types.py"
 
 echo

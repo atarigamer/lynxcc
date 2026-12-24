@@ -391,11 +391,10 @@ void PushAddr (const ExprDesc* Expr)
 
 
 static void WarnConstCompareResult (void)
-/* If the result of a comparison is constant, this is suspicious when not in
-** preprocessor mode.
+/* If the result of a comparison is constant, this is suspicious.
 */
 {
-    if (!Preprocessing && IS_Get (&WarnConstComparison) != 0) {
+    if (IS_Get (&WarnConstComparison) != 0) {
         Warning ("Result of comparison is constant");
     }
 }
@@ -851,6 +850,8 @@ static void Primary (ExprDesc* E)
                 SymEntry* Entry;
                 NextToken ();
                 Entry = AddLabelSym (CurTok.Ident, SC_REF | SC_GOTO_IND);
+                /* The optimizer sees neither the reference nor the jumps */
+                CS_RetainLabel (CS->Code, LocalLabelName (Entry->V.L.Label));
                 /* output its label */
                 E->Flags = E_RTYPE_RVAL | E_LOC_STATIC;
                 E->Name = Entry->V.L.Label;
@@ -3557,52 +3558,6 @@ static void hie2 (ExprDesc* Expr)
 
 
 
-static void hieAndPP (ExprDesc* Expr)
-/* Process "exp && exp" in preprocessor mode (that is, when the parser is
-** called recursively from the preprocessor.
-*/
-{
-    ExprDesc Expr2;
-
-    ConstAbsIntExpr (hie2, Expr);
-    while (CurTok.Tok == TOK_BOOL_AND) {
-
-        /* Skip the && */
-        NextToken ();
-
-        /* Get rhs */
-        ConstAbsIntExpr (hie2, &Expr2);
-
-        /* Combine the two */
-        Expr->IVal = (Expr->IVal && Expr2.IVal);
-    }
-}
-
-
-
-static void hieOrPP (ExprDesc *Expr)
-/* Process "exp || exp" in preprocessor mode (that is, when the parser is
-** called recursively from the preprocessor.
-*/
-{
-    ExprDesc Expr2;
-
-    ConstAbsIntExpr (hieAndPP, Expr);
-    while (CurTok.Tok == TOK_BOOL_OR) {
-
-        /* Skip the && */
-        NextToken ();
-
-        /* Get rhs */
-        ConstAbsIntExpr (hieAndPP, &Expr2);
-
-        /* Combine the two */
-        Expr->IVal = (Expr->IVal || Expr2.IVal);
-    }
-}
-
-
-
 static void hieAnd (ExprDesc* Expr, unsigned TrueLab, int* BoolOp)
 /* Process "exp && exp" */
 {
@@ -3761,11 +3716,7 @@ static void hieQuest (ExprDesc* Expr)
 
 
     /* Call the lower level eval routine */
-    if (Preprocessing) {
-        ExprWithCheck (hieOrPP, Expr);
-    } else {
-        ExprWithCheck (hieOr, Expr);
-    }
+    ExprWithCheck (hieOr, Expr);
 
     /* Check if it's a ternary expression */
     if (CurTok.Tok == TOK_QUEST) {

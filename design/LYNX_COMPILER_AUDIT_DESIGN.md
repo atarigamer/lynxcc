@@ -428,3 +428,37 @@ files marked `hw-ok` (they drive hardware registers directly, such as
 since sim65 has no Suzy or Mikey; they still run on GearLynx. `tests/run.sh` builds sim65 before the audit stage. Built
 for the optimiser work in `design/LYNX_LLVMMOS_GAP_DESIGN.md`, where every
 pass change is gated on this audit plus the benchmark checksums.
+
+## 13. Preprocessor, initializers and computed goto (2026-12-25)
+
+Three ways of testing that the audit does not have found ten bugs that all
+earlier rounds missed, because the generators never wrote such source:
+
+- csmith programs, compared with avr-gcc on simavr. An AVR has a 16-bit `int`,
+  so the same C has the same result there, apart from `sizeof` of bit-fields
+  and the sign of plain `char`.
+- The programs in `test/val` of upstream cc65, compiled with lynxcc.
+- Random macros, compared with `cc -E` of the host. This one is part of the
+  tests now: `tests/compiler/preproc_fuzz.py`.
+
+New corpus files: `corpus/anon_members.c`, `corpus/macros.c` and
+`corpus/computed_goto.c`. How the parts work now:
+
+- An anonymous struct or union is a field with a generated name. The copies of
+  its members in the outer struct have the flag `SC_ALIAS`. Member access uses
+  the copies, and `ParseStructInit` skips them. Without curly braces of its own,
+  the anonymous member takes the initializers it needs from the outer list.
+- Macro replacement expands into a separate buffer, and `SeparateTokens` adds a
+  space where two tokens from different places would grow together.
+  `MacroReplacement` returns the macro if the text ends with the name of a
+  function-like one, since its arguments may follow in the text around it. A
+  name that comes from the expansion of its own macro gets the prefix
+  `NO_EXPAND`, which is removed at the end of the line.
+- `ppexpr.c` evaluates `#if`. It only uses the tokens of the scanner, not the
+  expression parser of the compiler, which works with 16-bit types and
+  generates code for `?:`.
+- A string literal is translated when it is read, with the `#pragma charmap`
+  that is active there. The source text is kept for `asm` statements.
+- A label whose address is taken is retained (`CLF_RETAINED`), like the labels
+  of a switch jump table: it stays, keeps its name, and the optimizer assumes
+  nothing about the registers there.

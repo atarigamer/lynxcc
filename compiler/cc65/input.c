@@ -38,6 +38,7 @@
 #include <errno.h>
 
 /* common */
+#include "chartype.h"
 #include "check.h"
 #include "coll.h"
 #include "filestat.h"
@@ -452,6 +453,32 @@ void SetReplayLineInfo (LineInfo* LI)
         ReleaseLineInfo (ReplayLI);
     }
     ReplayLI = LI;
+}
+
+
+
+int LeftParenFollows (void)
+/* Return true if the first character in the next lines of the current file that
+** is not white space is a left paren. Nothing is read.
+*/
+{
+    int   C = EOF;
+    long  Pos;
+    FILE* F;
+
+    if (CollCount (&AFiles) > 0) {
+        F   = ((const AFile*) CollLast (&AFiles))->F;
+        Pos = ftell (F);
+        if (Pos >= 0) {
+            do {
+                C = fgetc (F);
+            } while (C != EOF && IsSpace (C));
+            if (fseek (F, Pos, SEEK_SET) != 0) {
+                Fatal ("Cannot read input file: %s", strerror (errno));
+            }
+        }
+    }
+    return (C == '(');
 }
 
 

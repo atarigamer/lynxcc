@@ -131,6 +131,9 @@ void DefineTextMacro (const char* Name, const char* Val)
     /* Set the value as replacement text */
     SB_CopyStr (&M->Replacement, Val);
 
+    /* Replace an older definition */
+    UndefineMacro (Name);
+
     /* Insert the macro into the macro table */
     InsertMacro (M);
 }
