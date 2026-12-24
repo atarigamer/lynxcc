@@ -244,7 +244,7 @@ def test_screen(tmp, level):
 
 def test_sound(tmp, level):
     cart = Cart(tmp, "sound", ["sound.c"], level, link=["-C", "lynx-handymusic.cfg"])
-    expect(run(cart, frames=3000)[0], b"+" * 19)
+    expect(run(cart, frames=4000)[0], b"+" * 32)
 
 
 def test_multicart(tmp, level):

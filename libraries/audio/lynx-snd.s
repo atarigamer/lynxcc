@@ -1032,17 +1032,13 @@ vol1v:                 lda (SndEnvPtr),y
                 rts
 
 
-; Fixed: every path here that stores a new reload value into SndChannel+4,y
-; must also OR the dirty bit into SndChannel+2,y (read-modify-write, matching
-; SndChangeVol above), or SndSetValues never pushes it to $fd24,y.  The two
-; store sites below used to fall straight into a bare "ora #1" with no
-; preceding load / following store, so the new reload only reached hardware
-; when something else (typically SndChangeVol, same tick) happened to flag an
-; update anyway.  For an effect with an active volume envelope that mostly
-; masks it, but whenever the volume envelope isn't also dirty that tick the
-; frequency update is silently dropped -- audible as an uneven/skippy sweep on
-; fast short SFX_SWEEPs (e.g. sfx_water_drop, sfx_bubble: rate 8-10 over only
-; 10-14 ticks, so every tick's update matters).
+; Every path here that stores a new reload value into SndChannel+4,y must also
+; OR the dirty bit into SndChannel+2,y (read-modify-write, matching
+; SndChangeVol above), or SndSetValues doesn't push it to $fd24,y.
+;
+; The frequency is a reload value and a clock (0-6) that halves the rate with
+; each step. Reload values stay at 128-255 where the clock allows it, so that
+; a step in pitch sounds alike everywhere. Only at clock 0 they can be lower.
 SndChangeFrq:
                 tay
                 _IFMI
@@ -1114,6 +1110,13 @@ frq1f:                 lda (SndEnvPtr),y
                       pha
                       lda SndChannel+5,y
                       _IFEQ
+                        ; Below zero at the fastest clock: this is the highest
+                        ; pitch, stay there.
+                        lda SndChannel+4,y
+                        _IFPL
+                          pla
+                          rts
+                        _ENDIF
                         pla
                         sta SndChannel+4,y
                         lda SndChannel+2,y
@@ -1125,7 +1128,7 @@ frq1f:                 lda (SndEnvPtr),y
                     _ENDIF
                   _ELSE
                     adc SndChannel+4,y
-                    _IFPL
+                    _IFCS                         ; above 255: next clock
                       pha
                       lda SndChannel+5,y
                       cmp #6
@@ -1268,9 +1271,8 @@ set0:                ldy SndOffsets,x
 
                     lda SndChannel,y
                     sta $fd20,y                 ; volume
-                    lda SndChannel+2,y
-            bit #$80
-                    _IFNE                       ;
+                    ; The frequency envelope changes the reload and the clock
+                    ; without a full reprogram, so always set both.
                     lda SndChannel+4,y
                     sta $fd24,y                 ; reload
                     lda SndChannel+5,y
@@ -1278,7 +1280,6 @@ set0:                ldy SndOffsets,x
             ;; and #%00111111
                     ora SndInteg,x              ; opt-in integrate (bit5) + tap9 (bit7)
                     sta $fd25,y                 ; re-enable timer
-                    _ENDIF
 
                     lda #0
                     sta SndChannel+2,y          ; clear flag
