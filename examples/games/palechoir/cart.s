@@ -30,6 +30,7 @@ dir:    entry   f0, f1, $0200           ; front end
         entry   f11, f12, 0
         entry   f12, f13, 0             ; the game's overlay
         entry   bank, bankend, 0        ; artwork read during play (stream.s)
+        entry   voice, voiceend, 0      ; speech, read while it plays (speech.s)
 f0:     .incbin "front.bin"
 f1:     .incbin "game.bin"
 f2:     .incbin "gen/level1.bin"
@@ -48,3 +49,6 @@ f13:
         .res    ($400 - ((f13 - dir + $CB) .mod $400)) .mod $400, $FF
 bank:   .incbin "gen/bank.bin"
 bankend:
+        .res    ($400 - ((bankend - dir + $CB) .mod $400)) .mod $400, $FF
+voice:  .incbin "gen/voice.bin"
+voiceend:

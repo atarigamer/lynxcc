@@ -52,6 +52,7 @@ struct state {
 #define FILE_DAWN       11
 #define FILE_OVERLAY    12
 #define FILE_BANK       13              /* artwork read during play: stream.s */
+#define FILE_VOICE      14              /* speech: speech.s */
 
 extern unsigned char ARENA[];           /* from exe.cfg: packs and pictures */
 

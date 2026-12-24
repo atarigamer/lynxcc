@@ -14,6 +14,7 @@
 
 #include <lynx/joystick.h>
 #include "game.h"
+#include "voice.h"
 
 int             pz;
 unsigned char   ang, haskey, muzzle, wdrop, trig, shake, bobs;
@@ -151,6 +152,7 @@ void __fastcall__ player_move (unsigned joy)
                 if (t == SEC_LOCKED && !haskey) {
                     if (!refuse) {
                         say (HUE_ORANGE, "IT WANTS THE FORK");
+                        talk (RANK_NEWS, V_LOCKED);
                         au_sfx (SFX_REFUSE);
                         refuse = 90;
                     }
@@ -204,6 +206,7 @@ void __fastcall__ player_move (unsigned joy)
             sectype[s] = 0;
             trig = secarg[s];
             say (HUE_ORANGE, "SOMETHING STIRS");
+            talk (RANK_NEWS, V_STIRS);
             au_sfx (SFX_SIGHT);
             noise = 90;
         }
@@ -300,6 +303,7 @@ static void __fastcall__ open_door (unsigned char s)
                     sectype[s] = SEC_DOOR;
                     ++STATE.secrets;
                     say (HUE_VIOLET, "A HIDDEN WAY");
+                    talk (RANK_NEWS, V_HIDDEN);
                 }
                 au_sfx (SFX_DOOR);
             }

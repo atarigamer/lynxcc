@@ -13,6 +13,7 @@
 */
 
 #include "game.h"
+#include "voice.h"
 #include "assets.h"
 
 unsigned char   th_type[NTHING], th_state[NTHING], th_tm[NTHING], th_dir[NTHING], th_hp[NTHING], th_z[NTHING];
@@ -39,7 +40,7 @@ static const unsigned char a_score[4]  = { 10, 15, 30, 250 };
 static unsigned char* const it_frame[9] = {
     0, 0, 0, 0, it_key, it_smg, it_thur, it_relic, 0     /* 0: read from the cart */
 };
-static unsigned char* const fx_frame[5] = { fx_orb, fx_orb, fx_boom1, fx_puff, fx_gib };
+static unsigned char* const fx_frame[5] = { fx_orb, fx_orb, 0, fx_puff, fx_gib };
 static const unsigned char fx_life[5] = { 200, 200, 18, 8, 50 };
 
 /* A free projectile or effect slot, 0 if there is none. */
@@ -106,6 +107,7 @@ void __fastcall__ hit_thing (unsigned char s, unsigned char dmg)
             au_song (0);
             au_sfx (SFX_BELL);
             shake = 120;
+            talk (RANK_NEWS, V_CANTOR3);
             return;
         }
         au_sfx (SFX_DIE);
@@ -113,6 +115,9 @@ void __fastcall__ hit_thing (unsigned char s, unsigned char dmg)
             th_type[s] = 0;
             gibs (s);
             say (HUE_ORANGE, "ASHES TO ASHES");
+            talk (RANK_ITEM, V_ASHES);
+        } else {
+            talk (RANK_CHOIR, V_ACOLYTE + 2 + (a << 2) + (rnd () & 1));
         }
         return;
     }
@@ -218,6 +223,12 @@ static unsigned char walk_ahead (void)
     return 1;
 }
 
+/* Two lines of each kind; talk () sees to it that they do not chatter. */
+static void chant (void)
+{
+    talk (RANK_CHOIR, V_ACOLYTE + ((t - T_ACOLYTE) << 2) + (rnd () & 1));
+}
+
 static void think (void)
 {
     static unsigned char sees;
@@ -233,8 +244,10 @@ static void think (void)
         if (!sees) return;
         th_state[i] = A_CHASE;
         if (!(rnd () & 1)) au_sfx (SFX_SIGHT);
+        chant ();
     }
     r = rnd ();
+    if (r < 20 && dist < 0x800) chant ();
     if (th_step[i] & 0xF0) {
         th_step[i] -= 0x10;
     } else {
@@ -396,6 +409,7 @@ static void take (void)
     }
     STATE.health = v > 100 ? 100 : v;
     if (STATE.rockets > 50) STATE.rockets = 50;
+    talk (RANK_ITEM, i);                        /* the lines are in the same order */
     au_sfx (i == T_HALO ? SFX_PAD : SFX_PICKUP);
     flash_gold = 10;
     th_type[n] = 0;
@@ -445,6 +459,13 @@ void things_move (void)
 
 /* ---- drawing ---------------------------------------------------------------- */
 
+/* A small sprite, at an offset in a sheet of them */
+static void __fastcall__ part (unsigned char sheet, unsigned int offset)
+{
+    um_tframe = frame (sheet);
+    if (um_tframe) um_tframe += offset;
+}
+
 void things_draw (void)
 {
     aim = 255;
@@ -462,7 +483,8 @@ void things_draw (void)
             um_tframe = fx_frame[t - T_ROCKET];
             if (t == T_BOOM) {
                 um_tscale = 0;
-                if (th_tm[i] < 13) um_tframe = th_tm[i] < 7 ? fx_boom3 : fx_boom2;
+                part (B_SHEET + 1, th_tm[i] < 7 ? S_BOOM3 : th_tm[i] < 13 ? S_BOOM2 : S_BOOM1);
+                if (!um_tframe) continue;
             }
             um_sprite ();
             continue;
@@ -470,15 +492,20 @@ void things_draw (void)
         if (t < T_ACOLYTE) {
             if (t < T_FIRE) {
                 um_tframe = it_frame[t];
-                if (!um_tframe) um_tframe = frame (t == T_HALO ? B_ITEM + 3 : t + (B_ITEM - 1));
-                if (!um_tframe) continue;
+                if (!um_tframe) {
+                    if (t == T_SOUP) part (B_SHEET + 1, S_SOUP);
+                    else if (t == T_HALO) part (B_SHEET + 2, S_HALO);
+                    else part (B_SHEET, t == T_MED ? S_MED : S_AMMO);
+                    if (!um_tframe) continue;
+                }
                 if (t >= T_RELIC) um_tz += 5 + (um_sin ((vbl << 1) + (i << 5)) >> 7);
             } else if (t == T_FIRE) {
                 um_tframe = dc_fire1;
                 if (((vbl >> 3) + i) & 1) um_tflags = UM_MIRROR;
                 um_tscale = 170;
             } else {
-                um_tframe = dc_barrel;
+                part (B_SHEET, S_BARREL);
+                if (!um_tframe) continue;
                 um_tscale = 210;
                 if (th_state[i]) um_tflags = UM_BRIGHT;
             }

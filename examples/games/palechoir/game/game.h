@@ -138,6 +138,18 @@ void __fastcall__ ras_bar (unsigned char hue);
 void ras_off (void);
 void ras_show (void);
 
+/* speech.s: lines of voice.h */
+extern unsigned char    sp_on;
+void sp_init (void);
+void __fastcall__ speak (unsigned char line);
+void sp_feed (void);
+void sp_stop (void);
+/* game.c: speaks unless something of a higher rank is being said */
+#define RANK_CHOIR      1               /* and not again for a few seconds */
+#define RANK_ITEM       2
+#define RANK_NEWS       3
+void __fastcall__ talk (unsigned char rank, unsigned char line);
+
 /* stream.s: artwork read from the cart during play. Objects are in assets.h. */
 extern unsigned char    st_tex[16];
 void __fastcall__ st_init (unsigned char* cache);

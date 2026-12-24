@@ -50,6 +50,20 @@ void __fastcall__ say (unsigned char hue, const char* text)
     msgtm = 100;
 }
 
+void __fastcall__ talk (unsigned char rank, unsigned char line)
+{
+    static unsigned char now, last;
+
+    if (rank == RANK_CHOIR) {
+        if (sp_on || (unsigned char)(second - last) < 4) return;
+        last = second;
+    } else if (sp_on && rank < now) {
+        return;
+    }
+    now = rank;
+    speak (line);
+}
+
 /* ---- status bar and weapon ------------------------------------------------- */
 
 #define PENS    { 0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF }
@@ -271,6 +285,7 @@ static void overlay (void)
 {
     while (gfx_busy ()) ;
     ras_off ();
+    sp_stop ();
     cart_open (FILE_OVERLAY);
     cart_read (_OVL_START__, (unsigned)_OVL_SIZE__);
 }
@@ -356,12 +371,15 @@ static unsigned char play (void)
 
         player_move (joy);
         movers ();
+        sp_feed ();
         cull ();
         things_move ();
+        sp_feed ();
         player_fire (joy);
         scan ();
         colours ();
 
+        sp_feed ();
         /* um_detail resizes the strips, so it must not come between cast and draw */
         if (!lowdet) {
             if (STATE.detail == DETAIL_LOW) detail (1);
@@ -375,10 +393,13 @@ static unsigned char play (void)
             detail (1);                         /* too much for full detail: cast again */
             um_begin ();
         }
+        sp_feed ();
         things_draw ();
+        sp_feed ();
         top = hud_update ();
-        while (gfx_busy ()) ;
+        while (gfx_busy ()) sp_feed ();
         um_draw (top);
+        sp_feed ();
         hud_numbers ();
         ras_msg = 0;
         k = god ? HUE_GOLD : HUE_GREY;
@@ -396,6 +417,7 @@ static unsigned char play (void)
         ras_life = STATE.health < 25 ? 2 : STATE.health < 50;
         ras_bar (k);
         gfx_updatedisplay ();
+        sp_feed ();
     }
 }
 
@@ -425,5 +447,6 @@ void main (void)
     STATE.mode = r == OVER_DONE ? MODE_DONE : MODE_QUIT;
     au_song (0);
     ras_off ();
+    sp_stop ();
     cart_exec (FILE_FRONT);
 }

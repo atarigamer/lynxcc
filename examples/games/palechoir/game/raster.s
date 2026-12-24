@@ -21,7 +21,7 @@
 ; All 32 registers take less than one row to write.
 
         .include "lynx/lynx.inc"
-        .import _pal
+        .import _pal, sp_poll
         .export _ras_bar, _ras_off, _ras_show, _ras_on, _ras_msg, _ras_life
         .interruptor ras_irq, 9         ; before the music, which takes longer
 
@@ -161,9 +161,11 @@ ras_irq:
         beq     @x
         lda     phase
         bne     @bar
+        jsr     sp_poll
         ldy     #101-8
         jsr     row
         jsr     view
+        jsr     sp_poll
         lda     #183            ; 11.8 ms of 12.1
 @next:  ldx     #1
         stx     phase
@@ -171,7 +173,8 @@ ras_irq:
 @arm:   jsr     arm
 @x:     clc
         rts
-@bar:   ldy     #101-84
+@bar:   jsr     sp_poll
+        ldy     #101-84
         jsr     row
         stz     TIM1CTLA
         jsr     bar

@@ -14,11 +14,13 @@
 ; Song: tempo (frames per tick), three 16-bit track offsets from the song start,
 ; tracks. Track bytes: $00-$5F note (octave << 4 | semitone), $60 rest,
 ; $70-$7F instrument, $80-$FE length of the notes that follow, $FF loop.
-; Voices 0-2 play music, voice 3 effects; a second effect borrows voice 2.
+; Voices 0-2 play music, voice 3 effects; a second effect borrows voice 2, and
+; speech (speech.s) voice 1.
 
         .include "lynx/lynx.inc"
         .export _au_init, _au_song, _au_sfx
         .export _vbl, _au_sfxon, _au_musicon
+        .import _sp_on, sp_poll
         .interruptor au_irq, 2
 
 VOICE   = $FD20
@@ -231,6 +233,7 @@ au_irq: lda     INTSET
 @sn:    dex
         bpl     @s
 
+        jsr     sp_poll
         lda     song+1          ; ---- music
         beq     @x
         ldx     #2              ; envelopes
@@ -254,6 +257,7 @@ au_irq: lda     INTSET
 @v:     dec     left,x
         bne     @vn
         jsr     fetch
+        jsr     sp_poll
 @vn:    dex
         bpl     @v
 @x:     clc
@@ -309,10 +313,13 @@ fetch:  lda     trl,x
         stz     vol,x           ; rest
         bra     setvol
 @note:  pha
-        cpx     #2
-        bne     @own
-        lda     s_len+1
-        beq     @own
+        cpx     #1
+        bcc     @own
+        bne     @v2
+        lda     _sp_on
+        bra     @lent
+@v2:    lda     s_len+1
+@lent:  beq     @own
         pla
         rts
 @own:   ldy     voff,x

@@ -9,7 +9,8 @@
 #
 #   make            build palechoir.lnx
 #   make assets     regenerate gen/ and the generated headers from art/ and the
-#                   level and song sources in tools/ (needs Python 3)
+#                   level, song and speech sources in tools/ (needs Python 3
+#                   and a host C compiler)
 #   make art        render art/*.pgm again (needs a host C compiler)
 #   make lynxtest   build the scriptable test bench the game is checked with
 #                   (tools/autoplay.py plays the levels on it)
@@ -37,8 +38,8 @@ CFLAGS  = -Ors --codesize 100 -T -g
 TARGET = palechoir.lnx
 
 ENGINE = engine/umbra.o engine/umbra_c.o
-GAME   = game/game.o game/player.o game/things.o game/overlay.o game/text.o game/assets.o game/fast.o game/stream.o game/raster.o game/audio.o game/chain.o
-FRONT  = game/front.o game/text.o game/audio.o game/chain.o
+GAME   = game/game.o game/player.o game/things.o game/overlay.o game/text.o game/assets.o game/fast.o game/stream.o game/raster.o game/speech.o game/audio.o game/chain.o
+FRONT  = game/front.o game/text.o game/audio.o game/nospeech.o game/chain.o
 FILES  = $(wildcard gen/*.bin)
 
 .PHONY: all assets art clean
@@ -59,6 +60,8 @@ game/game.o game/player.o game/things.o game/overlay.o: game/game.h game/state.h
 game/game.o game/things.o game/overlay.o: game/assets.h
 game/assets.o: game/assets.inc
 game/stream.o: game/bank.inc
+game/speech.o: game/voice.inc
+game/game.o game/player.o game/things.o: game/voice.h
 game/text.o: game/font.inc
 game/front.o: game/state.h game/audio.h game/songs.h
 
@@ -75,7 +78,8 @@ cart.o: cart.s front.bin game.bin game.bin.ovl $(FILES)
 $(TARGET): cart.o cart.cfg
 	$(CL) -C cart.cfg -o $@ cart.o
 
-assets:
+assets: speak
+	./speak gen
 	$(PYTHON) tools/mkshade.py
 	$(PYTHON) tools/levels.py
 	$(PYTHON) tools/mkassets.py
@@ -84,9 +88,11 @@ art: render
 	./render art
 render: tools/render.c
 	$(HOSTCC) -O2 -o $@ $< -lm
+speak: tools/speak.c
+	$(HOSTCC) -O2 -o $@ $< -lm
 lynxtest: tools/lynxtest.c
 	$(HOSTCC) -O2 -o $@ $<
 
 clean:
 	$(RM) engine/*.o engine/*.gen.s game/*.o game/*.gen.s cart.o *.bin *.ovl *.map *.lbl \
-	      render lynxtest $(TARGET)
+	      render speak lynxtest $(TARGET)

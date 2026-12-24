@@ -36,7 +36,8 @@ the weapons you brought to it, or go back to the title.
 
 Five levels, three difficulties, three weapons, four kinds of enemy. Enemies are
 seen from eight directions, and their artwork, the walls, the weapons and the
-face are read from the cart as they are needed, in the middle of play.
+face are read from the cart as they are needed, in the middle of play. Sister and
+choir speak; their voices are synthesised by `tools/speak.c`.
 
 ## Building
 
@@ -57,11 +58,12 @@ The packed levels, pictures and sprites are committed; to change them:
 | `game/things.c`, `fast.s` | enemies, missiles, items |
 | `game/stream.s` | the artwork cache: reads from the cart what is about to be drawn |
 | `game/raster.s` | palettes of their own for the message line and the status bar |
+| `game/speech.s` | speech, read from the cart while it plays |
 | `game/overlay.c` | level start, map, pause, "continue?": loaded only when needed |
 | `game/front.c` | title, menu, story, briefings, results, ending |
 | `game/audio.s` | three-voice music and two-slot effects from the VBL interrupt |
 | `game/chain.s`, `cart.s`, `*.cfg` | cart directory, loader, memory layout |
-| `tools/` | art renderer, packer, levels, songs, test bench, automatic player |
+| `tools/` | art renderer, speech synthesiser, packer, levels, songs, test bench, automatic player |
 
 To use the engine alone, take `engine/` and read `engine/umbra.h`; the memory
 layout and limits are in `design/LYNX_UMBRA_ENGINE_DESIGN.md`.

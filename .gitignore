@@ -42,6 +42,7 @@ examples/games/palechoir/*.bin
 examples/games/palechoir/*.ovl
 examples/games/palechoir/*.lbl
 examples/games/palechoir/render
+examples/games/palechoir/speak
 examples/games/palechoir/lynxtest
 
 # hmcc-compiled music/SFX blobs, their equates and the Makefile-generated C

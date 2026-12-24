@@ -16,10 +16,6 @@ extern unsigned char it_smg[];
 extern unsigned char it_thur[];
 extern unsigned char it_relic[];
 extern unsigned char dc_fire1[];
-extern unsigned char dc_barrel[];
-extern unsigned char fx_boom1[];
-extern unsigned char fx_boom2[];
-extern unsigned char fx_boom3[];
 extern unsigned char fx_puff[];
 extern unsigned char fx_orb[];
 extern unsigned char fx_gib[];
@@ -34,8 +30,16 @@ extern unsigned char ov_it_relic[];
 #define B_ACTOR           0
 #define B_GUN             88
 #define B_FACE            94
-#define B_ITEM            102
-#define B_TEX             106
+#define B_SHEET           102
+#define S_MED             0
+#define S_AMMO            132
+#define S_BARREL          276
+#define S_SOUP            0
+#define S_BOOM1           93
+#define S_BOOM2           198
+#define S_BOOM3           349
+#define S_HALO            0
+#define B_TEX             105
 #define NFRAME            22
 #define F_AIM             15
 #define F_DEAD            21

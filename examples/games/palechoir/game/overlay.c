@@ -51,6 +51,8 @@ static void load_level (void)
     }
     cart_read (ARENA, lev.arena);
     memcpy (st_tex, lev.tex, sizeof (st_tex));
+    cart_open (FILE_VOICE);
+    sp_init ();
     cart_open (FILE_BANK);
     st_init (ARENA + lev.arena);        /* all the rest is a cache */
 }

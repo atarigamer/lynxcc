@@ -11,8 +11,8 @@
 ; void __fastcall__ fetch (void* dest, unsigned char object);
 ;   read an object to a place of the caller's
 ; unsigned char* __fastcall__ frame (unsigned char object);
-;   a billboard, read if it is not in the cache. If the cache is full, one with a
-;   number close to it, or 0
+;   a billboard, or a sheet of small ones, read if it is not in the cache. If the
+;   cache is full, one with a number close to it, or 0
 ; um_miss: the engine's call for a wall texture that is not in memory
 ;
 ; The bank file is made by tools/mkassets.py: each object lies within one block
@@ -27,7 +27,7 @@
         .include "lynx/extzp.inc"
         .include "bank.inc"
 
-        .import popax, block, _RESIDENT
+        .import popax, block, _RESIDENT, _sp_feed
         .import _um_texlo, _um_texhi, _um_texuse
         .import _um_now
         .export _st_init, _fetch, _frame, um_miss
@@ -96,6 +96,9 @@ _st_lost: .res 1
 ; seek - go to object X on the cart
 .proc   seek
         inc     _st_loads
+        phx                     ; speech may be short of data by now
+        jsr     _sp_feed
+        plx
         clc
         lda     bank_block,x
         adc     base
@@ -217,7 +220,10 @@ miss:   stz     bage            ; the oldest cell; empty ones count as 255
 @d:     lda     bage
         bne     @ok
         inc     _st_full        ; every cell is on the screen: another frame of
-        ldx     ncell           ; the same kind will do for once
+        lda     want            ; the same kind will do for once
+        cmp     #B_SHEET
+        bcs     @none
+        ldx     ncell
 @k:     dex
         bmi     @none
         lda     owner,x
