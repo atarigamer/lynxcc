@@ -11,7 +11,7 @@
 
 /*
 ** overlay.c - code that is not needed while a frame is being built: loading a
-** level, the map and the pause menu. It is linked to run inside the engine's
+** level, the map, the pause menu and "continue?". It is linked to run inside the engine's
 ** strip pool, above the 600 bytes the map image takes there; game.c reads it
 ** from the cart before each use and then has the engine set the pool up again.
 */
@@ -252,6 +252,45 @@ unsigned char ov_pause (void)               /* 1 = give up */
             }
             au_sfx (SFX_TICK);
         }
+    }
+}
+
+/* ---- after a death ----------------------------------------------------------- */
+
+static SCB_REHV_PAL dead_scb = {
+    BPP_4 | TYPE_NORMAL, PACKED | REHV, NO_COLLIDE, 0, ARENA, 62, 12, 0x0200, 0x0200, PENS
+};
+
+unsigned char ov_continue (void)            /* 0 = back to the title */
+{
+    static unsigned now, prev, hit;
+    static unsigned char yes, start;
+    prev = 0xFFFF;
+    yes = 1;
+    start = vbl;
+    tint (TINT_BLACK, 8);
+    fetch (ARENA, B_FACE + 6);              /* the level is loaded again anyway */
+    for (;;) {
+        while (gfx_busy ()) ;
+        gfx_clear ();
+        gfx_sprite (&dead_scb);
+        text_pen = 15;
+        centred (56, "CONTINUE?");
+        centred (72, "YES");
+        centred (82, "NO");
+        text_x = 60;
+        text_y = yes ? 72 : 82;
+        text (">");
+        gfx_updatedisplay ();
+        while (gfx_busy ()) ;
+        tint (TINT_GREY, 0);
+        now = joy_read ();
+        hit = now & ~prev;
+        prev = now;
+        if ((unsigned char)(vbl - start) < 40 && start) continue;   /* still firing */
+        start = 0;
+        if (hit & (JOY_UP_MASK | JOY_DOWN_MASK)) { yes ^= 1; au_sfx (SFX_TICK); }
+        if (hit & (JOY_BTN_A_MASK | JOY_BTN_B_MASK)) { au_sfx (SFX_TICK); return yes; }
     }
 }
 

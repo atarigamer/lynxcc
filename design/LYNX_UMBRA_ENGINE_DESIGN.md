@@ -59,6 +59,8 @@ sprites it needs.
 
 The game answers an overflow by casting the frame again in low detail, and goes
 back to full detail once the view has been simple (84 strips) for 20 frames.
+That return must happen before a cast. `um_detail` resizes every strip in the pool,
+so between cast and draw it leaves gaps between the strips for one frame.
 
 ### Speed
 
@@ -96,7 +98,7 @@ Level packs contain absolute addresses, so run `make assets` after moving the
 arena; `mkassets.py` takes the address from `exe.cfg`.
 
 The overlay (`game/overlay.c`) holds what runs only between frames: loading a
-level, the map and the pause menu. Its initialised data has its own segment,
+level, the map, the pause menu and the "continue?" screen. Its initialised data has its own segment,
 `OVLDATA`, because cc65 emits a function's local tables inside that function's
 code when code and data share a segment. The linker names the overlay file after
 the program (`game.bin.ovl`): with a fixed name, linking the front end would
@@ -138,6 +140,9 @@ levels, five pictures, the overlay and the artwork bank. It uses 138 KB of 256. 
 Levels are written in Python (`tools/levels.py`). The packer walks each with the
 player's own movement rules and reports items out of reach,
 places without a way back, or a missing exit.
+
+Doors are drawn with pens above 7, which darkness does not shade, so they show at
+any distance. Secret doors look like the wall around them.
 
 The screen uses 16 greys. Effects replace the palette: red when hurt, orange near
 explosions, gold while invulnerable, and at last a full-colour morning.

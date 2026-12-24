@@ -85,6 +85,8 @@ int __fastcall__ um_cos (unsigned char angle);
 
 void um_init (void);                    /* once, before anything else */
 void __fastcall__ um_detail (unsigned char low);  /* 1: half the columns, faster */
+                                        /* call it before um_cast, never between that
+                                        ** and um_draw: it resizes strips already laid out */
 void um_rays (void);
 void um_cast (void);
 unsigned char um_sprite (void);         /* nonzero if it reached the screen */

@@ -352,16 +352,18 @@ static unsigned char play (void)
         scan ();
         colours ();
 
+        /* um_detail resizes the strips, so it must not come between cast and draw */
+        if (!lowdet) {
+            if (STATE.detail == DETAIL_LOW) detail (1);
+        } else if (STATE.detail == DETAIL_AUTO) {
+            /* back to full detail once the view has been simple for a while */
+            if (um_nstrips > 84) calm = 0;
+            else if (++calm == 20) detail (0);
+        }
         um_begin ();
         if (um_nstrips >= UM_MAXSTRIPS && !lowdet) {
             detail (1);                         /* too much for full detail: cast again */
             um_begin ();
-        } else if (lowdet && STATE.detail == DETAIL_AUTO) {
-            /* back to full detail once the view has been simple for a while */
-            if (um_nstrips > 84) calm = 0;
-            else if (++calm == 20) detail (0);
-        } else if (!lowdet && STATE.detail == DETAIL_LOW) {
-            detail (1);
         }
         things_draw ();
         top = hud_update ();
@@ -399,6 +401,9 @@ void main (void)
         STATE.weapon = (w & 2) ? 1 : 0;
         STATE.rockets = a;
         STATE.health = h < 60 ? 60 : h;
+        au_song (0);
+        overlay ();
+        if (!ov_continue ()) { r = 0; break; }
     }
     STATE.mode = r == OVER_DONE ? MODE_DONE : MODE_QUIT;
     au_song (0);

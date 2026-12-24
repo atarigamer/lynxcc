@@ -441,14 +441,21 @@ static void textures (void)
     tex ("tx_iron", 32, 0.14, 1);
     rect (9, 8, 22, 15, 0, 0.1); bright (11, 10, 20, 13, 14); bright (13, 11, 18, 12, 15); bright (11, 10, 20, 10, 11);
     tex ("tx_lamp", 32, 0.14, 1);
-    /* blast door: two leaves, chevrons */
-    tclear (1, 0.52); rect (15, 0, 16, 31, 0, 0.05); rect (0, 0, 1, 31, 2, 0.75); rect (30, 0, 31, 31, 2, 0.75); rect (2, 15, 29, 16, 0, 0.10);
-    for (y = 20; y < 30; y++) for (x = 2; x < 30; x++) if (x != 15 && x != 16) { int d = (x < 16 ? 15 - x : x - 16) + y; K[y][x] = (d % 8) < 4 ? 0.95 : 0.12; }
-    for (i = 0; i < 2; i++) { rect (5, 3 + i * 6, 12, 5 + i * 6, 0, 0.18); rect (19, 3 + i * 6, 26, 5 + i * 6, 0, 0.18); }
-    tex ("tx_door", 32, 0.12, 1);
-    /* keyed door: the same with a glowing fork */
-    rect (11, 6, 20, 18, 0, 0.08); bright (12, 7, 13, 12, 14); bright (18, 7, 19, 12, 14); bright (12, 13, 19, 14, 14); bright (15, 15, 16, 17, 14);
-    tex ("tx_lock", 32, 0.12, 1);
+    /* door: pale plates in a black frame, lamps above, and two arrows that glow in
+    ** the dark (pens above 7 are not shaded), so that nothing else looks like it */
+    for (i = 0; i < 2; i++) {
+        tclear (1, 0.78); rect (0, 0, 31, 31, 0, 0.02); rect (2, 1, 29, 30, 2, 0.95); rect (4, 3, 27, 28, 1, 0.66); rect (15, 1, 16, 30, 0, 0.02);
+        rect (4, 2, 27, 6, 0, 0.02); bright (6, 3, 13, 5, 13); bright (18, 3, 25, 5, 13); bright (7, 4, 12, 4, 15); bright (19, 4, 24, 4, 15);
+        for (y = 24; y < 29; y++) for (x = 4; x < 28; x++) if (x != 15 && x != 16) { int d = (x < 16 ? 15 - x : x - 16) + y; K[y][x] = (d % 6) < 3 ? 0.98 : 0.04; }
+        if (!i) {
+            for (y = 8; y < 23; y++) for (x = 5; x < 27; x++) { int d = x < 16 ? 15 - x : x - 16, v = y - 8 - d * 3 / 4; if (v >= 0 && v < 14 && v % 7 < 3) bright (x, y, x, y, v % 7 == 1 ? 15 : 13); else if (v >= -1 && v < 14 && v % 7 == 3) { H[y][x] = 0; K[y][x] = 0.05; } }
+            tex ("tx_door", 32, 0.10, 1);
+        } else {                        /* locked: barred, with the tuning fork it wants */
+            rect (4, 8, 27, 22, 0, 0.04); rect (4, 10, 27, 11, 2, 0.90); rect (4, 19, 27, 20, 2, 0.90); rect (9, 8, 22, 22, 0, 0.02);
+            bright (11, 9, 12, 14, 15); bright (19, 9, 20, 14, 15); bright (11, 14, 20, 15, 14); bright (15, 16, 16, 21, 15);
+            tex ("tx_lock", 32, 0.10, 1);
+        }
+    }
     /* organ pipes */
     tclear (0, 0.05); for (x = 0; x < 32; x++) { int p = x & 7; static const double r[8] = { 0.10, 0.45, 0.80, 0.98, 0.80, 0.55, 0.32, 0.12 }; for (y = 0; y < 32; y++) { H[y][x] = 1; K[y][x] = r[p]; } if (p > 1 && p < 6) { K[22][x] = 0.05; K[23][x] = 0.05; K[24][x] = 1.0; } K[0][x] = K[1][x] = 0.15; K[30][x] = 0.55; K[31][x] = 0.25; }
     tex ("tx_pipes", 8, 0.05, 0);

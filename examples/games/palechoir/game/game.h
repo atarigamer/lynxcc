@@ -135,6 +135,7 @@ void __fastcall__ fetch (void* dest, unsigned char object);
 void ov_start (void);
 void ov_map (void);
 unsigned char ov_pause (void);
+unsigned char ov_continue (void);
 void ov_boot (void);
 
 /* fast.s */
