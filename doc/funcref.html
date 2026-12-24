@@ -1647,6 +1647,10 @@ a pointer to the member found, or <code>NULL</code> if there was no match.</p>
 <dd>
 <ul>
 <li>
+<p>The first argument of <code>cmp</code> is always <code>key</code>, the second
+one a pointer to a member. So the key may have another type than the members.</p>
+</li>
+<li>
 <p>The contents of the array must be sorted in ascending order according to
 the compare function given.</p>
 </li>
