@@ -551,6 +551,7 @@ static void FuncSPrintF (void)
                 }
 
                 /* Format this argument according to the spec */
+                SB_Terminate (&CurTok.SVal);
                 SB_Printf (&R1, SB_GetConstBuf (&F1), SB_GetConstBuf (&CurTok.SVal));
 
                 /* Skip the string constant */

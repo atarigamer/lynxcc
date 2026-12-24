@@ -3570,7 +3570,7 @@ be used in presence of a prototype.</p>
 </dd>
 <dt>Description</dt>
 <dd>
-<p>Requests that the draw page and the view page be swapped at the next VBL interrupt. Poll <code><a href="#gfx_busy">gfx_busy</a></code> to learn when the swap has happened.</p>
+<p>Requests a page swap at the next VBL interrupt: the draw page, also one selected with <code><a href="#gfx_setdrawpage">gfx_setdrawpage</a></code>, becomes the view page, and drawing goes to the other page. Poll <code><a href="#gfx_busy">gfx_busy</a></code> to learn when the swap has happened.</p>
 </dd>
 <dt>Availability</dt>
 <dd>
@@ -4772,7 +4772,7 @@ be used in presence of a prototype.</p>
 <dt>Description</dt>
 <dd>
 <p><code>itoa</code> converts the long integer <code>val</code> into a string
-using <code>radix</code> as the base.</p>
+using <code>radix</code>, 2 to 16, as the base.</p>
 </dd>
 <dt>Notes</dt>
 <dd>
@@ -6759,7 +6759,7 @@ be used in presence of a prototype.</p>
 </dd>
 <dt>Description</dt>
 <dd>
-<p>Resumes playback previously suspended with <code><a href="#snd_pause">snd_pause</a></code>.</p>
+<p>Resumes playback previously suspended with <code><a href="#snd_pause">snd_pause</a></code>. Does nothing if the sound is not paused.</p>
 </dd>
 <dt>Notes</dt>
 <dd>
@@ -6840,7 +6840,7 @@ be used in presence of a prototype.</p>
 </dd>
 <dt>Description</dt>
 <dd>
-<p>Suspends playback on all channels. Resume with <code><a href="#snd_continue">snd_continue</a></code>.</p>
+<p>Suspends playback on all channels. Resume with <code><a href="#snd_continue">snd_continue</a></code>. A second call while the sound is paused does nothing. <code><a href="#snd_stop">snd_stop</a></code>, <code><a href="#snd_stop_channel">snd_stop_channel</a></code> and <code><a href="#snd_play">snd_play</a></code> may be used while paused; a stream started then is heard after <code>snd_continue</code>.</p>
 </dd>
 <dt>Notes</dt>
 <dd>
@@ -7008,7 +7008,7 @@ be used in presence of a prototype.</p>
 <dd>
 <ul>
 <li>
-<p>The conversions <code>c d i n o p s u x X</code> are supported, together with flags, field width, precision and the <code>h l z t j L</code> length modifiers. Because cc65 has no floating-point support, the floating-point conversions (<code>e E f F g G a A</code>) are <em>not</em> available. A precision limits the length of a string (<code>%.5s</code>). For numbers it is accepted but has no effect: they are never cut, and no leading zeroes are added.</p>
+<p>The conversions <code>c d i n o p s u x X</code> are supported, together with flags, field width, precision and the <code>h l z t j L</code> length modifiers. Because cc65 has no floating-point support, the floating-point conversions (<code>e E f F g G a A</code>) are <em>not</em> available. A precision limits the length of a string (<code>%.5s</code>). For numbers it is accepted but has no effect: they are never cut, and no leading zeroes are added. The flags may stand in any order, and a negative width from a <code>*</code> argument left-justifies.</p>
 </li>
 <li>
 <p>If <code>size</code> is zero, nothing is written into <code>buf</code> (which may then be <code>NULL</code>), but the return value is still computed.</p>
@@ -7058,7 +7058,7 @@ be used in presence of a prototype.</p>
 <dd>
 <ul>
 <li>
-<p>The conversions <code>c d i n o p s u x X</code> are supported, together with flags, field width, precision and the <code>h l z t j L</code> length modifiers. Because cc65 has no floating-point support, the floating-point conversions (<code>e E f F g G a A</code>) are <em>not</em> available. A precision limits the length of a string (<code>%.5s</code>). For numbers it is accepted but has no effect: they are never cut, and no leading zeroes are added.</p>
+<p>The conversions <code>c d i n o p s u x X</code> are supported, together with flags, field width, precision and the <code>h l z t j L</code> length modifiers. Because cc65 has no floating-point support, the floating-point conversions (<code>e E f F g G a A</code>) are <em>not</em> available. A precision limits the length of a string (<code>%.5s</code>). For numbers it is accepted but has no effect: they are never cut, and no leading zeroes are added. The flags may stand in any order, and a negative width from a <code>*</code> argument left-justifies.</p>
 </li>
 <li>
 <p>There are no provisions to prevent a buffer overflow: <code>buf</code> must be large enough to hold the formatted result. Use <a href="#snprintf">snprintf</a> if a bound is required.</p>
@@ -7152,7 +7152,7 @@ be used in presence of a prototype.</p>
 <dd>
 <ul>
 <li>
-<p>The conversions <code>d i u o x X c s p n</code> and the <code>[</code> character-set scanset are supported, together with assignment suppression (<code>*</code>), a field width and the <code>h l z t j L</code> length modifiers.</p>
+<p>The conversions <code>d i u o x X c s p n</code> and the <code>[</code> character-set scanset are supported, together with assignment suppression (<code>*</code>), a field width and the <code>h l z t j L</code> length modifiers. A sign and the <code>0x</code> that <code>x</code>, <code>X</code> and <code>i</code> accept count towards the field width.</p>
 </li>
 <li>
 <p>Because cc65 has no floating-point support, the floating-point conversions (<code>e E f F g G a A</code>) and the wide-character conversions (<code>S C</code>) are <em>not</em> implemented: they set <code>errno</code> to <code>ENOSYS</code> and return <code>EOF</code>.</p>
@@ -9338,7 +9338,7 @@ only be used in presence of a prototype.</p>
 <dt>Description</dt>
 <dd>
 <p><code>itoa</code> converts the unsigned long integer <code>val</code> into a
-string using <code>radix</code> as the base.</p>
+string using <code>radix</code>, 2 to 16, as the base.</p>
 </dd>
 <dt>Notes</dt>
 <dd>
@@ -9391,7 +9391,7 @@ used in presence of a prototype.</p>
 <dt>Description</dt>
 <dd>
 <p><code>itoa</code> converts the unsigned integer <code>val</code> into a string
-using <code>radix</code> as the base.</p>
+using <code>radix</code>, 2 to 16, as the base.</p>
 </dd>
 <dt>Notes</dt>
 <dd>
@@ -9449,7 +9449,7 @@ used in presence of a prototype.</p>
 <dd>
 <ul>
 <li>
-<p>The conversions <code>c d i n o p s u x X</code> are supported, together with flags, field width, precision and the <code>h l z t j L</code> length modifiers. Because cc65 has no floating-point support, the floating-point conversions (<code>e E f F g G a A</code>) are <em>not</em> available. A precision limits the length of a string (<code>%.5s</code>). For numbers it is accepted but has no effect: they are never cut, and no leading zeroes are added.</p>
+<p>The conversions <code>c d i n o p s u x X</code> are supported, together with flags, field width, precision and the <code>h l z t j L</code> length modifiers. Because cc65 has no floating-point support, the floating-point conversions (<code>e E f F g G a A</code>) are <em>not</em> available. A precision limits the length of a string (<code>%.5s</code>). For numbers it is accepted but has no effect: they are never cut, and no leading zeroes are added. The flags may stand in any order, and a negative width from a <code>*</code> argument left-justifies.</p>
 </li>
 <li>
 <p>The function is only available as fastcall function, so it may only be used in presence of a prototype.</p>
@@ -9495,7 +9495,7 @@ used in presence of a prototype.</p>
 <dd>
 <ul>
 <li>
-<p>The conversions <code>c d i n o p s u x X</code> are supported, together with flags, field width, precision and the <code>h l z t j L</code> length modifiers. Because cc65 has no floating-point support, the floating-point conversions (<code>e E f F g G a A</code>) are <em>not</em> available. A precision limits the length of a string (<code>%.5s</code>). For numbers it is accepted but has no effect: they are never cut, and no leading zeroes are added.</p>
+<p>The conversions <code>c d i n o p s u x X</code> are supported, together with flags, field width, precision and the <code>h l z t j L</code> length modifiers. Because cc65 has no floating-point support, the floating-point conversions (<code>e E f F g G a A</code>) are <em>not</em> available. A precision limits the length of a string (<code>%.5s</code>). For numbers it is accepted but has no effect: they are never cut, and no leading zeroes are added. The flags may stand in any order, and a negative width from a <code>*</code> argument left-justifies.</p>
 </li>
 <li>
 <p>There are no provisions to prevent a buffer overflow; use <a href="#vsnprintf">vsnprintf</a> if a bound is required.</p>

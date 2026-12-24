@@ -172,7 +172,8 @@ static void emit_rest(int frames) {
 /* read a non-negative integer from s[*i]; returns -1 if no digits */
 static int read_num(const char *s, int *i) {
     int n = -1;
-    while (isdigit((unsigned char)s[*i])) { if (n < 0) n = 0; n = n * 10 + (s[*i] - '0'); (*i)++; }
+    while (isdigit((unsigned char)s[*i])) { if (n < 0) n = 0; if (n < 100000) n = n * 10 + (s[*i] - '0'); (*i)++; }
+    if (n > 30000) { verr("number too large"); n = 30000; }
     return n;
 }
 

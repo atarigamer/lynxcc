@@ -2330,16 +2330,18 @@ static void hie_internal (const GenDesc* Ops,   /* List of generators */
         /* Get the right hand side */
         MarkedExprWithCheck (hienext, &Expr2);
 
+        /* Check the type of the rhs */
+        if (!IsClassInt (Expr2.Type)) {
+            Error ("Integer expression expected");
+            /* To avoid further errors, make Expr2 a valid int expression */
+            ED_MakeConstAbsInt (&Expr2, 1);
+        }
+
         /* Check for a constant expression */
         rconst = (ED_IsConstAbs (&Expr2) && ED_CodeRangeIsEmpty (&Expr2));
         if (!rconst) {
             /* Not constant, load into the primary */
             LoadExpr (CF_NONE, &Expr2);
-        }
-
-        /* Check the type of the rhs */
-        if (!IsClassInt (Expr2.Type)) {
-            Error ("Integer expression expected");
         }
         RightNonNeg = ExprIsNonNeg (&Expr2);
 
@@ -3244,6 +3246,7 @@ static void parseadd (ExprDesc* Expr)
             } else {
                 /* OOPS */
                 Error ("Invalid operands for binary operator '+'");
+                g_tosint (TypeOf (lhst));       /* The add takes an int from TOS */
                 flags = CF_INT;
             }
 
@@ -3449,6 +3452,7 @@ static void parsesub (ExprDesc* Expr)
         } else {
             /* OOPS */
             Error ("Invalid operands for binary operator '-'");
+            g_tosint (TypeOf (lhst));       /* The sub takes an int from TOS */
             flags = CF_INT;
         }
 

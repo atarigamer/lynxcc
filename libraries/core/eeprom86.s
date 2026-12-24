@@ -51,7 +51,8 @@ EE_C_EWDS2      =    $00
 _eeprom_93c86_read:
         pha
         txa
-        ora #EE_C_READ
+        and #$03                ; Bits above the 1024 cells belong to the
+        ora #EE_C_READ          ; opcode: they would turn READ into ERASE
         tax
         pla
         jsr EE_Send13Bit
@@ -109,6 +110,7 @@ _eeprom_93c86_write:
         jsr popax
         pha
         txa
+        and #$03                ; See _eeprom_93c86_read
         ora #EE_C_WRITE
         tax
         pla

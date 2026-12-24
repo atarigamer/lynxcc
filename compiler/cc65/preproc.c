@@ -404,6 +404,19 @@ static void CopyQuotedString (StrBuf* Target)
 
 
 
+static void CopyNumber (StrBuf* Target)
+/* Copy a number from the input to Target. All letters and digits that follow
+** belong to it, so a macro named x12 or L is not replaced in 0x12 or 5L.
+*/
+{
+    do {
+        SB_AppendChar (Target, CurC);
+        NextChar ();
+    } while (IsAlNum (CurC) || CurC == '_' || CurC == '.');
+}
+
+
+
 /*****************************************************************************/
 /*                                Macro stuff                                */
 /*****************************************************************************/
@@ -632,6 +645,8 @@ static void MacroArgSubst (MacroExp* E)
 
         } else if (IsQuote (CurC)) {
             CopyQuotedString (&E->Replacement);
+        } else if (IsDigit (CurC)) {
+            CopyNumber (&E->Replacement);
         } else {
             SB_AppendChar (&E->Replacement, CurC);
             NextChar ();
@@ -922,6 +937,8 @@ static unsigned Pass1 (StrBuf* Source, StrBuf* Target)
             }
         } else if (IsQuote (CurC)) {
             CopyQuotedString (Target);
+        } else if (IsDigit (CurC)) {
+            CopyNumber (Target);
         } else if (CurC == '/' && NextC == '*') {
             if (!IsSpace (SB_LookAtLast (Target))) {
                 SB_AppendChar (Target, ' ');
@@ -970,6 +987,8 @@ static void MacroReplacement (StrBuf* Source, StrBuf* Target)
             }
         } else if (IsQuote (CurC)) {
             CopyQuotedString (Target);
+        } else if (IsDigit (CurC)) {
+            CopyNumber (Target);
         } else if (IsSpace (CurC)) {
             if (!IsSpace (SB_LookAtLast (Target))) {
                 SB_AppendChar (Target, CurC);

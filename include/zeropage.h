@@ -57,7 +57,8 @@
 ** Restrictions (diagnosed by the compiler):
 **   - only valid at file scope (not on local/automatic objects),
 **   - not valid on functions or typedefs,
-**   - a zeropage definition may not have an initializer.
+**   - a zeropage definition may not have an initializer. The startup code
+**     clears the zero page, so every such variable starts as 0.
 **
 ** Zero page is a scarce, 256-byte resource shared with the cc65 runtime; use
 ** it for a few hot scalars and pointers, not for arrays or large structs.

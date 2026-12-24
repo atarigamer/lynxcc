@@ -9,6 +9,7 @@
         .export         __printf
 
         .import         popax, pushax, pusheax, decsp6, push1, axlong, axulong
+        .import         negax
         .import         _ltoa, _ultoa
         .import         _strlower, _strlen
 
@@ -382,9 +383,13 @@ FormatSpec:
 @L1:    sta     FormatVars,x
         dex
         bpl     @L1
+        stx     Prec                    ; $FFFF: no precision
+        stx     Prec+1
+        lda     #' '
+        sta     PadChar
 
-; Start with reading the flags if there are any. X is $FF which is used
-; for "true"
+; Start with reading the flags if there are any, in any order. X is $FF which
+; is used for "true"
 
 ReadFlags:
         lda     (Format),y              ; Get next char...
@@ -404,22 +409,16 @@ ReadFlags:
         beq     @L4
 
 @L3:    cmp     #'#'
-        bne     ReadPadding
+        bne     @L5
         stx     AltForm
+        beq     @L4
+
+@L5:    cmp     #'0'
+        bne     ReadWidth
+        sta     PadChar
 
 @L4:    jsr     IncFormatPtr
         jmp     ReadFlags               ; ...and start over
-
-; Done with flags, read the pad char. Y is still zero if we come here.
-
-ReadPadding:
-        ldx     #' '                    ; PadChar
-        cmp     #'0'
-        bne     @L1
-        tax                             ; PadChar is '0'
-        jsr     IncFormatPtr
-        lda     (Format),y              ; Read current for later
-@L1:    stx     PadChar
 
 ; Read the width. Even here, Y is still zero. A contains the current character
 ; from the format string
@@ -429,16 +428,19 @@ ReadWidth:
         bne     @L1
         jsr     IncFormatPtr
         jsr     GetIntArg               ; Width is an additional argument
-        jmp     @L2
+        cpx     #0
+        bpl     @L2
+        stx     LeftJust                ; Negative: '-' flag and the width
+        jsr     negax
+        bra     @L2
 
 @L1:    jsr     ReadInt                 ; Read integer from format string...
 @L2:    sta     Width
         stx     Width+1                 ; ...and remember in Width
 
-; Read the precision. Even here, Y is still zero.
+; Read the precision. Even here, Y is still zero. A negative one from an
+; argument counts as none, like $FFFF.
 
-        sty     Prec                    ; Assume Precision is zero
-        sty     Prec+1
         lda     (Format),y              ; Load next format string char
         cmp     #'.'                    ; Precision given?
         bne     ReadMod                 ; Branch if no precision given
@@ -574,9 +576,7 @@ CheckOctal:
         stx     tmp1
         ora     tmp1
         ora     sreg
-        ora     sreg+1
-        ora     Prec
-        ora     Prec+1                  ; Check if value or Prec != 0
+        ora     sreg+1                  ; Check if value != 0
         beq     @Oct0
         lda     #'0'
         jsr     PutBuf
@@ -637,19 +637,31 @@ CheckHex:
 
 ; Hexadecimal integer
 
-IsHex:  pha                             ; Save the format spec
-        lda     AltForm
+IsHex:  sta     Leader                  ; Save the format spec
+        jsr     GetUnsignedArg          ; Get argument as an unsigned long
+        ldy     AltForm                 ; 1 for %p, $FF for '#'
         beq     @L1
+        pha                             ; Save low byte of value
+        cpy     #1
+        beq     @Prefix                 ; A pointer always has the prefix
+        stx     tmp1
+        ora     tmp1
+        ora     sreg
+        ora     sreg+1
+        beq     @Zero                   ; A zero has none
+@Prefix:
         lda     #'0'
         jsr     PutBuf
         lda     #'X'
         jsr     PutBuf
+        lda     #2
+        sta     PrefixLen
+@Zero:  pla                             ; Restore low byte
 
-@L1:    jsr     GetUnsignedArg          ; Get argument as an unsigned long
-        ldy     #16                     ; Load base
+@L1:    ldy     #16                     ; Load base
         jsr     ultoa                   ; Push arguments, call _ultoa
 
-        pla                             ; Get the format spec
+        lda     Leader                  ; Get the format spec
         cmp     #'x'                    ; Lower case?
         bne     @L2
         lda     Str
@@ -669,8 +681,16 @@ HaveNum:
 ; A number is never cut to the precision, which gives the minimum number of
 ; digits (not implemented, there are no leading zeros for it).
 
-        stz     Prec
-        stz     Prec+1
+        lda     #$FF
+        sta     Prec
+        sta     Prec+1
+
+; A sign is a prefix. '+', '-' and ' ' are lower than the digits.
+
+        lda     Buf
+        cmp     #'0'
+        bcs     HaveArg
+        inc     PrefixLen
 
 HaveArg:
 
@@ -683,11 +703,8 @@ HaveLen:
         sta     ArgLen
         stx     ArgLen+1
 
-; if (Prec && Prec < ArgLen) ArgLen = Prec;
+; if (Prec < ArgLen) ArgLen = Prec;
 
-        lda     Prec
-        ora     Prec+1
-        beq     @L1
         ldx     Prec
         cpx     ArgLen
         lda     Prec+1
@@ -731,26 +748,25 @@ HaveLen:
         lda     LeftJust
         bne     @L3
 
-; The sign goes in front of leading zeros: "-0012"
+; A sign or 0x goes in front of leading zeros: "-0012". Only numbers have a
+; prefix, so Str points into Buf.
 
         lda     PadChar
         cmp     #'0'
         bne     @Pad
-        lda     Str                     ; Is it a number (in our buffer)?
-        cmp     #<Buf
-        bne     @Pad
-        lda     Str+1
-        cmp     #>Buf
-        bne     @Pad
-        lda     Buf
-        beq     @Pad
-        cmp     #'0'                    ; '+', '-' and ' ' are lower
-        bcs     @Pad
+@Prefix:
+        dec     PrefixLen
+        bmi     @Pad
+        lda     Str
+        sub     #<Buf
+        tay
+        lda     Buf,y
         jsr     Output1
+        dec     ArgLen
         inc     Str
-        bne     @Sign
+        bne     @Prefix
         inc     Str+1
-@Sign:  dec     ArgLen
+        bra     @Prefix
 
 @Pad:   jsr     OutputPadding
 
@@ -801,6 +817,7 @@ Prec:           .word   0
 IsLong:         .byte   0
 Leader:         .byte   0
 BufIdx:         .byte   0       ; Argument string pointer
+PrefixLen:      .byte   0       ; Length of the sign or 0x
 FormatVarSize   = * - FormatVars
 
 ; Argument buffer and pointer

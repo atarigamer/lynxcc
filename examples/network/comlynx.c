@@ -71,6 +71,12 @@ void main (void)
         gfx_updatedisplay ();
         while (gfx_busy ()) {}
 
+        /* The other page is drawn from here on: start it like the first */
+        gfx_setcolor (COLOR_BLACK);
+        gfx_clear ();
+        gfx_setcolor (COLOR_WHITE);
+        gfx_outtextxy (4, 2, "COMLYNX LOOPBACK");
+
         ok = bad = lost = 0;
 
         res = ser_open (&params);

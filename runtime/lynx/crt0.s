@@ -119,6 +119,14 @@ onceinit:
         ldx     #$FF
         txs
 
+; Clear the zero page: C variables can live there (__zeropage) and start as 0
+; like any other. Nothing in it is in use yet.
+
+clrzp:  stz     $00,x
+        dex
+        bne     clrzp
+        stz     $00
+
 ; Init the bank switching.
 
         lda     #$C

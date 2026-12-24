@@ -22,7 +22,10 @@
 #                   when it is not built.
 #   5. bench/       code-quality benchmarks on sim65: cycles + bytes per
 #                   program, checksums pinned against the committed baseline.
-#   6. integration/ boot the built examples on headless GearLynx and diff a
+#   6. hardware/    programs that use the Lynx hardware and all examples on
+#                   lynxrun, a command line Lynx. SKIPS when it is not built
+#                   (make -C tests/emu/lynxrun, which downloads GearLynx).
+#   7. integration/ boot the built examples on headless GearLynx and diff a
 #                   screenshot against tests/golden/. SKIPS itself (still exit 0)
 #                   when the emulator or BIOS is absent, so CI without GearLynx
 #                   stays green on the unit gate alone.
@@ -56,6 +59,7 @@ python3 "$HERE/compiler/inline_ops.py"
 python3 "$HERE/compiler/loop_ops.py"
 python3 "$HERE/compiler/sp65_check.py"
 python3 "$HERE/compiler/accepts.py"
+python3 "$HERE/compiler/operand_types.py"
 
 echo
 echo "== compiler audit =="
@@ -76,6 +80,7 @@ echo "== random programs and library checks =="
 # against the host C library and precomputed results. Both run on sim65.
 python3 "$HERE/compiler/natural_fuzz.py"
 python3 "$HERE/compiler/library_check.py"
+python3 "$HERE/compiler/libc_random.py"
 
 echo
 echo "== benchmarks =="
@@ -83,6 +88,18 @@ echo "== benchmarks =="
 # Deltas against the committed baseline are informational; a changed
 # checksum is a miscompile and fails the stage.
 python3 "$HERE/bench/bench.py" --flags=-Ors --baseline "$HERE/bench/baseline-Ors.json"
+
+echo
+echo "== hardware =="
+# Programs that use the cartridge, EEPROM, ComLynx, sound, math and sprite
+# hardware, and the screens of all examples, on lynxrun (tests/emu/lynxrun).
+# It is made from downloaded GearLynx sources, so it is only used, and brought
+# up to date, once `make -C tests/emu/lynxrun` was run by hand.
+if [ -x "$HERE/emu/lynxrun/lynxrun" ]; then
+    make -s -C "$HERE/emu/lynxrun"
+fi
+python3 "$HERE/hardware/hardware_check.py"
+python3 "$HERE/hardware/examples_check.py"
 
 echo
 echo "== integration =="

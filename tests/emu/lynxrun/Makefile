@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: MPL-2.0
+# Builds lynxrun, a command line Lynx for the tests, from the GearLynx core.
+# The emulator (GPL-3.0) is downloaded at a pinned version and never committed
+# or shipped. See README.md.
+VERSION  = 1.2.42
+COMMIT   = 80199fadeef8be313b898afd8c477365e5e6a169
+URL      = https://github.com/drhelius/Gearlynx
+SRC     ?= gearlynx-src
+CXXFLAGS ?= -O2
+DEPS     = $(SRC)/platforms/shared/dependencies
+CORE     = audio bus eeprom el_cheapo_sd game_drive gearlynx_core input \
+           lcd_screen m6502 m6502_functors m6502_opcodes media memory mikey \
+           profiler sd_card_filesystem_native suzy trace_logger vgm_recorder
+OBJS     = $(CORE:%=obj/%.o) obj/miniz.o obj/lynxrun.o
+FLAGS    = -std=c++11 -w -DNDEBUG -DGLYNX_DISABLE_DISASSEMBLER=1 \
+           -DEMULATOR_BUILD=\"lynxrun\" -I$(SRC)/src -I$(DEPS)/miniz -I$(DEPS)/stb
+BIN65    = ../../../bin
+
+all: lynxrun boot.rom
+
+lynxrun: $(OBJS)
+	$(CXX) $(CXXFLAGS) -pthread -o $@ $(OBJS)
+
+obj/lynxrun.o: lynxrun.cpp $(SRC)/src/gearlynx.h
+	@mkdir -p obj
+	$(CXX) $(FLAGS) $(CXXFLAGS) -pthread -c -o $@ $<
+
+obj/miniz.o: $(SRC)/src/gearlynx.h
+	@mkdir -p obj
+	$(CC) -w -O2 -I$(DEPS)/miniz -c -o $@ $(DEPS)/miniz/miniz.c
+
+$(CORE:%=obj/%.o): obj/%.o: $(SRC)/src/gearlynx.h
+	@mkdir -p obj
+	$(CXX) $(FLAGS) $(CXXFLAGS) -c -o $@ $(SRC)/src/$*.cpp
+
+$(SRC)/src/gearlynx.h:
+	rm -rf $(SRC)
+	git -c advice.detachedHead=false clone -q --depth 1 --branch $(VERSION) $(URL) $(SRC)
+	test "$$(git -C $(SRC) rev-parse HEAD)" = $(COMMIT)
+
+boot.rom: boot.s boot.cfg $(BIN65)/ca65 $(BIN65)/ld65
+	$(BIN65)/ca65 -o boot.o boot.s
+	$(BIN65)/ld65 -C boot.cfg -o $@ boot.o
+
+clean:
+	rm -rf obj lynxrun boot.o boot.rom
+
+distclean: clean
+	rm -rf $(SRC)
+
+.PHONY: all clean distclean
+.SECONDARY: $(SRC)/src/gearlynx.h

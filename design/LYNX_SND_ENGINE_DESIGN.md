@@ -704,6 +704,19 @@ reads consistently. The page should include at least:
 
 ---
 
+### Pausing
+
+`snd_pause()` turns the sound timer interrupt off and saves the count and reload
+bits of the four channels, `STIMCTLA` and `MSTEREO`; `snd_continue()` restores them.
+`SndPaused` makes both idempotent: a second pause must not save the state of
+the paused hardware, and continue only restores what a pause saved. Normally
+a channel is stopped by asking the interrupt to do it and waiting. That would never
+end during a pause, so `SndHalt` then stops the channel itself. This covers
+`snd_stop()`, `snd_stop_channel()` and a retrigger by `snd_play()`
+(`tests/hardware/src/sound.c`).
+
+---
+
 ## 12. Quick reference
 
 ```

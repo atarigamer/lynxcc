@@ -88,14 +88,18 @@ DestPtr:    .word 0
 .proc LoadDir
     stz CurrBlock
     jsr SelectBlock
+    stz entry                       ; `entry` is not in use yet
     asl
+    rol entry
     asl
-    asl                             ; A = entry * 8
+    rol entry
+    asl
+    rol entry                       ; entry:A = number * 8
     clc
     adc #<MULTICART_DIROFFSET
     eor #$FF
     tax
-    lda #0
+    lda entry
     adc #>MULTICART_DIROFFSET
     eor #$ff
     tay

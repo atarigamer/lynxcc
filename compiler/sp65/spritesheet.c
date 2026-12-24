@@ -304,11 +304,14 @@ void SpriteSheet (const Bitmap* B, const char* ArgList)
 
     Gap    = GetUnsAttr (A, "gap", 0);
     Margin = GetUnsAttr (A, "margin", 0);
+    if (Gap > BM_MAX_WIDTH) {
+        Error ("Invalid value '%u' for sprite-sheet attribute 'gap'", Gap);
+    }
 
     /* Derive the grid from the image if cols/rows were not given. The usable
     ** span is the image minus the two margins; each cell occupies fw(+gap).
     */
-    if (W < 2 * Margin + FW || H < 2 * Margin + FH) {
+    if (FW > W || Margin > (W - FW) / 2 || FH > H || Margin > (H - FH) / 2) {
         Error ("Sprite sheet: image %ux%u too small for margin %u and cell %ux%u",
                W, H, Margin, FW, FH);
     }
@@ -318,8 +321,11 @@ void SpriteSheet (const Bitmap* B, const char* ArgList)
         Error ("Sprite sheet: computed an empty grid (%ux%u)", Cols, Rows);
     }
 
-    /* The grid must fit inside the image */
-    if (Margin + Cols * FW + (Cols - 1) * Gap > W ||
+    /* The grid must fit inside the image. The first two checks keep the sums
+    ** below from overflowing.
+    */
+    if (Cols > W || Rows > H ||
+        Margin + Cols * FW + (Cols - 1) * Gap > W ||
         Margin + Rows * FH + (Rows - 1) * Gap > H) {
         Error ("Sprite sheet: %ux%u grid of %ux%u cells (gap %u, margin %u) "
                "does not fit in a %ux%u image",
@@ -328,7 +334,7 @@ void SpriteSheet (const Bitmap* B, const char* ArgList)
 
     First = GetUnsAttr (A, "first", 0);
     Count = GetUnsAttr (A, "count", (First < Cols * Rows)? Cols * Rows - First : 0);
-    if (Count == 0 || First + Count > Cols * Rows) {
+    if (Count == 0 || First >= Cols * Rows || Count > Cols * Rows - First) {
         Error ("Sprite sheet: frame range first=%u count=%u exceeds the %u cells",
                First, Count, Cols * Rows);
     }
@@ -338,6 +344,9 @@ void SpriteSheet (const Bitmap* B, const char* ArgList)
         Error ("Invalid 'bytesperline' for sprite sheet");
     }
     Base = GetUnsAttr (A, "base", 16);
+    if (Base != 10 && Base != 16 && !(Base == 2 && WantAsm (A, Name))) {
+        Error ("Invalid value for attribute 'base'");
+    }
 
     /* Encode every selected cell and concatenate the blobs, remembering where
     ** each frame starts in the combined buffer.

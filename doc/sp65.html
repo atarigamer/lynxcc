@@ -280,7 +280,7 @@ reference page.</p>
 <dd>
 <p>The pen index treated as the transparent edge colour in <code>shaped</code>
   mode. Pixels equal to this index that trail the last opaque pixel on a scan
-  line are clipped away. The default is 0. The attribute has no effect in the
+  line are clipped away. The default is 0, the highest value 15. The attribute has no effect in the
   other modes.</p>
 </dd>
 <dt>ax</dt>
@@ -521,7 +521,8 @@ the same four-frame ball this way.</p>
 <dt>gap, margin</dt>
 <dd>
 <p>Pixels between adjacent cells (<code>gap</code>) and around the whole grid
-  (<code>margin</code>). Both default to 0.</p>
+  (<code>margin</code>). Both default to 0. A grid that does not fit into the image
+  is an error.</p>
 </dd>
 <dt>mode, ax, ay, edge</dt>
 <dd>

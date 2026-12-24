@@ -83,7 +83,9 @@ real `DestAddr` of `$0400` (`__MAIN_START__`).
 reimplementation of `new_bll`'s `includes/file.inc` file loader. The power-on
 bootloader (`runtime/lynx/bootldr.s`) only ever loads directory entry 0; this
 loader instead takes a **file number** in `A` and indexes the game directory at
-`MULTICART_DIROFFSET`.
+`MULTICART_DIROFFSET`. The offset of the entry (8 bytes each) is computed with 16
+bits, so all 256 numbers that `multicart_run()` takes work
+(`tests/hardware/hardware_check.py multicart` starts games of a cart with 45).
 
 It is **not** linked into a program. It is assembled and linked on its own with
 `cfg/lynx-multicartldr.cfg`, which locates `CODE` at `$0040` and emits a
@@ -133,7 +135,7 @@ The blob is copied to `$0040` with an **ascending** count-up loop:
     bne @cpy
 ```
 
-This is deliberate and load-bearing. The loader blob is ~187 bytes — larger than
+This is deliberate and load-bearing. The loader blob is 195 bytes — larger than
 128. A descending `dey` / `bpl` loop (the usual small-copy idiom) treats any
 starting index ≥ `$80` as already negative, so `bpl` fails on the very first
 iteration and copies **nothing**; `jmp $0040` then runs stale menu bytes and the

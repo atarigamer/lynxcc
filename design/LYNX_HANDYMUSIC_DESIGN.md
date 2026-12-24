@@ -261,7 +261,8 @@ Lynx runtime runs no module destructors); a game that needs silence calls
 `HandyMusic_StopAll`/`HandyMusic_Pause`. This keeps the game code minimal — init, then just
 `play`/`stop`/`pause` — and matches how the driver was always meant to be tied to
 the 60 Hz tick. Document the hook so a game with its own IRQ scheme knows what is
-installed. Header carries the doc comments per the repo's "docs track code" rule.
+installed. `Main` must return with the interrupts as it found them, because a program
+may also call it (`handymusic_main`) with interrupts off. Header carries the doc comments per the repo's "docs track code" rule.
 
 ## 5. Data flow, end to end
 

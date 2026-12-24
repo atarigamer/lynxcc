@@ -148,7 +148,7 @@ static void OptConvertTo (const char* Opt attribute ((unused)), const char* Arg)
     };
 
     /* Parse the argument */
-    Collection* A = ParseAttrList (Arg, NameList, 2);
+    Collection* A = ParseAttrList (Arg, NameList, 1);
 
     /* We must have a bitmap */
     if (C == 0) {
@@ -261,10 +261,11 @@ static void OptSlice (const char* Opt attribute ((unused)), const char* Arg)
         Error ("Invalid argument. Slice must be given as X,Y,W,H");
     }
 
-    /* Check the coordinates to be within the original bitmap */
-    if (W > BM_MAX_WIDTH || H > BM_MAX_HEIGHT ||
-        X + W > GetBitmapWidth (C) ||
-        Y + H > GetBitmapHeight (C)) {
+    /* Check the coordinates to be within the original bitmap. The sums could
+    ** overflow, so compare with what is left of the bitmap instead.
+    */
+    if (W == 0 || W > GetBitmapWidth (C) || X > GetBitmapWidth (C) - W ||
+        H == 0 || H > GetBitmapHeight (C) || Y > GetBitmapHeight (C) - H) {
         Error ("Invalid slice coordinates and/or size");
     }
 

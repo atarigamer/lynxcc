@@ -122,7 +122,10 @@ unsigned char gfx_busy (void);
 */
 
 void gfx_updatedisplay (void);
-/* Request a draw/view page swap at the next VBL interrupt. */
+/* Request a page swap at the next VBL interrupt: the draw page becomes the
+** view page, also one selected with gfx_setdrawpage, and drawing goes to the
+** other page.
+*/
 
 unsigned char __fastcall__ gfx_setframerate (unsigned char rate);
 /* Set the display refresh rate: 50, 60 or 75 (Hz). Returns 0 on success,

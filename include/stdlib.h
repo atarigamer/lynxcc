@@ -114,7 +114,7 @@ void __fastcall__ qsort (void* base, size_t count, size_t size,
 long __fastcall__ strtol (const char* nptr, char** endptr, int base);
 unsigned long __fastcall__ strtoul (const char* nptr, char** endptr, int base);
 
-/* Non-ANSI functions */
+/* Non-ANSI functions. A radix is 2 to 16. */
 void __fastcall__ _swap (void* p, void* q, size_t size);
 char* __fastcall__ itoa (int val, char* buf, int radix);
 char* __fastcall__ utoa (unsigned val, char* buf, int radix);

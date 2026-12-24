@@ -42,12 +42,16 @@
 ; is thereforce placed in the data segment. It will return carry set if the
 ; interrupt was handled and carry clear if not. The caller may choose to
 ; ignore this at will.
-; NOTE: The routine must not be called if the table is empty!
+; The table is empty in a program that enables an interrupt but links no
+; interruptor: gfx_init starts the vertical blank interrupt, which only other
+; modules use.
+; NOTE: callirq_y must not be called if the table is empty!
 
 .data
 
 callirq:
         ldy     #.lobyte(__INTERRUPTOR_COUNT__*2)
+        beq     done
 callirq_y:
         clc                             ; Preset carry flag
 loop:   dey

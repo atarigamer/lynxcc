@@ -260,7 +260,10 @@ pointer wraparound. Not tunable without rewriting the pointer logic; documented 
 ### 3.5 Pre-existing quirks, documented not fixed
 
 Carried into `lynx/serial.h` comments: Lynx parity includes the parity bit itself in its
-calculation (EVEN/ODD are nonstandard on the wire); ComLynx is open-collector, so
+calculation (EVEN/ODD are nonstandard on the wire); the receiver checks parity
+in the MARK and SPACE modes too, where about half of all bytes would fail, so
+`ser_irq` only looks at `RxParityErr` when `TxParEnable` is set (from the hardware
+description, no emulator models it); ComLynx is open-collector, so
 every transmitted byte is also received by the sender (loopback — useful for §7);
 `SER_PAR_NONE` is rejected (hardware always sends a ninth bit; use MARK/SPACE);
 a received break drops all four buffer pointers; only 8 data bits / 1 stop bit.

@@ -35,6 +35,8 @@ subsystems — the `lynxdemo` starter, `suzy/spritetest`, `suzy/fonttest`,
 `mikey/setbpp`, `games/breakout`, `games/tetris`. Add a name to that list and run with
 `--update` to mint its golden.
 
+All examples are checked on `lynxrun` by `../hardware/examples_check.py`.
+
 ## Usage
 
 ```bash

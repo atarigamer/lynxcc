@@ -40,7 +40,8 @@ trap 'rm -rf "$tmp"' EXIT
 
 # Link the loader alone at $0040; the config emits the raw CODE image with no
 # header, so the whole output file is the blob.
-"$CL65" -t lynx -C "$CFG" -o "$tmp/loader.bin" "$SRC"
+cp "$SRC" "$tmp/"                  # cl65 writes the object file beside the source
+"$CL65" -t lynx -C "$CFG" --asm-include-dir "$root/asminc" -o "$tmp/loader.bin" "$tmp/multicartldr.s"
 len=$(wc -c < "$tmp/loader.bin" | tr -d ' ')
 
 {

@@ -36,16 +36,23 @@
 
         .export         _ser_open
         .import         ser_rxin, ser_rxout, ser_txin, ser_txout
-        .import         ser_ctl, ser_stat
+        .import         ser_ctl, ser_stat, ser_txdone
 
 _ser_open:
-        sta     ptr1
+        php
+        sei                             ; Don't race the IRQ handler
+        jsr     open
+        plp
+        rts
+
+open:   sta     ptr1
         stx     ptr1+1                  ; Save pointer to params
 
         stz     ser_rxin
         stz     ser_rxout
         stz     ser_txin
         stz     ser_txout
+        stz     ser_txdone              ; A transmission may be in progress
 
         stz     ser_stat                ; Errors are collected per open
 
@@ -105,6 +112,8 @@ checkhs:
         cmp     #SER_HS_NONE
         bne     invparameter
         lda     SERDAT
+        lda     #SERIAL_INTERRUPT       ; Interrupts are off now, so drop one
+        sta     INTRST                  ; that belongs to the time before
         lda     ser_ctl
         ora     #RxIntEnable|ResetErr
         sta     SERCTL

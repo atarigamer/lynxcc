@@ -92,7 +92,7 @@ int main(int argc, char **argv)
 		fprintf(stderr,"%s",ERR_InvBase);
 		return EXIT_FAILURE;
 	}
-	baseAddress = ((rBaseAddress.loByte & 0xFF) | ((rBaseAddress.hiByte << 8) & 0xFF00));
+	baseAddress = ((rBaseAddress.loByte & 0xFF) | (((unsigned)rBaseAddress.hiByte << 8) & 0xFF00));
 	if(!tracks) baseSFXAddress = baseAddress;
 	else baseSFXAddress = baseAddress + 16;
 

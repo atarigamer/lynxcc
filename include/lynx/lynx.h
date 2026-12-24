@@ -148,10 +148,12 @@ void snd_init (void);
 ** sound-interrupt handler.  Call once before any other snd_* function. */
 
 void snd_pause (void);
-/* Suspend playback on all channels (e.g. game pause) */
+/* Suspend playback on all channels (e.g. game pause). Calling it again while
+** the sound is paused does nothing. Streams may be stopped and started during
+** the pause; a started one is heard after snd_continue. */
 
 void snd_continue (void);
-/* Resume playback after snd_pause */
+/* Resume playback after snd_pause. Does nothing if the sound is not paused. */
 
 void __fastcall__ snd_play (unsigned char channel, const unsigned char *stream);
 /* Start a compiled tune stream on a channel (0-3).  If that channel is still

@@ -640,7 +640,7 @@ int mus_tryAddNote(char *noteToken, musStream *target)
 	}
 	if(noteDelay.hiByte)
 	{
-		split = ((noteDelay.hiByte) << 8 & 0xFF00) | (noteDelay.loByte & 0xFF);
+		split = ((noteDelay.hiByte & 0xFF) << 8) | (noteDelay.loByte & 0xFF);
 		split -= 255;
 		noteDelay.hiByte = (split >> 8) & 0xFF;
 		noteDelay.loByte = split & 0xFF;

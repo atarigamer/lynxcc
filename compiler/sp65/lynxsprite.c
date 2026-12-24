@@ -33,7 +33,8 @@
 
 
 
-#include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
 
 /* common */
 #include "attrib.h"
@@ -88,49 +89,26 @@ static enum Mode GetMode (const Collection* A)
 }
 
 
-static unsigned GetActionPointX (const Collection* A)
-/* Return the sprite mode from the attribute collection A */
+static unsigned GetUnsAttr (const Collection* A, const char* Name)
+/* Return an unsigned numeric attribute, or zero if it is not present */
 {
-    /* Check for a action point x attribute */
-    const char* ActionPointX = GetAttrVal (A, "ax");
-    if (ActionPointX) {
-        return atoi(ActionPointX);
-    } else {
-        return 0;
+    char        Term;
+    unsigned    Val = 0;
+    const char* V = GetAttrVal (A, Name);
+    if (V && sscanf (V, "%u%c", &Val, &Term) != 1) {
+        Error ("Invalid value for attribute '%s'", Name);
     }
+    return Val;
 }
 
 
-static unsigned GetActionPointY (const Collection* A)
-/* Return the sprite mode from the attribute collection A */
-{
-    /* Check for a action point y attribute */
-    const char* ActionPointY = GetAttrVal (A, "ay");
-    if (ActionPointY) {
-        return atoi(ActionPointY);
-    } else {
-        return 0;
-    }
-}
-
-static unsigned GetEdgeIndex (const Collection* A)
-/* Return the sprite mode from the attribute collection A */
-{
-    /* Get index for edge color in shaped mode */
-    const char* EdgeIndex = GetAttrVal (A, "edge");
-    if (EdgeIndex) {
-        return atoi(EdgeIndex);
-    } else {
-        return 0;
-    }
-}
 
 static char OutBuffer[512]; /* The maximum size is 508 pixels */
 static unsigned char OutIndex;
 
-static void AssembleByte(unsigned bits, char val)
+static void AssembleByte(unsigned bits, unsigned char val)
 {
-    static char bit_counter = 8, byte = 0;
+    static unsigned char bit_counter = 8, byte = 0;
 
     /* initialize */
     if (!bits) {
@@ -180,26 +158,21 @@ static void AssembleByte(unsigned bits, char val)
     } while (--bits);
 }
 
-static unsigned char ChoosePackagingMode(signed len, signed index, char ColorBits, char LineBuffer[512])
+static int ChoosePackagingMode (int len, const char* P, char ColorBits)
+/* Return true if the len pixels at P start with a run that is worth a packet
+** of its own: two equal pixels at 3 and 4 bpp, three at 2 bpp, four at 1 bpp.
+*/
 {
-    --len;
-    if (!len) {
+    int I;
+    int Run = (ColorBits > 2)? 2 : (ColorBits > 1)? 3 : 4;
+
+    if (len < Run) {
         return 0;
     }
-    if (LineBuffer[index] != LineBuffer[index + 1]) {
-        return 0;
-    }
-    if (ColorBits > 2) {
-        return 1;
-    }
-    if (LineBuffer[index] != LineBuffer[index + 2]) {
-        return 0;
-    }
-    if (ColorBits > 1) {
-        return 1;
-    }
-    if (LineBuffer[index] != LineBuffer[index + 3]) {
-        return 0;
+    for (I = 1; I < Run; ++I) {
+        if (P[I] != P[0]) {
+            return 0;
+        }
     }
     return 1;
 }
@@ -263,7 +236,7 @@ static void encodeSprite(StrBuf *D, enum Mode M, char ColorBits, char ColorMask,
     case smPacked:
         i = 0;
         while (len) {
-            if (ChoosePackagingMode(len, i, ColorBits, LineBuffer)) {
+            if (ChoosePackagingMode (len, LineBuffer + i, ColorBits)) {
                 /* Make runlength packet */
                 V = LineBuffer[i];
                 ++i;
@@ -273,7 +246,7 @@ static void encodeSprite(StrBuf *D, enum Mode M, char ColorBits, char ColorMask,
                     ++count;
                     ++i;
                     --len;
-                } while (V == LineBuffer[i] && len && count != 15);
+                } while (len && count != 15 && V == LineBuffer[i]);
 
                 AssembleByte(5, count);
                 AssembleByte(ColorBits, V);
@@ -285,7 +258,7 @@ static void encodeSprite(StrBuf *D, enum Mode M, char ColorBits, char ColorMask,
                 *d_ptr++ = V;
                 --len;
                 count = 0;
-                while (ChoosePackagingMode(len, i, ColorBits, LineBuffer) == 0 && len && count != 15) {
+                while (len && count != 15 && !ChoosePackagingMode (len, LineBuffer + i, ColorBits)) {
                     V = LineBuffer[i++];
                     *d_ptr++ = V;
                     ++count;
@@ -312,7 +285,7 @@ static void encodeSprite(StrBuf *D, enum Mode M, char ColorBits, char ColorMask,
         len = LastOpaquePixel + 1;
         i = 0;
         while (len) {
-            if (ChoosePackagingMode(len, i, ColorBits, LineBuffer)) {
+            if (ChoosePackagingMode (len, LineBuffer + i, ColorBits)) {
                 /* Make runlength packet */
                 V = LineBuffer[i];
                 ++i;
@@ -322,7 +295,7 @@ static void encodeSprite(StrBuf *D, enum Mode M, char ColorBits, char ColorMask,
                     ++count;
                     ++i;
                     --len;
-                } while (V == LineBuffer[i] && len && count != 15);
+                } while (len && count != 15 && V == LineBuffer[i]);
 
                 AssembleByte(5, count);
                 AssembleByte(ColorBits, V);
@@ -334,7 +307,7 @@ static void encodeSprite(StrBuf *D, enum Mode M, char ColorBits, char ColorMask,
                 *d_ptr++ = V;
                 --len;
                 count = 0;
-                while (ChoosePackagingMode(len, i, ColorBits, LineBuffer) == 0 && len && count != 15) {
+                while (len && count != 15 && !ChoosePackagingMode (len, LineBuffer + i, ColorBits)) {
                     V = LineBuffer[i++];
                     *d_ptr++ = V;
                     ++count;
@@ -379,14 +352,17 @@ StrBuf* GenLynxSprite (const Bitmap* B, const Collection* A)
     unsigned OX, OY;
     char ColorBits;
     char ColorMask;
-    char EdgeIndex;
+    unsigned EdgeIndex;
 
-    /* Get EdgeIndex */
-    EdgeIndex = GetEdgeIndex (A);
+    /* Get index for edge color in shaped mode */
+    EdgeIndex = GetUnsAttr (A, "edge");
+    if (EdgeIndex > 15) {
+        Error ("Invalid value for attribute 'edge'");
+    }
 
     /* Action point of the sprite */
-    OX = GetActionPointX (A);
-    OY = GetActionPointY (A);
+    OX = GetUnsAttr (A, "ax");
+    OY = GetUnsAttr (A, "ay");
     if (OX >= GetBitmapWidth (B)) {
         Error ("Action point X cannot be larger than bitmap width");
     }
@@ -442,7 +418,7 @@ StrBuf* GenLynxSprite (const Bitmap* B, const Collection* A)
             /* Fetch next bit into byte buffer */
             LineBuffer[i] = GetPixel (B, X, Y).Index & ColorMask;
 
-            if (LineBuffer[i] != EdgeIndex) {
+            if (LineBuffer[i] != (char) EdgeIndex) {
                 LastOpaquePixel = i;
             }
             ++i;
@@ -476,7 +452,7 @@ StrBuf* GenLynxSprite (const Bitmap* B, const Collection* A)
             /* Fetch next bit into byte buffer */
             LineBuffer[i] = GetPixel (B, X, Y).Index & ColorMask;
 
-            if (LineBuffer[i] != EdgeIndex) {
+            if (LineBuffer[i] != (char) EdgeIndex) {
                 LastOpaquePixel = i;
             }
             ++i;
@@ -510,7 +486,7 @@ StrBuf* GenLynxSprite (const Bitmap* B, const Collection* A)
             /* Fetch next bit into byte buffer */
             LineBuffer[i] = GetPixel (B, X, Y).Index & ColorMask;
 
-            if (LineBuffer[i] != EdgeIndex) {
+            if (LineBuffer[i] != (char) EdgeIndex) {
                 LastOpaquePixel = i;
             }
             ++i;
@@ -534,7 +510,7 @@ StrBuf* GenLynxSprite (const Bitmap* B, const Collection* A)
             /* Fetch next bit into byte buffer */
             LineBuffer[i] = GetPixel (B, X, Y).Index & ColorMask;
 
-            if (LineBuffer[i] != EdgeIndex) {
+            if (LineBuffer[i] != (char) EdgeIndex) {
                 LastOpaquePixel = i;
             }
             ++i;

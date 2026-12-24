@@ -1,8 +1,9 @@
 name: CI
 
 # Build the toolchain, libraries and examples, then run the test suite
-# (tests/run.sh). GearLynx is not available on the hosted runner, so the
-# integration tests skip themselves and the host unit tests are the gate here.
+# (tests/run.sh). The GearLynx program and the Lynx BIOS are not available on the
+# hosted runner, so the integration tests skip themselves. The hardware tests run
+# on lynxrun, which is made from the GearLynx sources and needs no BIOS.
 
 on:
   push:
@@ -28,6 +29,9 @@ jobs:
 
       - name: Build examples
         run: make examples
+
+      - name: Build the command line Lynx for the hardware tests
+        run: make -j4 -C tests/emu/lynxrun
 
       - name: Run tests
         run: make tests

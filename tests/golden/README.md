@@ -14,6 +14,10 @@ One file per integration example: `<name>.sha256` holds the SHA-256 of the PNG
 screenshot captured after the fixed warm-up frames (see `../integration`). The
 example path separator is encoded as `__` (e.g. `suzy__spritetest.sha256`).
 
+`lynxrun.txt` is different: it holds the hash of the screen of every example after
+200 frames on `../emu/lynxrun`, written by
+`python3 tests/hardware/examples_check.py --update`.
+
 These hashes are tied to both the example binaries and the pinned GearLynx
 build. Regenerate them deliberately with
 `python3 tests/integration/gearlynx_check.py --update` and review the diff — an
@@ -21,7 +25,7 @@ unexpected change is a regression, not noise.
 
 ## License
 
-The `*.sha256` files are single-line digests that cannot carry a comment without
+The `*.sha256` files and `lynxrun.txt` are single-line digests or lists that cannot carry a comment without
 breaking the test reader, so they have no in-file SPDX tag. Per the Mozilla
 Public License's Exhibit A, this README is the "LICENSE file in a relevant
 directory" that supplies their notice: the golden data files are part of the

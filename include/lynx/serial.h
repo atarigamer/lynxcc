@@ -15,6 +15,7 @@
 /*  - The Lynx includes the parity bit itself in its EVEN/ODD parity        */
 /*    calculation, which makes those modes incompatible with the rest of    */
 /*    the world. The two formats actually used are parity MARK and SPACE.   */
+/*    There the ninth bit is constant, and parity errors are ignored.       */
 /*  - SER_PAR_NONE is rejected: the hardware always sends a ninth bit.      */
 /*  - Only 8 data bits, 1 stop bit, no handshake.                           */
 /*  - A received break drops all buffered data.                             */

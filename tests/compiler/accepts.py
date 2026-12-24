@@ -30,7 +30,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 CC65, CA65, LD65 = (os.path.join(ROOT, "bin", n) for n in ("cc65", "ca65", "ld65"))
 
 CFG = """
-MEMORY { M: file = %O, start = $1234, size = $1000; }
+MEMORY { M: file = %O, start = $1234, size = $8000; }
 SEGMENTS { CODE: load = M, type = ro; }
 """
 
@@ -71,6 +71,9 @@ ASM = [
     ("nested macros", ".macro i p1\n.byte p1\n.endmacro\n.macro o p1\ni p1\ni p1+1\n.endmacro\no 1", "01 02"),
     ("recursion with an end", ".macro m n\n.if n > 0\n.byte n\nm n-1\n.endif\n.endmacro\nm 3", "03 02 01"),
     (".define", ".define d 7\n.define e(p1, p2) p1 + p2\n.byte d, e(1, 2), d", "07 03 07"),
+    # A string argument was read behind its end
+    (".sprintf %s", '.byte .sprintf ("%s-%s", .concat ("a", "b"), "y")', "61 62 2d 79"),
+    (".sprintf %s width", '.byte .sprintf ("%4s%-3s.", .concat ("a", "b"), "c")', "20 20 61 62 63 20 20 2e"),
 ]
 
 # (name, source, message, highest number of lines printed)
@@ -103,6 +106,14 @@ C = [
     ("struct definition, 2 bytes", "struct T { char a, b; } t;\nstruct T g (void) { return t; }", None, 0),
     ("struct call, 4 bytes", STRUCT + "struct S g (void);\nint f (void) { s = g (); g (); return g ().a; }", None, 0),
     ("member of div()", "#include <stdlib.h>\nint f (int a, int b) { return div (a, b).quot + div (a, b).rem; }", None, 0),
+    # Letters in a number are no identifiers
+    ("macro named like part of a number",
+     "#define L z\n#define x12 5\n#define e 1\n#if 0x12 != 18 || 5L != 5\n#error\n#endif\n"
+     "long a = 5L;\nextern char b[18], b[0x12];\nint c = 0x1e;", None, 0),
+    ("macro argument named like part of a number",
+     "#define M(L, x1) (5L + 0x1 + L + x1)\nextern char a[9], a[M (1, 2)];", None, 0),
+    ("numbers and ##", "#define H(n) 0x##n##L\n#define P(a, b) a##b\n"
+     "extern char a[61], a[H (12) + P (1, 2L) + P (0x, 1f)];", None, 0),
 ]
 
 
@@ -145,6 +156,44 @@ def check_error(tmp, args, message, errors=None, lines=None):
     return None
 
 
+def check_sprintf(tmp):
+    """Compare .sprintf with the % operator of Python for many formats."""
+    lines, expected = [], []
+    for flags in ("", "-", "0", "+", " ", "#", "-+", "+0", "-0", "#0", "-#", "+ ", "0 "):
+        for size in ("", "1", "7", ".0", ".2", "7.3", "2.5"):
+            for conv, values in (("d", (0, 42, -7)), ("u", (0, 9)), ("x", (0, 255)),
+                                 ("X", (0, 171)), ("o", (0, 8)), ("s", ("", "abcd")), ("c", (65,))):
+                if (conv in "sc" and set(flags) - {"-"}) or (conv == "c" and "." in size):
+                    continue        # Undefined in C
+                for value in values:
+                    text = f"%{flags}{size}{conv}"
+                    if conv in "uxXo" or "." in size and (value == 0 or "0" in flags):
+                        # Where Python and C differ: a sign for unsigned values,
+                        # 0o, 0x for zero, no digits, 0 flag with a precision
+                        plain = flags.replace("+", "").replace(" ", "") if conv in "uxXo" else flags
+                        if "." in size:
+                            plain = plain.replace("0", "")
+                        if "#" in plain and (conv == "o" or value == 0):
+                            continue
+                        if ".0" in size and value == 0:
+                            continue
+                        want = f"%{plain}{size}{conv}" % value
+                    else:
+                        want = text % value
+                    arg = f'"{value}"' if conv == "s" else value
+                    lines.append(f'.byte .sprintf ("{text}", {arg}), 10')
+                    expected.append(want)
+    put(tmp, "t.s", "\n".join(lines))
+    for args in ([CA65, "-o", "t.o", "t.s"], [LD65, "-C", "t.cfg", "-o", "t.bin", "t.o"]):
+        code, out = run(args, tmp)
+        if code:
+            return out.strip()[:200]
+    with open(os.path.join(tmp, "t.bin"), "rb") as f:
+        got = f.read().decode().split("\n")
+    bad = [f"{line}: {g!r}, not {want!r}" for line, g, want in zip(lines, got, expected) if g != want]
+    return "; ".join(bad[:5]) or None
+
+
 def main():
     if not all(map(os.path.exists, (CC65, CA65, LD65))):
         print("accepts: SKIP (toolchain not built)")
@@ -156,6 +205,7 @@ def main():
         subprocess.run([CA65, "-o", "syms.o", "syms.s"], cwd=tmp, check=True)
         for name, source, expected in ASM:
             results.append((name, check_asm(tmp, source, expected)))
+        results.append((".sprintf formats", check_sprintf(tmp)))
         for name, source, message, lines in ASM_ERRORS:
             put(tmp, "t.s", source)
             results.append((name, check_error(tmp, [CA65, "-o", "t.o", "t.s"],
