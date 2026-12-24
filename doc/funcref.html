@@ -5074,6 +5074,12 @@ pointed to by <code>src</code> into the memory area pointed to by <code>dest</co
 <dd>
 <ul>
 <li>
+<p>Copies of 256 bytes or more use self modifying code. Do not call
+<code>memcpy</code>, <code>memmove</code> or <code>memset</code> from an interrupt
+handler for such a size: if the main program was inside the same function, memory
+gets overwritten.</p>
+</li>
+<li>
 <p>The result is undefined if the memory areas do overlap. Use
 <code><a href="#memmove">memmove</a></code> to copy overlapping memory areas.</p>
 </li>
@@ -5124,6 +5130,12 @@ pointed to by <code>src</code> into the memory area pointed to by <code>dest</co
 <dd>
 <ul>
 <li>
+<p>Copies of 256 bytes or more use self modifying code. Do not call
+<code>memcpy</code>, <code>memmove</code> or <code>memset</code> from an interrupt
+handler for such a size: if the main program was inside the same function, memory
+gets overwritten.</p>
+</li>
+<li>
 <p>While <code>memmove</code> allows the memory areas to overlap, it has some
 additional overhead compared to <code><a href="#memcpy">memcpy</a></code>.</p>
 </li>
@@ -5172,6 +5184,12 @@ the value <code>val</code>. The function returns <code>p</code>.</p>
 <dt>Notes</dt>
 <dd>
 <ul>
+<li>
+<p>Fills of 256 bytes or more use self modifying code. Do not call
+<code>memcpy</code>, <code>memmove</code> or <code>memset</code> from an interrupt
+handler for such a size: if the main program was inside the same function, memory
+gets overwritten.</p>
+</li>
 <li>
 <p>The function is only available as fastcall function, so it may only
 be used in presence of a prototype.</p>
@@ -6593,7 +6611,10 @@ be used in presence of a prototype.</p>
 <p>The stub saves the registers and zero page locations used by the C runtime
 and switches to the provided stack area. As a consequence, there is some
 runtime overhead, but it it is safe to execute C code, even if other C code
-was interrupted. Be careful however not to call C library functions, and do not
+was interrupted. Be careful however not to call C library functions
+(<code><a href="#memcpy">memcpy</a></code> and
+<code><a href="#memset">memset</a></code> with 256 bytes or more overwrite
+memory if the main program was inside them), and do not
 enable stack checks for the handler function or any other function called from
 it.</p>
 </li>
