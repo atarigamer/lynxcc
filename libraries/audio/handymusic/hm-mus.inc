@@ -205,11 +205,15 @@ HandyMusic_Mus_Sampl:
         phx
         jsr     HandyMusic_Mus_GetBytes         ; Sample number
         tax
+        lda     HandyMusic_Disable_Samples      ; Muted?
+        bne     @none
         lda     HandyMusic_Sample_TblLenLo,x    ; Registered / non-empty?
-        sta     HandyMusic_Sample_LenLo
         ora     HandyMusic_Sample_TblLenHi,x
         beq     @none
-        lda     HandyMusic_Sample_TblLenHi,x
+        sei                                     ; The timer 3 interrupt may use
+        lda     HandyMusic_Sample_TblLenLo,x    ; these for a sample that still
+        sta     HandyMusic_Sample_LenLo         ; plays; HandyMusic_PlayPCM ends
+        lda     HandyMusic_Sample_TblLenHi,x    ; with cli.
         sta     HandyMusic_Sample_LenHi
         lda     HandyMusic_Sample_TblPtrLo,x
         sta     HandyMusic_Sample_Pointer

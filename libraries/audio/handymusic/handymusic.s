@@ -249,7 +249,7 @@ HandyMusic_Sample_TblPtrHi:     .res HANDYMUSIC_MAX_SAMPLES
 HandyMusic_Sample_TblLenLo:     .res HANDYMUSIC_MAX_SAMPLES
 HandyMusic_Sample_TblLenHi:     .res HANDYMUSIC_MAX_SAMPLES
 
-; Scratch for the three-argument register wrapper.
+; Scratch for the C wrappers of register_pcm and play_pcm.
 HandyMusic_Reg_Ptr:             .res 2
 HandyMusic_Reg_Len:             .res 2
 
@@ -286,13 +286,28 @@ _handymusic_stop_sfx:           jmp HandyMusic_StopSoundEffect
 ; void __fastcall__ handymusic_play_pcm (const unsigned char *buf,
 ;                                        unsigned int len);
 ; len arrives in A/X (cc65 fastcall); buf is on the C parameter stack.
+; The timer 3 interrupt may be using the pointer and the length of a sample that
+; still plays. They must not change before it is certain that the new sample
+; starts, and only with interrupts off.
 _handymusic_play_pcm:
-        sta     HandyMusic_Sample_LenLo
-        stx     HandyMusic_Sample_LenHi
+        sta     HandyMusic_Reg_Len
+        stx     HandyMusic_Reg_Len + 1
         jsr     popax                           ; buf -> A/X
-        sta     HandyMusic_Sample_Pointer
+        ldy     HandyMusic_Disable_Samples      ; muted?
+        bne     @done
+        tay
+        lda     HandyMusic_Reg_Len              ; empty buffer?
+        ora     HandyMusic_Reg_Len + 1
+        beq     @done
+        sei                                     ; HandyMusic_PlayPCM ends with cli
+        sty     HandyMusic_Sample_Pointer
         stx     HandyMusic_Sample_Pointer + 1
+        lda     HandyMusic_Reg_Len
+        sta     HandyMusic_Sample_LenLo
+        lda     HandyMusic_Reg_Len + 1
+        sta     HandyMusic_Sample_LenHi
         jmp     HandyMusic_PlayPCM
+@done:  rts
 
 ; void __fastcall__ handymusic_register_pcm (unsigned char num,
 ;                                            const unsigned char *buf,
@@ -376,6 +391,7 @@ handymusic_pcm_irq:
 ;   timer-3 8 kHz IRQ.  Captures channel 0 from the music      *
 ;   engine; the IRQ hands it back when the buffer ends.        *
 ;   No-op if PCM is muted or the length is zero.  (design §4.4) *
+;   Set the pointer and length with interrupts off.            *
 ;****************************************************************
 HandyMusic_PlayPCM:
         sei
