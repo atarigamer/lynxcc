@@ -871,11 +871,13 @@ row.
   with `op` immediate, zero page or absolute becomes `ldy op / jsr mula0y`
   (`jsr mulaxy` for an int left operand). The new runtime entry points
   (`runtime/rt/mula0y.s`, `mulaxy.s`) set up `ptr1`/`ptr4` and jump into
-  the existing loops of `mul8.s` (`mul8x8`, `mul8x16a`, now exported), so
+  the existing code of `mul8.s` (`mul8x8`, `mul8x16a`, now exported), so
   the result is the same; only the stack traffic goes: about 90 cycles a
   call (arraysum: 100 calls of `mulaxy`, −9113 cycles) and 1–3 bytes a
   site. The low 16 bits of a product do not depend on
   signedness, so the signed and unsigned helpers are treated alike.
+  `mul8x8` is unrolled since 2026-12-24: 53 bytes more in programs that link
+  `mul8.s`, 5 of about 19 cycles less for each of the 8 bits (fixmul −7.2%).
 - **OptAddrReuse** (group 7, before OptMulByte): an element address
   computed into `ptr1` — index loads, the multiply (the form above or
   `mulaxN`, N = 3, 5, 6, 7, 9, 10), `clc / adc #<(sym) / sta ptr1 / txa /
