@@ -37,7 +37,7 @@ static const unsigned char a_scale[4]  = { 166, 166, 172, 230 };
 static const unsigned char a_score[4]  = { 10, 15, 30, 250 };
 
 static unsigned char* const it_frame[9] = {
-    0, it_soup, it_med, it_ammo, it_key, it_smg, it_thur, it_relic, it_halo
+    0, 0, 0, 0, it_key, it_smg, it_thur, it_relic, 0     /* 0: read from the cart */
 };
 static unsigned char* const fx_frame[5] = { fx_orb, fx_orb, fx_boom1, fx_puff, fx_gib };
 static const unsigned char fx_life[5] = { 200, 200, 18, 8, 50 };
@@ -112,7 +112,7 @@ void __fastcall__ hit_thing (unsigned char s, unsigned char dmg)
         if (dmg > 45) {
             th_type[s] = 0;
             gibs (s);
-            say ("ASHES TO ASHES");
+            say (HUE_ORANGE, "ASHES TO ASHES");
         }
         return;
     }
@@ -350,13 +350,17 @@ static const char* const it_name[9] = {
     "THE THURIBLE", "A RELIC BELL", "DIVINITY"
 };
 
+static const unsigned char it_hue[9] = {
+    0, HUE_GREEN, HUE_GREEN, HUE_CYAN, HUE_GOLD, HUE_CYAN, HUE_CYAN, HUE_GOLD, HUE_GOLD
+};
+
 static void take (void)
 {
     n = nearby[t];
     i = th_type[n];
     if (i == 0 || i >= T_FIRE || !within (n)) return;
     if ((unsigned char)((unsigned char)(pz >> 6) - th_z[n] + 20) > 44) return;
-    say (it_name[i]);
+    say (it_hue[i], it_name[i]);
     v = STATE.health;
     switch (i) {
         case T_SOUP:
@@ -466,6 +470,8 @@ void things_draw (void)
         if (t < T_ACOLYTE) {
             if (t < T_FIRE) {
                 um_tframe = it_frame[t];
+                if (!um_tframe) um_tframe = frame (t == T_HALO ? B_ITEM + 3 : t + (B_ITEM - 1));
+                if (!um_tframe) continue;
                 if (t >= T_RELIC) um_tz += 5 + (um_sin ((vbl << 1) + (i << 5)) >> 7);
             } else if (t == T_FIRE) {
                 um_tframe = dc_fire1;

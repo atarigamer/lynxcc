@@ -150,7 +150,7 @@ void __fastcall__ player_move (unsigned joy)
             if (t >= SEC_DOOR && t <= SEC_SECRET) {
                 if (t == SEC_LOCKED && !haskey) {
                     if (!refuse) {
-                        say ("IT WANTS THE FORK");
+                        say (HUE_ORANGE, "IT WANTS THE FORK");
                         au_sfx (SFX_REFUSE);
                         refuse = 90;
                     }
@@ -203,7 +203,7 @@ void __fastcall__ player_move (unsigned joy)
         } else if (t == SEC_TRIGGER) {
             sectype[s] = 0;
             trig = secarg[s];
-            say ("SOMETHING STIRS");
+            say (HUE_ORANGE, "SOMETHING STIRS");
             au_sfx (SFX_SIGHT);
             noise = 90;
         }
@@ -299,7 +299,7 @@ static void __fastcall__ open_door (unsigned char s)
                 if (sectype[s] == SEC_SECRET) {
                     sectype[s] = SEC_DOOR;
                     ++STATE.secrets;
-                    say ("A HIDDEN WAY");
+                    say (HUE_VIOLET, "A HIDDEN WAY");
                 }
                 au_sfx (SFX_DOOR);
             }

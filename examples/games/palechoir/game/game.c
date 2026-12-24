@@ -31,6 +31,7 @@ unsigned char           flash_red, flash_gold, god;
 static unsigned         seed = 0xACE1;
 static const char*      msg;
 unsigned char           msgtm;
+static unsigned char    msghue;
 unsigned char           lowdet;
 static unsigned char    calm;
 unsigned                ticks;          /* frames of play, for the clock */
@@ -42,8 +43,9 @@ unsigned char rnd (void)
     return (unsigned char)seed ^ (unsigned char)(seed >> 8);
 }
 
-void __fastcall__ say (const char* text)
+void __fastcall__ say (unsigned char hue, const char* text)
 {
+    msghue = hue;
     msg = text;
     msgtm = 100;
 }
@@ -138,7 +140,7 @@ static void hud_numbers (void)
 
 /* ---- the palette: greys, and what colours them ---------------------------- */
 
-static unsigned short pal[16];
+unsigned short pal[16];
 static unsigned char  shown_tint = 255;
 
 /* Move the grey ramp towards a tint; amount 0-8 */
@@ -182,7 +184,7 @@ void __fastcall__ tint (unsigned char kind, unsigned char amount)
         pal[k] = ((unsigned)g << 8) | (b << 4) | r;
         part += a;
     }
-    gfx_setpalette16 (pal);
+    if (!ras_on) gfx_setpalette16 (pal);        /* else raster.s does it, on its row */
 }
 
 static void colours (void)
@@ -261,6 +263,7 @@ extern unsigned char _OVL_START__[], _OVL_SIZE__[];     /* from exe.cfg */
 static void overlay (void)
 {
     while (gfx_busy ()) ;
+    ras_off ();
     cart_open (FILE_OVERLAY);
     cart_read (_OVL_START__, (unsigned)_OVL_SIZE__);
 }
@@ -298,7 +301,7 @@ static unsigned char play (void)
     gfx_clear ();
     engine ();
     um_setsky (lev.sky);
-    say (lev.name);
+    say (HUE_VIOLET, lev.name);
     au_song (lev.song);
     last = vbl;
     prev = 0xFFFF;
@@ -370,7 +373,9 @@ static unsigned char play (void)
         while (gfx_busy ()) ;
         um_draw (top);
         hud_numbers ();
+        k = 0;                          /* pain and death colour everything instead */
         if (msgtm) {
+            if (!over && !flash_red) k = msghue;
             gfx_sprite (&strip);
             text_x = 4;
             text_y = 2;
@@ -378,6 +383,7 @@ static unsigned char play (void)
             text (msg);
             msgtm = msgtm > dt ? msgtm - dt : 0;
         }
+        ras_hue (k);
         gfx_updatedisplay ();
     }
 }

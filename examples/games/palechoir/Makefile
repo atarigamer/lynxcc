@@ -37,7 +37,7 @@ CFLAGS  = -Ors --codesize 100 -T -g
 TARGET = palechoir.lnx
 
 ENGINE = engine/umbra.o engine/umbra_c.o
-GAME   = game/game.o game/player.o game/things.o game/overlay.o game/text.o game/assets.o game/fast.o game/stream.o game/audio.o game/chain.o
+GAME   = game/game.o game/player.o game/things.o game/overlay.o game/text.o game/assets.o game/fast.o game/stream.o game/raster.o game/audio.o game/chain.o
 FRONT  = game/front.o game/text.o game/audio.o game/chain.o
 FILES  = $(wildcard gen/*.bin)
 

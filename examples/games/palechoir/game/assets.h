@@ -11,14 +11,10 @@
 #ifndef ASSETS_H
 #define ASSETS_H
 
-extern unsigned char it_soup[];
-extern unsigned char it_med[];
-extern unsigned char it_ammo[];
 extern unsigned char it_key[];
 extern unsigned char it_smg[];
 extern unsigned char it_thur[];
 extern unsigned char it_relic[];
-extern unsigned char it_halo[];
 extern unsigned char dc_fire1[];
 extern unsigned char dc_barrel[];
 extern unsigned char fx_boom1[];
@@ -38,7 +34,8 @@ extern unsigned char ov_it_relic[];
 #define B_ACTOR           0
 #define B_GUN             88
 #define B_FACE            94
-#define B_TEX             102
+#define B_ITEM            102
+#define B_TEX             106
 #define NFRAME            22
 #define F_AIM             15
 #define F_DEAD            21

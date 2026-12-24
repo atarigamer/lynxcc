@@ -106,9 +106,9 @@ overwrite the game's overlay with an empty one.
 
 ### Artwork streamed from the cart
 
-Enemy frames, wall textures, weapons in the hand and faces stay on the cart until
+Enemy frames, wall textures, some items, weapons in the hand and faces stay on the cart until
 they are first seen (`game/stream.s`). Memory holds 21-23 cache cells of 552
-bytes, against 124 objects in the bank, so a level may use every kind of enemy
+bytes, against 128 objects in the bank, so a level may use every kind of enemy
 and 16 wall textures.
 
 - *The bank* (`gen/bank.bin`) starts on a cart block, and no object crosses a
@@ -146,6 +146,25 @@ any distance. Secret doors look like the wall around them.
 
 The screen uses 16 greys. Effects replace the palette: red when hurt, orange near
 explosions, gold while invulnerable, and at last a full-colour morning.
+
+### Three palettes on one screen
+
+While a message shows, its line and the status bar take a colour of their own:
+green for health, cyan for arms, gold for the key, relics and divinity, orange for
+warnings, violet for places. `game/raster.s` changes the palette during the
+picture:
+
+| When | Rows | Palette |
+|---|---|---|
+| vertical blank | 0-8 | pens 1 and 15 only: strip and letters |
+| row 8 | 9-83 | the view, with whatever tint it has |
+| row 84 | 84-101 | the grey ramp in the message's hue |
+
+Timer 1 runs once for each change and calls a little early; the handler then waits
+for `TIM2CNT`, which shows 101 on row 0. The changes start on rows of one tone, so
+the row they take is not noticed. It costs nothing while no message shows. Being
+hurt and dying still colour the whole screen. `ras_off` must run before other
+screens (map, pause) appear; `overlay` in `game.c` does that.
 
 ## 6. Testing
 
