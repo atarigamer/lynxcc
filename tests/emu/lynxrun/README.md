@@ -14,12 +14,14 @@ Runs a `.lnx` file without a window, sound card or BIOS, for the tests in
 `tests/hardware`. `lynxrun.cpp` is a small main program around the core of
 [GearLynx](https://github.com/drhelius/Gearlynx).
 
+`make tests` builds it when needed. By hand:
+
 ```bash
 make -C tests/emu/lynxrun        # needs git, a C++ compiler and bin/ca65, bin/ld65
 ```
 
-The Makefile downloads GearLynx at a pinned commit into `gearlynx-src/`. That code
-is GPL-3.0: like the program made from it, it is ignored by git, never committed
+The Makefile downloads GearLynx at a pinned commit into `gearlynx-src-<commit>/`.
+That code is GPL-3.0: like the program made from it, it is ignored by git, never committed
 and not part of any SDK release. To use another version change `VERSION` and
 `COMMIT` together, then check the examples (`tests/golden/lynxrun.txt`).
 

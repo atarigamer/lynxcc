@@ -23,8 +23,8 @@
 #   5. bench/       code-quality benchmarks on sim65: cycles + bytes per
 #                   program, checksums pinned against the committed baseline.
 #   6. hardware/    programs that use the Lynx hardware and all examples on
-#                   lynxrun, a command line Lynx. SKIPS when it is not built
-#                   (make -C tests/emu/lynxrun, which downloads GearLynx).
+#                   lynxrun, a command line Lynx. Built here; the first run
+#                   downloads the GearLynx sources. SKIPS without network.
 #   7. integration/ boot the built examples on headless GearLynx and diff a
 #                   screenshot against tests/golden/. SKIPS itself (still exit 0)
 #                   when the emulator or BIOS is absent, so CI without GearLynx
@@ -93,13 +93,17 @@ echo
 echo "== hardware =="
 # Programs that use the cartridge, EEPROM, ComLynx, sound, math and sprite
 # hardware, and the screens of all examples, on lynxrun (tests/emu/lynxrun).
-# It is made from downloaded GearLynx sources, so it is only used, and brought
-# up to date, once `make -C tests/emu/lynxrun` was run by hand.
-if [ -x "$HERE/emu/lynxrun/lynxrun" ]; then
-    make -s -C "$HERE/emu/lynxrun"
+# The first run downloads the GearLynx sources and compiles them. Only a failed
+# download skips these tests: an error in the build is an error of the test run.
+if [ ! -x "$HERE/../bin/ca65" ] || [ ! -x "$HERE/../bin/ld65" ]; then
+    echo "SKIP: toolchain not built"
+elif make -s -C "$HERE/emu/lynxrun" fetch; then
+    make -s -j"$(getconf _NPROCESSORS_ONLN)" -C "$HERE/emu/lynxrun"
+    python3 "$HERE/hardware/hardware_check.py"
+    python3 "$HERE/hardware/examples_check.py"
+else
+    echo "SKIP: the GearLynx sources for tests/emu/lynxrun could not be downloaded"
 fi
-python3 "$HERE/hardware/hardware_check.py"
-python3 "$HERE/hardware/examples_check.py"
 
 echo
 echo "== integration =="

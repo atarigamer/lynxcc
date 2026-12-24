@@ -5,7 +5,8 @@
 VERSION  = 1.2.42
 COMMIT   = 80199fadeef8be313b898afd8c477365e5e6a169
 URL      = https://github.com/drhelius/Gearlynx
-SRC     ?= gearlynx-src
+# Another COMMIT goes to another directory, and everything is compiled again
+SRC      = gearlynx-src-$(COMMIT)
 CXXFLAGS ?= -O2
 DEPS     = $(SRC)/platforms/shared/dependencies
 CORE     = audio bus eeprom el_cheapo_sd game_drive gearlynx_core input \
@@ -21,22 +22,31 @@ all: lynxrun boot.rom
 lynxrun: $(OBJS)
 	$(CXX) $(CXXFLAGS) -pthread -o $@ $(OBJS)
 
-obj/lynxrun.o: lynxrun.cpp $(SRC)/src/gearlynx.h
+obj/lynxrun.o: lynxrun.cpp $(SRC)/checked
 	@mkdir -p obj
 	$(CXX) $(FLAGS) $(CXXFLAGS) -pthread -c -o $@ $<
 
-obj/miniz.o: $(SRC)/src/gearlynx.h
+obj/miniz.o: $(SRC)/checked
 	@mkdir -p obj
 	$(CC) -w -O2 -I$(DEPS)/miniz -c -o $@ $(DEPS)/miniz/miniz.c
 
-$(CORE:%=obj/%.o): obj/%.o: $(SRC)/src/gearlynx.h
+$(CORE:%=obj/%.o): obj/%.o: $(SRC)/checked
 	@mkdir -p obj
 	$(CXX) $(FLAGS) $(CXXFLAGS) -c -o $@ $(SRC)/src/$*.cpp
 
-$(SRC)/src/gearlynx.h:
-	rm -rf $(SRC)
-	git -c advice.detachedHead=false clone -q --depth 1 --branch $(VERSION) $(URL) $(SRC)
-	test "$$(git -C $(SRC) rev-parse HEAD)" = $(COMMIT)
+# Only downloads, so that tests/run.sh can tell a missing network from an error.
+# git removes what it has written when a clone fails.
+fetch:
+	@test -d $(SRC) || { echo "lynxrun: downloading GearLynx $(VERSION)" && \
+	    GIT_TERMINAL_PROMPT=0 git -c advice.detachedHead=false \
+	        -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 \
+	        clone -q --depth 1 --branch $(VERSION) $(URL) $(SRC); }
+
+$(SRC)/checked:
+	@$(MAKE) -s fetch
+	@test "$$(git -C $(SRC) rev-parse HEAD)" = $(COMMIT) || \
+	    { echo "lynxrun: GearLynx $(VERSION) is not commit $(COMMIT)"; exit 1; }
+	@touch $@
 
 boot.rom: boot.s boot.cfg $(BIN65)/ca65 $(BIN65)/ld65
 	$(BIN65)/ca65 -o boot.o boot.s
@@ -48,5 +58,5 @@ clean:
 distclean: clean
 	rm -rf $(SRC)
 
-.PHONY: all clean distclean
-.SECONDARY: $(SRC)/src/gearlynx.h
+.PHONY: all fetch clean distclean
+.SECONDARY: $(SRC)/checked
