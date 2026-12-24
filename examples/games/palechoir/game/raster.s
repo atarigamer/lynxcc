@@ -14,8 +14,9 @@
 ; void ras_show (void);    the bar's palette for the whole screen (after ras_off)
 ;
 ; The palette is changed two or three times a picture: at the vertical blank for
-; the message line (rows 0-8, of which only pens 1 and 15 matter), on row 8 for
-; the view, and on row 84, the edge of the status bar. Without a message the view
+; the message line (rows 0-7, of which only pens 1 and 15 matter), on row 8 for
+; the view, and on row 84 for the status bar. Rows 8-9 and 84-85 are black in
+; every palette, because the change takes most of a row and would show on it. Without a message the view
 ; follows at the blank already. Timer 1 calls a little early, and the vertical
 ; timer then tells the row: it shows 104 when the blank starts and 101 on row 0.
 ; All 32 registers take less than one row to write.

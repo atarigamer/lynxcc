@@ -64,7 +64,7 @@ static u8 cart_read (void)
 /* ---- timers -------------------------------------------------------- */
 static int presc[16];
 static FILE *wav; static u32 wavn; static int wavacc; static int32_t wavsum;
-static u8 rowpal[102][32];              /* palette at the middle of each row */
+static u8 rowpal[102][16][32];          /* palette along each row, for 16 parts of it */
 static void tick_timer (int t);
 static void borrow_out (int t)
 {
@@ -109,7 +109,7 @@ static void one_us (void)
 {
     int t;
     us++;
-    if (mikey[2] == mikey[0] / 2 && mikey[0x0A] <= 101) memcpy (rowpal[101 - mikey[0x0A]], mikey + 0xA0, 32);
+    if (mikey[0x0A] <= 101 && mikey[2] % 10 == 5 && mikey[2] < 160) memcpy (rowpal[101 - mikey[0x0A]][15 - mikey[2] / 10], mikey + 0xA0, 32);
     for (t = 0; t < 12; t++) {
         int c = t < 8 ? mikey[t * 4 + 1] : mikey[0x20 + (t - 8) * 8 + 5];
         if (!(c & 8) || (c & 7) == 7) continue;
@@ -521,7 +521,7 @@ static void shot (const char *fn, int s)
     for (y = 0; y < h; y++) { r[y * rl] = 0; for (x = 0; x < w; x++) {
         int px = x / s, v = ram[(u16)(dispadr + (y / s) * 80 + px / 2)]; u8 *o = r + y * rl + 1 + x * 3;
         v = px & 1 ? v & 15 : v >> 4;
-        { u8 *q = rowpal[y / s]; o[0] = (q[16 + v] & 15) * 17; o[1] = (q[v] & 15) * 17; o[2] = (q[16 + v] >> 4) * 17; } } }
+        { u8 *q = rowpal[y / s][px / 10]; o[0] = (q[16 + v] & 15) * 17; o[1] = (q[v] & 15) * 17; o[2] = (q[16 + v] >> 4) * 17; } } }
     z[k++] = 0x78; z[k++] = 1;
     for (i = 0; i < raw;) { u32 n = raw - i > 65000 ? 65000 : raw - i; z[k++] = i + n == raw; z[k++] = n; z[k++] = n >> 8; z[k++] = ~n; z[k++] = (~n) >> 8; memcpy (z + k, r + i, n); k += n; i += n; }
     for (i = 0; i < raw; i++) { a = (a + r[i]) % 65521; b = (b + a) % 65521; }

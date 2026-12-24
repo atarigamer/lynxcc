@@ -89,12 +89,13 @@ SCB_REHV_PAL hud[O_COUNT] = {
     SPR (&hud[O_GUN],   ov_wp_flash,    66,  28, 0x0100, 0x0100, PENS),
     SPR (&hud[O_AIM],   gun_buf,        66,  50, 0x0100, 0x0100, PENS),
     SPR (&hud[O_EDGE],  dot,            80,  42, 0x0100, 0x0100, { 0x0C }),
-    SPR (&hud[O_BAR],   dot,            0,   84, 0xA000, 0x0100, { 0x03 }),
-    SPR (&hud[O_WELL1], dot,            0,   85, 0xA000, 0x1100, { 0x02 }),
+    /* pen 0 shows only in a background sprite */
+    { BPP_4 | TYPE_BACKNONCOLL, PACKED | REHV, NO_COLLIDE, (char*)&hud[O_BAR], dot, 0, 84, 0xA000, 0x0200, { 0x00 } },
+    SPR (&hud[O_WELL1], dot,            0,   86, 0xA000, 0x1000, { 0x02 }),
     SPR (&hud[O_WELL2], dot,            24,  87, 0x2100, 0x0D00, { 0x01 }),
     SPR (&hud[O_WELL3], dot,            66,  87, 0x3400, 0x0D00, { 0x01 }),
     SPR (&hud[O_FACE],  dot,            122, 87, 0x2400, 0x0D00, { 0x01 }),
-    SPR (&hud[O_WICON], face_buf,       4,   85, 0x0100, 0x0100, PENS),
+    SPR (&hud[O_WICON], face_buf,       4,   86, 0x0100, 0x0100, PENS),
     { BPP_3 | TYPE_NORMAL, PACKED | REHV, NO_COLLIDE, (char*)&hud[O_KEY], 0,
       70, 88, 0x0100, 0x0100, STEEL },
     SPR (&hud[O_RELIC], ov_it_key,      109, 87, 0x00A0, 0x00A0, GOLDKEY),
@@ -243,8 +244,12 @@ unsigned char seen[128];                /* bit per map cell; under the CPU stack
 #pragma bss-name (pop)
 
 /* The dark strip behind a message */
+/* ... and the black gap below it, in which the palette changes (raster.s) */
+static SCB_REHV_PAL gap = {
+    BPP_4 | TYPE_BACKNONCOLL, PACKED | REHV, NO_COLLIDE, 0, dot, 0, 8, 0xA000, 0x0200, { 0x00 }
+};
 static SCB_REHV_PAL strip = {
-    BPP_4 | TYPE_NORMAL, PACKED | REHV, NO_COLLIDE, 0, dot, 0, 0, 0xA000, 0x0900, { 0x01 }
+    BPP_4 | TYPE_NORMAL, PACKED | REHV, NO_COLLIDE, (char*)&gap, dot, 0, 0, 0xA000, 0x0800, { 0x01 }
 };
 
 static void __fastcall__ see (unsigned cell)
