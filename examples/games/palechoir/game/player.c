@@ -362,7 +362,8 @@ void movers (void)
                 um_secc[s] = h;
             }
         } else if (t == SEC_LIFT) {
-            h = lastsec == s && (unsigned char)(pz >> 6) == um_secf[s];
+            /* on board; a foot may still be on ground a little higher */
+            h = lastsec == s && (unsigned char)((unsigned char)(pz >> 6) - um_secf[s]) < 4;
             if (mv_st[k] == 0) {                /* at home; leaves half a second after boarding */
                 if (!h) mv_tm[k] = 30;
                 else if (mv_tm[k] > dt) mv_tm[k] -= dt;
