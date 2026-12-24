@@ -125,15 +125,18 @@ extern unsigned char    text_x __zeropage, text_y __zeropage, text_pen __zeropag
 void __fastcall__ text (const char* s);
 void __fastcall__ number (unsigned char n);     /* three digits, larger */
 
-/* raster.s: message line and status bar in a colour of their own */
+/* raster.s: palettes of their own for the message line and the status bar */
+#define HUE_GREY        0
 #define HUE_GREEN       1               /* health */
 #define HUE_CYAN        2               /* weapons, ammunition */
 #define HUE_GOLD        3               /* key, relics, divinity */
 #define HUE_ORANGE      4               /* warnings, and worse */
 #define HUE_VIOLET      5               /* places */
-extern unsigned char    ras_on;
-void __fastcall__ ras_hue (unsigned char hue);
+#define HUE_RED         6               /* pain */
+extern unsigned char    ras_on, ras_msg, ras_life;
+void __fastcall__ ras_bar (unsigned char hue);
 void ras_off (void);
+void ras_show (void);
 
 /* stream.s: artwork read from the cart during play. Objects are in assets.h. */
 extern unsigned char    st_tex[16];

@@ -283,7 +283,7 @@ unsigned char ov_continue (void)            /* 0 = back to the title */
         text (">");
         gfx_updatedisplay ();
         while (gfx_busy ()) ;
-        tint (TINT_GREY, 0);
+        ras_show ();                            /* the face has the colours of the bar */
         now = joy_read ();
         hit = now & ~prev;
         prev = now;

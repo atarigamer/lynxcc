@@ -40,7 +40,7 @@ extern unsigned char ov_it_relic[];
 #define F_AIM             15
 #define F_DEAD            21
 #define GUN_MAX           454
-#define FACE_MAX          146
+#define FACE_MAX          136
 #define GUN1_H            46
 #define GUN2_H            48
 #define GUN3_H            50

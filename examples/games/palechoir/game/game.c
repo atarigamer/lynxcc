@@ -53,7 +53,10 @@ void __fastcall__ say (unsigned char hue, const char* text)
 /* ---- status bar and weapon ------------------------------------------------- */
 
 #define PENS    { 0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF }
-#define PENS3   { 0x02, 0x46, 0x8A, 0xCF }
+/* The status bar has its own palette, see raster.s */
+#define STEEL   { 0x04, 0xCC, 0xDD, 0xFF }
+#define GOLD    { 0x00, 0x00, 0x00, 0x00, 0x00, 0x0A, 0xEE, 0xFF }
+#define GOLDKEY { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xAE, 0xEF }
 #define SPR(next, img, x, y, w, h, first) \
     { BPP_4 | TYPE_NORMAL, PACKED | REHV, NO_COLLIDE, (char*)(next), (unsigned char*)(img), \
       x, y, w, h, first }
@@ -72,16 +75,16 @@ SCB_REHV_PAL hud[O_COUNT] = {
     SPR (&hud[O_GUN],   ov_wp_flash,    66,  28, 0x0100, 0x0100, PENS),
     SPR (&hud[O_AIM],   gun_buf,        66,  50, 0x0100, 0x0100, PENS),
     SPR (&hud[O_EDGE],  dot,            80,  42, 0x0100, 0x0100, { 0x0C }),
-    SPR (&hud[O_BAR],   dot,            0,   84, 0xA000, 0x0100, { 0x09 }),
-    SPR (&hud[O_WELL1], dot,            0,   85, 0xA000, 0x1100, { 0x03 }),
+    SPR (&hud[O_BAR],   dot,            0,   84, 0xA000, 0x0100, { 0x03 }),
+    SPR (&hud[O_WELL1], dot,            0,   85, 0xA000, 0x1100, { 0x02 }),
     SPR (&hud[O_WELL2], dot,            24,  87, 0x2100, 0x0D00, { 0x01 }),
     SPR (&hud[O_WELL3], dot,            66,  87, 0x3400, 0x0D00, { 0x01 }),
     SPR (&hud[O_FACE],  dot,            122, 87, 0x2400, 0x0D00, { 0x01 }),
     SPR (&hud[O_WICON], face_buf,       4,   85, 0x0100, 0x0100, PENS),
     { BPP_3 | TYPE_NORMAL, PACKED | REHV, NO_COLLIDE, (char*)&hud[O_KEY], 0,
-      70, 88, 0x0100, 0x0100, PENS3 },
-    SPR (&hud[O_RELIC], ov_it_key,      106, 87, 0x00A0, 0x00A0, PENS),
-    SPR (0,             ov_it_relic,    125, 88, 0x00B0, 0x00B0, PENS)
+      70, 88, 0x0100, 0x0100, STEEL },
+    SPR (&hud[O_RELIC], ov_it_key,      109, 87, 0x00A0, 0x00A0, GOLDKEY),
+    SPR (0,             ov_it_relic,    125, 88, 0x00B0, 0x00B0, GOLD)
 };
 
 static const unsigned char gunx[3]   = { 80 - 8, 80 - 17, 80 - 21 };
@@ -107,6 +110,8 @@ static void* hud_update (void)
     w = STATE.weapon;
     hud[O_WICON].data = (unsigned char*)(w == 2 ? it_thur : it_smg) + 4;
     hud[O_WICON].hsize = w == 1 ? 0x0100 : w ? 0x00B0 : 0x0090;
+    hud[O_WICON].penpal[1] = w == 2 ? 0xAA : 0xCC;          /* brass or steel */
+    hud[O_WICON].penpal[2] = w == 2 ? 0xEE : 0xDD;
     hud[O_KEY].sprctl1 = haskey ? PACKED | REHV : PACKED | REHV | SKIP;
     hud[O_AIM].sprctl1 = over ? LITERAL | REHV | SKIP : LITERAL | REHV;
     sway = um_sin (bobs >> 1) >> 6;
@@ -132,9 +137,11 @@ static void __fastcall__ figure (unsigned char x, unsigned char n)
 static void hud_numbers (void)
 {
     text_y = 90;
-    text_pen = 14;
+    text_pen = 9;
     figure (26, STATE.health);
-    if (STATE.weapon == 2) figure (90, STATE.rockets);
+    text_pen = 13;
+    if (STATE.weapon == 2) figure (80, STATE.rockets);
+    text_pen = 14;
     figure (128, STATE.relics);
 }
 
@@ -373,9 +380,11 @@ static unsigned char play (void)
         while (gfx_busy ()) ;
         um_draw (top);
         hud_numbers ();
-        k = 0;                          /* pain and death colour everything instead */
+        ras_msg = 0;
+        k = god ? HUE_GOLD : HUE_GREY;
         if (msgtm) {
-            if (!over && !flash_red) k = msghue;
+            ras_msg = !over;
+            k = msghue;
             gfx_sprite (&strip);
             text_x = 4;
             text_y = 2;
@@ -383,7 +392,9 @@ static unsigned char play (void)
             text (msg);
             msgtm = msgtm > dt ? msgtm - dt : 0;
         }
-        ras_hue (k);
+        if (flash_red || over == OVER_DEAD) k = HUE_RED;
+        ras_life = STATE.health < 25 ? 2 : STATE.health < 50;
+        ras_bar (k);
         gfx_updatedisplay ();
     }
 }
@@ -413,5 +424,6 @@ void main (void)
     }
     STATE.mode = r == OVER_DONE ? MODE_DONE : MODE_QUIT;
     au_song (0);
+    ras_off ();
     cart_exec (FILE_FRONT);
 }

@@ -83,7 +83,7 @@ static double pd (const Prim *p, V q)
     }
     return 1;
 }
-static int hitp;
+static int hitp, seen;    /* nearest part to a point; part a ray met */
 static double field (V q)
 {
     double d = 1e9, bd = 1e9; int i;
@@ -105,7 +105,7 @@ static int trace (double x, double y, double *lum, int *glow)
         double s = persp ? (persp - z) / persp : 1; V q = v3 (x * s, y * s, z); double d = field (q);
         if (d < 0.002) {
             double e = 0.004, a, dif, rim, ao, sh; V n, L = norm (LIGHT); int m; Prim *p;
-            field (q); m = hitp; p = &P[m];
+            field (q); seen = m = hitp; p = &P[m];
             n = norm (v3 (field (add (q, v3 (e, 0, 0))) - field (sub (q, v3 (e, 0, 0))), field (add (q, v3 (0, e, 0))) - field (sub (q, v3 (0, e, 0))), field (add (q, v3 (0, 0, e))) - field (sub (q, v3 (0, 0, e)))));
             dif = fmax (0, dot (n, L)); rim = pow (1 - fmax (0, n.z), 3) * 0.25;
             ao = clamp (field (add (q, mul (n, 0.09))) / 0.09, 0.15, 1);
@@ -386,6 +386,31 @@ static void weapons (void)
     figure ("wp_flash", 0, 28, 28, 0.60, 0.60);
     persp = 0; GAIN = 1;
 }
+/* The face on the status bar has real colours: the values are pens of raster.s.
+** The parts of face () in order: neck, coat, head, hair, nose, eye, patch, strap,
+** mouth, blood. */
+static void portrait (const char *n, int god)
+{
+    enum { W = 18, S = 5 }; unsigned char o[W * W]; int x, y, i, j;
+    static const char part[] = "scshseeemb";
+    for (y = 0; y < W; y++) for (x = 0; x < W; x++) {
+        int cnt[10] = { 0 }, in = 0, m = 0; double sum[10] = { 0 }, l;
+        for (j = 0; j < S; j++) for (i = 0; i < S; i++) { double v; int gl;
+            if (trace (((x + (i + 0.5) / S) / W - 0.5) * 0.66, (1 - (y + (j + 0.5) / S) / W) * 0.70, &v, &gl)) { int k = seen > 9 ? 9 : seen; in++; cnt[k]++; sum[k] += v / P[seen].alb; } }
+        if (in * 2 < S * S) { o[y * W + x] = 255; continue; }
+        for (i = 1; i < 10; i++) if (cnt[i] * (i > 3 && i != 4 ? 2 : 1) > cnt[m] * (m > 3 && m != 4 ? 2 : 1)) m = i;    /* small parts count double */
+        l = sum[m] / cnt[m];
+        switch (part[m]) {
+            case 's': o[y * W + x] = l < 0.30 ? 5 : l < 0.62 ? 6 : l < 0.95 ? 7 : 8; break;
+            case 'h': o[y * W + x] = l < 0.45 ? 4 : 10; break;
+            case 'c': o[y * W + x] = l < 0.45 ? 4 : 12; break;
+            case 'e': o[y * W + x] = god && m < 7 ? 15 : 4; break;
+            case 'm': o[y * W + x] = 11; break;
+            default:  o[y * W + x] = 11;
+        }
+    }
+    pgm (n, o, W, W);
+}
 /* the player: Sister-Captain, short hair, scar, eyepatch */
 static void face (const char *n, int hurt, double look, int god, int blood)
 {
@@ -399,7 +424,7 @@ static void face (const char *n, int hurt, double look, int god, int blood)
     ell (v3 (look * 0.08, 0.37, 0.205), v3 (hurt ? 0.07 : 0.075, hurt ? 0.045 : 0.014, 0.03), 0.10)->sm = 0;
     if (hurt || blood) { cap (v3 (-0.17, 0.52, 0.19), v3 (-0.11, 0.34, 0.20), 0.016, 0.022, 0.15)->sm = 0; cap (v3 (-0.02, 0.72, 0.21), v3 (-0.05, 0.62, 0.22), 0.016, 0.01, 0.15)->sm = 0; }
     { int i; for (i = 0; i < np; i++) { P[i].a.y -= 0.17; if (P[i].k == CAP) P[i].b.y -= 0.17; } }
-    GAIN = 1.12; figure (n, 0, 18, 18, 0.66, 0.70); GAIN = 1; noisy = 0.10;
+    portrait (n, god); noisy = 0.10;
 }
 
 /* ---- wall textures: height maps, lit from the upper left ------------ */

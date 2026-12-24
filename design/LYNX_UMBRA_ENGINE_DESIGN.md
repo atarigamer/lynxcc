@@ -149,22 +149,27 @@ explosions, gold while invulnerable, and at last a full-colour morning.
 
 ### Three palettes on one screen
 
-While a message shows, its line and the status bar take a colour of their own:
-green for health, cyan for arms, gold for the key, relics and divinity, orange for
-warnings, violet for places. `game/raster.s` changes the palette during the
-picture:
+The status bar has 16 colours of its own, and so has the line of a message while
+one shows. `game/raster.s` changes the palette during the picture:
 
 | When | Rows | Palette |
 |---|---|---|
-| vertical blank | 0-8 | pens 1 and 15 only: strip and letters |
-| row 8 | 9-83 | the view, with whatever tint it has |
-| row 84 | 84-101 | the grey ramp in the message's hue |
+| vertical blank | 0-8 | with a message: pens 1 and 15 only, strip and letters |
+| row 8, or the blank without a message | 9-83 | the view, with whatever tint it has |
+| row 84 | 84-101 | the status bar |
+
+Pens of the bar: 0 black, 1-3 wells, bar and edge, 4 shadow, 5-8 skin, 9 health
+(green, yellow below 50, red below 25), 10 hair and brass, 11 blood, 12-13 steel,
+14-15 gold. Pens 1-3 follow the hue of a message: green for health, cyan for arms,
+gold for the key, relics and divinity, orange for warnings, violet for places; red
+while she is hurt. The face is the only artwork stored as pens of the bar;
+`portrait` in `tools/render.c` picks them by the part of the head a pixel shows.
 
 Timer 1 runs once for each change and calls a little early; the handler then waits
 for `TIM2CNT`, which shows 101 on row 0. The changes start on rows of one tone, so
-the row they take is not noticed. It costs nothing while no message shows. Being
-hurt and dying still colour the whole screen. `ras_off` must run before other
-screens (map, pause) appear; `overlay` in `game.c` does that.
+the row they take is not noticed. `ras_off` must run before other screens (map,
+pause) appear; `overlay` in `game.c` does that. The continue screen shows the face,
+so it calls `ras_show` to use the bar's palette throughout.
 
 ## 6. Testing
 

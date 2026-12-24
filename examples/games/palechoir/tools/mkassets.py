@@ -99,6 +99,12 @@ def overlay(name):
     return packed([[0 if v == 0 else PEN[v] if v < 8 else v for v in r] for r in rows], 4)
 
 
+def portrait(name):
+    """The face: values are pens of the status bar (raster.s), 255 is clear."""
+    w, h, rows = pgm(name)
+    return packed([[0 if v == 255 else v for v in r] for r in rows], 4)
+
+
 def literal4(rows):
     out = b""
     for r in rows:
@@ -175,6 +181,8 @@ def bank():
                 b = coded(b)
             elif name == "TEX":
                 b = texture(n)
+            elif name == "FACE":
+                b = coded(portrait(n))
             else:
                 b = coded(overlay(n))
             objs.append(b)
@@ -182,7 +190,7 @@ def bank():
     h += "#define NFRAME            %d\n" % len(FRAMES)
     h += "#define F_AIM             %d\n" % FRAMES.index("aim")
     h += "#define F_DEAD            %d\n" % FRAMES.index("dead")
-    h += "#define GUN_MAX           %d\n#define FACE_MAX          %d\n" % (big(GUNS), big(FACES))
+    h += "#define GUN_MAX           %d\n#define FACE_MAX          %d\n" % (big(GUNS), max(len(portrait(n)) for n in FACES))
     for i in range(3):
         h += "#define GUN%d_H            %d\n" % (i + 1, pgm(GUNS[2 * i])[1])
     # no object may cross a block of the cart: first fit, largest first

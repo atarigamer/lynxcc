@@ -4,96 +4,89 @@
 ; Provided under the MIT License; copy it into your own projects freely.
 ; See the LICENSE file in the examples directory.
 ;
-; raster.s - a coloured message line and status bar over a grey view.
+; raster.s - palettes of their own for the message line and the status bar.
 ;
-; void __fastcall__ ras_hue (unsigned char hue);
-;   HUE_ of the next frames, 0 = one palette for the whole screen. Call it just
-;   before gfx_updatedisplay, so that it changes together with the picture.
-; void ras_off (void);     at once: before anything else uses the screen
+; void __fastcall__ ras_bar (unsigned char hue);
+;   HUE_ of the bar's background, and of the message line if ras_msg is set. Call
+;   it for every picture, just before gfx_updatedisplay, so that they change
+;   together. ras_life (0 well, 1 hurt, 2 dying) colours the health.
+; void ras_off (void);     one palette again, at once: before any other screen
+; void ras_show (void);    the bar's palette for the whole screen (after ras_off)
 ;
-; The palette is changed three times a picture: at the vertical blank for the
-; message line (rows 0-8, of which only pens 1 and 15 matter), on row 8 for the
-; view, and on row 84, the edge of the status bar. Timer 1 calls a little early,
-; and the vertical timer then tells the row: it shows 104 when the blank starts
-; and 101 on row 0. All 32 registers take less than one row to write.
+; The palette is changed two or three times a picture: at the vertical blank for
+; the message line (rows 0-8, of which only pens 1 and 15 matter), on row 8 for
+; the view, and on row 84, the edge of the status bar. Without a message the view
+; follows at the blank already. Timer 1 calls a little early, and the vertical
+; timer then tells the row: it shows 104 when the blank starts and 101 on row 0.
+; All 32 registers take less than one row to write.
 
         .include "lynx/lynx.inc"
         .import _pal
-        .export _ras_hue, _ras_off, _ras_on
+        .export _ras_bar, _ras_off, _ras_show, _ras_on, _ras_msg, _ras_life
         .interruptor ras_irq, 9         ; before the music, which takes longer
 
 GREEN   = $FDA0
 BLUERED = $FDB0
 
         .bss
-_ras_on: .res 1                 ; hue shown, 0 = none
-was:    .res 1                  ; the last picture was split
-phase:  .res 1
-hg:     .res 16                 ; the ramp in this hue
-hbr:    .res 16
-acc:    .res 3
+_ras_on:   .res 1               ; the bar has its palette
+_ras_msg:  .res 1               ; a message is showing
+_ras_life: .res 1
+phase:     .res 1
+
+        .data
+; The bar's pens: 0 black, 1 wells, 2 bar, 3 edge (these three in the hue),
+; 4 shadow, 5-8 skin, 9 health, 10 hair and brass, 11 blood, 12-13 steel,
+; 14-15 gold. Entry 0 holds the message line; pen 0 is always black.
+hg:     .byte   $0,$1,$3,$8,$0,$4,$7,$A,$D,$E,$4,$1,$6,$D,$B,$F
+hbr:    .byte   $00,$11,$33,$88,$11,$28,$4B,$7E,$AF,$44,$19,$1E,$93,$F7,$1F,$AF
 
         .rodata
-; red, green, blue as eighths of the grey: green, cyan, gold, orange, violet
-hues:   .byte   3, 8, 3
-        .byte   2, 7, 8
-        .byte   8, 6, 1
-        .byte   8, 4, 1
-        .byte   6, 4, 8
+; message line, wells, bar, edge: green, then blue and red
+bgg:    .byte   $0, $1, $3, $8   ; grey
+        .byte   $8, $2, $4, $C   ; green: health
+        .byte   $6, $1, $3, $9   ; cyan: arms
+        .byte   $5, $1, $3, $9   ; gold: key, relics, divinity
+        .byte   $4, $1, $2, $6   ; orange: warnings
+        .byte   $3, $0, $2, $6   ; violet: places
+        .byte   $0, $0, $0, $2   ; red: pain
+bgbr:   .byte   $00, $11, $33, $88
+        .byte   $22, $00, $11, $44
+        .byte   $81, $20, $41, $C3
+        .byte   $08, $02, $04, $2D
+        .byte   $09, $02, $05, $1E
+        .byte   $85, $21, $53, $D9
+        .byte   $09, $03, $06, $2E
+lifeg:  .byte   $E, $D, $3      ; green, yellow, red
+lifebr: .byte   $44, $1F, $3F
 
         .code
-_ras_hue:
-        cmp     _ras_on
-        beq     @r
-        sta     _ras_on
-        tay
-        beq     @r
-        sta     acc             ; index of the last byte: hue * 3 - 1
+_ras_bar:
         asl     a
-        clc
-        adc     acc
-        tay
-        stz     acc
-        stz     acc+1
-        stz     acc+2
-        ldx     #0
-@l:     lda     acc+1
-        lsr     a
-        lsr     a
-        lsr     a
-        sta     hg,x
-        lda     acc+2           ; blue in the high nibble
         asl     a
-        and     #$F0
-        sta     hbr,x
-        lda     acc
-        lsr     a
-        lsr     a
-        lsr     a
-        ora     hbr,x
-        sta     hbr,x
-        clc
-        lda     acc
-        adc     hues-3,y
-        sta     acc
-        clc
-        lda     acc+1
-        adc     hues-2,y
-        sta     acc+1
-        clc
-        lda     acc+2
-        adc     hues-1,y
-        sta     acc+2
+        tax
+        ldy     #0
+@l:     lda     bgg,x
+        sta     hg,y
+        lda     bgbr,x
+        sta     hbr,y
         inx
-        cpx     #16
+        iny
+        cpy     #4
         bne     @l
-@r:     rts
+        ldx     _ras_life
+        lda     lifeg,x
+        sta     hg+9
+        lda     lifebr,x
+        sta     hbr+9
+        lda     #1
+        sta     _ras_on
+        rts
 
 _ras_off:
         php
         sei
         stz     _ras_on
-        stz     was
         stz     TIM1CTLA
         jsr     view
         plp
@@ -129,16 +122,29 @@ arm:    sta     TIM1BKUP
         sta     TIM1CTLA
         rts
 
+_ras_show:
+bar:    ldx     #15
+@b:     lda     hg,x
+        sta     GREEN,x
+        lda     hbr,x
+        sta     BLUERED,x
+        dex
+        bne     @b
+        stz     GREEN
+        stz     BLUERED
+        rts
+
 ras_irq:
+        lda     _ras_on
+        beq     @x
         lda     INTSET
         and     #VBL_INTERRUPT
         beq     @timer
-        lda     _ras_on
-        beq     @off
-        sta     was
-        lda     hg+7            ; the strip, and white letters
+        lda     _ras_msg
+        beq     @plain
+        lda     hg              ; the strip, and white letters
         sta     GREEN+1
-        lda     hbr+7
+        lda     hbr
         sta     BLUERED+1
         lda     #$FF
         sta     GREEN+15
@@ -146,16 +152,10 @@ ras_irq:
         stz     phase
         lda     #95             ; 1.5 ms: row 8 is 11 rows of 159 us away
         ldx     #4
-        jsr     arm
-        clc
-        rts
-@off:   lda     was
-        beq     @x
-        stz     was
-        jsr     view
-@x:     clc
-        rts
-
+        bra     @arm
+@plain: jsr     view
+        lda     #212            ; 13.6 ms: row 84 is 87 rows away
+        bra     @next
 @timer: lda     INTSET
         and     #TIMER1_INTERRUPT
         beq     @x
@@ -164,21 +164,16 @@ ras_irq:
         ldy     #101-8
         jsr     row
         jsr     view
-        inc     phase
-        lda     #183            ; 11.7 ms of 12.1
+        lda     #183            ; 11.8 ms of 12.1
+@next:  ldx     #1
+        stx     phase
         ldx     #6
-        jsr     arm
-        clc
+@arm:   jsr     arm
+@x:     clc
         rts
 @bar:   ldy     #101-84
         jsr     row
         stz     TIM1CTLA
-        ldx     #15
-@b:     lda     hg,x
-        sta     GREEN,x
-        lda     hbr,x
-        sta     BLUERED,x
-        dex
-        bpl     @b
+        jsr     bar
         clc
         rts

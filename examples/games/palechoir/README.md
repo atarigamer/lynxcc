@@ -15,7 +15,8 @@ the world. You are Captain Odile Marr of the Lantern Guard, the only one of
 twelve to reach the quay. Climb the rock and break the bell.
 
 Everything is grey, except pain (red), fire (orange), divinity (gold) and the
-morning after. Messages colour their line and the status bar while they show.
+morning after. The status bar has
+colours of its own, and messages colour their line and the bar's background.
 
 ## Playing
 
@@ -55,7 +56,7 @@ The packed levels, pictures and sprites are committed; to change them:
 | `game/player.c` | movement, weapons, doors, lifts, crushers |
 | `game/things.c`, `fast.s` | enemies, missiles, items |
 | `game/stream.s` | the artwork cache: reads from the cart what is about to be drawn |
-| `game/raster.s` | palette changes within the picture, for messages and status bar |
+| `game/raster.s` | palettes of their own for the message line and the status bar |
 | `game/overlay.c` | level start, map, pause, "continue?": loaded only when needed |
 | `game/front.c` | title, menu, story, briefings, results, ending |
 | `game/audio.s` | three-voice music and two-slot effects from the VBL interrupt |
