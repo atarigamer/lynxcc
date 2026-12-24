@@ -36,13 +36,10 @@ typedef enum {
 } ECommandByte;
 
 /* --------------------------------------------------------------------------
-** Registers and the FIFO ready/busy flag.
+** Registers that sdcard_gd_init sets.
 */
-#define AUXMASK 0x10
-#define IODAT ((volatile unsigned char *) 0xFD8B)
 #define IODIR ((volatile unsigned char *) 0xFD8A)
 #define CART1 ((volatile unsigned char *) 0xFCB3)   /* FIFO write side */
-#define CART0 ((volatile unsigned char *) 0xFCB2)   /* FIFO read side  */
 
 /* Large-card (512-block, A19 via aux pin) modifiers. */
 #define PROG_512  0x10      /* OR into ProgramFile block-size byte  */
@@ -52,18 +49,16 @@ typedef enum {
 ** Low-level FIFO byte transfer.
 */
 
-static void __fastcall__ WriteByte (unsigned char byte)
-{
-    while (*IODAT & AUXMASK);    /* wait until the MCU FIFO can accept a byte */
-    *CART1 = byte;
-}
+/* In assembler, lynx-sdcard-gd-io.s */
+void __fastcall__ _sdcard_gd_writebyte (unsigned char byte);
+void __fastcall__ _sdcard_gd_writebytes (const unsigned char *pBuf, unsigned int nSize);
+unsigned char _sdcard_gd_readbyte (void);
+void __fastcall__ _sdcard_gd_readbytes (unsigned char *pOut, unsigned int nSize);
 
-static void __fastcall__ WriteBytes (const unsigned char *pBuf, unsigned int nSize)
-{
-    while (nSize--) {
-        WriteByte (*pBuf++);
-    }
-}
+#define WriteByte  _sdcard_gd_writebyte
+#define WriteBytes _sdcard_gd_writebytes
+#define ReadByte   _sdcard_gd_readbyte
+#define ReadBytes  _sdcard_gd_readbytes
 
 static void __fastcall__ WriteWord (unsigned int word)
 {
@@ -73,19 +68,6 @@ static void __fastcall__ WriteWord (unsigned int word)
 static void __fastcall__ WriteDword (unsigned long dword)
 {
     WriteBytes ((const unsigned char *) &dword, 4);
-}
-
-static unsigned char ReadByte (void)
-{
-    while (!(*IODAT & AUXMASK)); /* wait for a byte in the read FIFO */
-    return *CART0;
-}
-
-static void __fastcall__ ReadBytes (unsigned char *pOut, unsigned int size)
-{
-    while (size--) {
-        *pOut++ = ReadByte ();
-    }
 }
 
 static unsigned long ReadDword (void)
