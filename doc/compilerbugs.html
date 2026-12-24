@@ -651,6 +651,68 @@ inherited from the upstream cc65&nbsp;2.19 base this SDK forked from.</div><nav 
   its end.</td>
 <td><code>tests/compiler/accepts.py</code></td>
 </tr>
+<tr>
+<td style="white-space:nowrap">2026-12-25</td>
+<td><code>declare.c</code></td>
+<td><strong>Bit-fields in an anonymous struct or union</strong> lost their position
+  and width: with <code>union { unsigned all; struct { unsigned a:1, b:1; }; } u;</code>
+  the assignment <code>u.b&nbsp;=&nbsp;1</code> set the whole word to 1. An
+  <strong>initializer for an anonymous union</strong> filled every member of the
+  union in turn, so the fields behind it got wrong values, and one for an anonymous
+  struct could not have curly braces. Inherited from cc65&nbsp;2.19.</td>
+<td>execution test <code>corpus/anon_members.c</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-25</td>
+<td><code>declare.c</code></td>
+<td><strong>Initialized arrays of structs that end with bit-fields</strong> of 8 bits
+  or less had one byte too much in each element, so all elements behind the first
+  were wrong. The same happened to fields behind such a nested struct. Inherited from
+  cc65&nbsp;2.19.</td>
+<td>execution test <code>corpus/anon_members.c</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-25</td>
+<td><code>preproc.c</code>,<br><code>macrotab.c</code></td>
+<td><strong>Macros</strong>: the text of a macro grew together with the text around it
+  (with <code>#define&nbsp;N&nbsp;-b</code>, <code>-N</code> became <code>--b</code>).
+  The name of a function-like macro as the argument of another macro (X&nbsp;macros)
+  pulled in the next source line. A macro whose expansion contains its own name was
+  expanded twice inside an argument. Comments behind a call over several lines were
+  not removed. <code>__LINE__</code> and <code>__FILE__</code> were not replaced in
+  arguments and not known to <code>#ifdef</code>. After the same
+  <code>#define</code> twice, <code>#undef</code> left the macro defined. Inherited
+  from cc65&nbsp;2.19.</td>
+<td>execution test <code>corpus/macros.c</code>;<br><code>tests/compiler/preproc_fuzz.py</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-25</td>
+<td><code>preproc.c</code>,<br><code>ppexpr.c</code> (new)</td>
+<td><strong><code>#if</code></strong> calculated with 16 bits in some places, so
+  <code>(1&nbsp;&lt;&lt;&nbsp;16)&nbsp;==&nbsp;0x10000</code> was false.
+  <code>?:</code> was an error, and so was a division by zero behind
+  <code>1&nbsp;||</code> or in a part that is skipped. All values have 32 bits
+  now.</td>
+<td>execution test <code>corpus/macros.c</code>;<br><code>tests/compiler/preproc_fuzz.py</code>;<br><code>tests/compiler/accepts.py</code></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-25</td>
+<td><code>litpool.c</code></td>
+<td><strong><code>#pragma charmap</code></strong> also changed the strings in front of
+  it: all strings used in functions got the last mapping of the file. Inherited from
+  cc65&nbsp;2.19.</td>
+<td><code>tests/compiler/accepts.py</code>;<br><a href="cc65.html#pragma-charmap">cc65, section 7.3</a></td>
+</tr>
+<tr>
+<td style="white-space:nowrap">2026-12-25</td>
+<td><code>goto.c</code>, <code>expr.c</code></td>
+<td><strong>Computed goto</strong>: a label whose address is taken behind it was
+  removed, so the program did not link, and a comparison of two entries of the label
+  table stopped the compiler with an internal error. With several
+  <code>goto&nbsp;*</code>, the optimizer only knew the last one. Inherited from
+  cc65&nbsp;2.19.</td>
+<td>execution test <code>corpus/computed_goto.c</code></td>
+</tr>
 </tbody>
 </table></div>
 <h2 id="sect-3">3. Known open bugs</h2>

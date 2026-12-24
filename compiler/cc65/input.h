@@ -104,6 +104,11 @@ void SetReplayLineInfo (struct LineInfo* LI);
 ** Pass NULL to report the position of the open input files again.
 */
 
+int LeftParenFollows (void);
+/* Return true if the first character in the next lines of the current file that
+** is not white space is a left paren. Nothing is read.
+*/
+
 int NextLine (void);
 /* Get a line from the current input. Returns 0 on end of file. */
 

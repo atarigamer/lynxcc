@@ -32,6 +32,7 @@ tests/
 │   ├── loop_ops.py           # asm-shape-pinned loop and extension passes
 │   ├── sp65_check.py         # sp65 sprites decoded like Suzy does
 │   ├── accepts.py            # source to accept, mistakes to report (ca65, cc65)
+│   ├── preproc_fuzz.py       # random macros and #if expressions vs. host cc
 │   ├── operand_types.py      # every operator with every operand type: no crash
 │   ├── natural_fuzz.py       # random programs with implicit conversions
 │   ├── library_check.py      # library code vs. host libc / known results
@@ -100,8 +101,11 @@ sec. 18), and `loop_ops.py`, pinning loop conditions tested at the bottom,
 byte compares without the high byte, zero-page locals not loaded twice and
 sign extension done once (same design, sec. 19). `sp65_check.py` runs with this group: it converts random images with
 `sp65` and decodes them the way Suzy does, including the last-pixel bug.
-`accepts.py` and `operand_types.py` run last in the group. The first has assembler source whose bytes are compared, and
-mistakes in assembler and C source that must give one clear message, and
+`accepts.py`, `preproc_fuzz.py` and `operand_types.py` run last in the group. The first has assembler source whose bytes are compared, and
+mistakes in assembler and C source that must give one clear message.
+`preproc_fuzz.py` compares the output of `cc65 -E` for random macros with the
+host's `cc -E`, and random `#if` expressions with a host program (`--seeds A-B`
+for other ones), and
 `operand_types.py` compiles every operator with every combination of operand
 types: wrong ones must give an error, never an internal error.
 

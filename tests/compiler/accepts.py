@@ -114,6 +114,24 @@ C = [
      "#define M(L, x1) (5L + 0x1 + L + x1)\nextern char a[9], a[M (1, 2)];", None, 0),
     ("numbers and ##", "#define H(n) 0x##n##L\n#define P(a, b) a##b\n"
      "extern char a[61], a[H (12) + P (1, 2L) + P (0x, 1f)];", None, 0),
+    # Expressions in #if
+    ("sizeof and cast in #if", "#if sizeof (int) != 2 || (unsigned char) -1 != 255\n#error\n#endif", None, 0),
+    ("no evaluation in a skipped part",
+     "#if 0\n#if 1 / 0\n#elif )\n#endif\n#elif 1\n#elif 1 / 0\n#error\n#endif", None, 0),
+    ("#if without expression", "#if\n#endif\nint a;", "Preprocessor expression expected", 1),
+    ("#if with an operand missing", "#if 1 +\n#endif\nint a;", "Preprocessor expression expected", 1),
+    ("#if with an unknown function", "#if F (1)\n#endif\nint a;", "Unexpected text in a preprocessor expression", 1),
+    ("#if with a division by zero", "#if 1 / 0\n#endif\nint a;", "Division by zero", 1),
+    ("#if with a paren missing", "#if (1\n#endif\nint a;", "')' expected", 1),
+    # Macros
+    ("different redefinition", "#define F 1\n#define F 2\n#undef F\n#ifdef F\n#error\n#endif",
+     "Macro redefinition is not identical", 1),
+    ("name of a function like macro at the end of a line",
+     "#define F(x) x\nint F\n#define G 1\n;\nint a = G;", None, 0),
+    # Anonymous members
+    ("too many values for an anonymous struct", "struct { struct { int a, b; }; int c; } s = { 1, 2, 3, 4 };",
+     "Too many initializers", 1),
+    ("name used twice", "struct { int a; struct { int a:3; }; } s;", "Multiple definition for 'a'", 1),
 ]
 
 
@@ -175,6 +193,28 @@ void g (void) {
     return None
 
 
+def check_charmap(tmp):
+    """#pragma charmap changes only what follows, and no asm statement."""
+    put(tmp, "t.c", """
+#pragma charmap (0x61, 0x42)
+const char* f (void) { return "1a"; }
+const char g[] = "2a";
+#pragma charmap (0x61, 0x61)
+const char* h (void) { return "3a"; }
+#pragma charmap (0x61, 0x43)
+char k (void) { asm ("lda #$1a"); return 'a'; }
+const char* l (void) { return "4a"; }
+#pragma charmap (0x61, 0x44)
+""")
+    code, out = run([CC65, "-t", "lynx", "-o", "t.s", "t.c"], tmp)
+    if code:
+        return out.strip()[:200]
+    with open(os.path.join(tmp, "t.s")) as f:
+        text = f.read().lower()
+    want = ("$31,$42,$00", "$32,$42,$00", "$33,$61,$00", "$34,$43,$00", "lda     #$1a", "lda     #$43")
+    return ", ".join("no " + w for w in want if w not in text) or None
+
+
 def check_sprintf(tmp):
     """Compare .sprintf with the % operator of Python for many formats."""
     lines, expected = [], []
@@ -227,6 +267,7 @@ def main():
         results.append((".sprintf formats", check_sprintf(tmp)))
         for level in ([], ["-O"], ["-Oirs"]):
             results.append(("far branches " + " ".join(level), check_branches(tmp, level)))
+        results.append(("#pragma charmap", check_charmap(tmp)))
         for name, source, message, lines in ASM_ERRORS:
             put(tmp, "t.s", source)
             results.append((name, check_error(tmp, [CA65, "-o", "t.o", "t.s"],

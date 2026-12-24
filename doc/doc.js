@@ -904,6 +904,7 @@ var SEARCH_INDEX = [
   ["sprpck.html","input-formats","3. Input formats"],
   ["sprpck.html","sect-3-1","3.1. BMP"],
   ["sprpck.html","sect-3-2","3.2. SPS (ASCII)"],
+  ["sprpck.html","limits","3.3. Known limits"],
   ["sprpck.html","output","4. Output"],
   ["sprpck.html","sect-4-1","4.1. Sprite data (.spr)"],
   ["sprpck.html","sect-4-2","4.2. Palette (.pal)"],

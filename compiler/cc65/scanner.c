@@ -679,6 +679,11 @@ static void NumericConst (void)
             }
         }
 
+        /* In a preprocessor expression, all numbers have 32 bits */
+        if (Preprocessing) {
+            Types &= (Types & IT_LONG)? (IT_LONG | IT_ULONG) : IT_ULONG;
+        }
+
         /* Check the range to determine the type */
         if (IVal > 0x7FFF) {
             /* Out of range for int */
@@ -687,7 +692,7 @@ static void NumericConst (void)
             ** allowed, and we don't have a type specifying suffix, emit a
             ** warning, because the constant is of type long.
             */
-            if (IVal <= 0xFFFF && (Types & IT_UINT) == 0 && !HaveSuffix) {
+            if (IVal <= 0xFFFF && (Types & IT_UINT) == 0 && !HaveSuffix && !Preprocessing) {
                 Warning ("Constant is long");
             }
         }

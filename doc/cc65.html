@@ -605,6 +605,20 @@ and the one defined by the ISO standard:</p>
         <code>int16_t x : 3;</code> is signed. Unsigned fields need less code.</p>
 </li>
 <li>
+<p>An anonymous <code>struct</code> or <code>union</code> inside another one is
+        a C11 feature. Its members, bit-fields included, are used like members of the
+        outer one. In an initializer it is one member, with or without curly braces of
+        its own: with <code>struct { union { char a; int b; }; int c; }</code> both
+        <code>{ { 1 }, 2 }</code> and <code>{ 1, 2 }</code> set <code>a</code> and
+        <code>c</code>.</p>
+</li>
+<li>
+<p>Values in <code>#if</code> and <code>#elif</code> have 32 bits, like a
+        <code>long</code>, and are signed unless a constant has the suffix
+        <code>U</code> or does not fit. ISO C99 asks for 64 bits.
+        <code>sizeof</code> and casts are accepted there as an extension.</p>
+</li>
+<li>
 <p>A backslash at the end of a line continues a string literal on the next
         line without adding a newline, as in ISO C. Up to cc65 2.19 the newline
         became part of the string. A multi-line <code>asm ("...")</code> string
@@ -754,6 +768,8 @@ mind, you should be able to write fairly portable code.</p>
         </pre>
 <p>In the jump table, no expressions are supported. The array index
         used in the goto must be a simple variable or a constant.</p>
+<p>A computed goto does not adjust the C stack. If local variables are on the
+        stack, it must not jump into or out of a block that declares some.</p>
 </li>
 <li>
 <p>Binary literals, a C++14 feature and a GCC C extension, are accepted.</p>
@@ -781,11 +797,14 @@ mind, you should be able to write fairly portable code.</p>
 </dd>
 <dt><code>__FILE__</code></dt>
 <dd>
-<p>This macro expands to a string containing the name of the C source file.</p>
+<p>This macro expands to a string containing the name of the C source file. It
+  is also replaced in the arguments of other macros.</p>
 </dd>
 <dt><code>__LINE__</code></dt>
 <dd>
-<p>This macro expands to the current line number.</p>
+<p>This macro expands to the current line number. It is also replaced in the
+  arguments of other macros, so the usual two macros that make a string of it work.
+  For a call over several lines, it is the last one.</p>
 </dd>
 <dt><code>__LYNX__</code></dt>
 <dd>
@@ -865,6 +884,11 @@ parameter with the <code>#pragma</code>.</p>
         C source; so, character mappings do always depend on the source
         character set. That means that <code>#pragma charmap()</code> is not
         portable -- it depends on the build environment.</p>
+</li>
+<li>
+<p>A mapping applies to the strings and character literals behind the
+        <code>#pragma</code>, up to the next one for the same index. Strings in
+        <code>asm</code> statements are never translated.</p>
 </li>
 <li>
 <p>While it is possible to use character literals as indices, the
@@ -1588,6 +1612,7 @@ it may clobber any of these itself:</p>
 <tr><td><code>Unexpected #elif</code></td><td>An #elif was found without a matching #if.</td></tr>
 <tr><td><code>Unexpected '#else'</code></td><td>An #else was found without a matching #if.</td></tr>
 <tr><td><code>Unexpected '#endif'</code></td><td>An #endif was found without a matching #if.</td></tr>
+<tr><td><code>Unexpected text in a preprocessor expression</code></td><td>An #if or #elif expression is followed by something else, for example the arguments of a macro that is not defined.</td></tr>
 <tr><td><code>Unterminated argument list invoking macro '%s'</code></td><td>End of file was reached inside a macro call's argument list.</td></tr>
 </table></div>
 <h3 id="diag-decl">13.4. Declarations, types and initializers</h3>

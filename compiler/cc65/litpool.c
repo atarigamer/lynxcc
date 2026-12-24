@@ -63,7 +63,9 @@ struct Literal {
     unsigned    Label;                  /* Asm label for this literal */
     int         RefCount;               /* Reference count */
     int         Output;                 /* True if output has been generated */
+    int         Translated;             /* True if Data is in the target charset */
     StrBuf      Data;                   /* Literal data */
+    StrBuf      Target;                 /* Data in the target charset */
 };
 
 /* Definition of the literal pool */
@@ -105,6 +107,15 @@ static Literal* NewLiteral (const void* Buf, unsigned Len)
     SB_Init (&L->Data);
     SB_AppendBuf (&L->Data, Buf, Len);
 
+    /* Translate now, since a later #pragma charmap must not change this
+    ** literal. The source text is still needed: strings in asm statements are
+    ** never translated.
+    */
+    L->Translated = 0;
+    SB_Init (&L->Target);
+    SB_AppendBuf (&L->Target, Buf, Len);
+    TgtTranslateBuf (SB_GetBuf (&L->Target), SB_GetLen (&L->Target));
+
     /* Return the new literal */
     return L;
 }
@@ -116,6 +127,7 @@ static void FreeLiteral (Literal* L)
 {
     /* Free the literal data */
     SB_Done (&L->Data);
+    SB_Done (&L->Target);
 
     /* Free the structure itself */
     xfree (L);
@@ -126,9 +138,6 @@ static void FreeLiteral (Literal* L)
 static void OutputLiteral (Literal* L)
 /* Output one literal to the currently active data segment */
 {
-    /* Translate the literal into the target charset */
-    TranslateLiteral (L);
-
     /* Define the label for the literal */
     g_defdatalabel (L->Label);
 
@@ -146,6 +155,9 @@ Literal* UseLiteral (Literal* L)
 {
     /* Increase the reference count */
     ++L->RefCount;
+
+    /* It is used as data now, so the target charset applies */
+    TranslateLiteral (L);
 
     /* If --local-strings was given, immediately output the literal */
     if (IS_Get (&LocalStrings)) {
@@ -175,9 +187,14 @@ void ReleaseLiteral (Literal* L)
 
 
 void TranslateLiteral (Literal* L)
-/* Translate a literal into the target charset. */
+/* Translate a literal into the target charset. The mapping is the one that was
+** active where the literal is in the source. Translating twice does no harm.
+*/
 {
-    TgtTranslateBuf (SB_GetBuf (&L->Data), SB_GetLen (&L->Data));
+    if (!L->Translated) {
+        SB_Copy (&L->Data, &L->Target);
+        L->Translated = 1;
+    }
 }
 
 
@@ -398,9 +415,6 @@ static void OutputReadOnlyLiterals (Collection* Literals)
         if (L->RefCount == 0 || L->Output) {
             continue;
         }
-
-        /* Translate the literal into the target charset */
-        TranslateLiteral (L);
 
         /* Check if this literal is part of another one. Since the literals
         ** are sorted by size (larger ones first), it can only be part of a

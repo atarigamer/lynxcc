@@ -48,13 +48,13 @@
 /* cc65 */
 #include "codegen.h"
 #include "error.h"
-#include "expr.h"
 #include "global.h"
 #include "ident.h"
 #include "incpath.h"
 #include "input.h"
 #include "lineinfo.h"
 #include "macrotab.h"
+#include "ppexpr.h"
 #include "preproc.h"
 #include "scanner.h"
 
@@ -77,6 +77,12 @@ unsigned char Preprocessing = 0;
 #define IFCOND_NEEDTERM 0x04U
 static unsigned char IfStack[MAX_IFS];
 static int           IfIndex = -1;
+
+/* Written in front of the name of a macro that may not be expanded any more,
+** because the name comes from the expansion of the macro itself. The character
+** is removed at the end of the macro replacement.
+*/
+#define NO_EXPAND       '\x01'
 
 /* Buffer for macro expansion */
 static StrBuf* MLine;
@@ -102,8 +108,12 @@ static unsigned Pass1 (StrBuf* Source, StrBuf* Target);
 ** and the "defined" operator.
 */
 
-static void MacroReplacement (StrBuf* Source, StrBuf* Target);
-/* Perform macro replacement. */
+static Macro* MacroReplacement (StrBuf* Source, StrBuf* Target, int MoreLines);
+/* Perform macro replacement. If MoreLines is true, Source is the current input
+** line, and the arguments of a macro may continue in the following ones.
+** If the text ends with the name of a function like macro, its arguments may
+** follow behind Source. In this case, the macro is returned, otherwise NULL.
+*/
 
 
 
@@ -250,6 +260,22 @@ static int ME_ArgIsVariadic (const MacroExp* E)
 
 
 
+static int IsBuiltin (const char* Ident)
+/* Return true if this is a macro that has no entry in the macro table */
+{
+    return (strcmp (Ident, "__LINE__") == 0 || strcmp (Ident, "__FILE__") == 0);
+}
+
+
+
+static int IsDefined (const char* Ident)
+/* Return true if there is a macro with this name */
+{
+    return IsMacro (Ident) || IsBuiltin (Ident);
+}
+
+
+
 static void Stringize (StrBuf* Source, StrBuf* Target)
 /* Stringize the given string: Add double quotes at start and end and preceed
 ** each occurance of " and \ by a backslash.
@@ -265,6 +291,8 @@ static void Stringize (StrBuf* Source, StrBuf* Target)
     */
     while ((C = SB_Get (Source)) != '\0') {
         switch (C) {
+            case NO_EXPAND:
+                break;
             case '\"':
             case '\\':
                 SB_AppendChar (Target, '\\');
@@ -334,6 +362,27 @@ static void NewStyleComment (void)
 
 
 
+static int NextInputLine (void)
+/* Read the next line while the arguments of a macro are read, and remove the
+** comments. Return zero at the end of the input.
+*/
+{
+    StrBuf Buf = AUTO_STRBUF_INITIALIZER;
+
+    if (NextLine () == 0) {
+        return 0;
+    }
+    Pass1 (Line, &Buf);
+    SB_Reset (&Buf);
+    SB_Copy (Line, &Buf);
+    SB_Reset (Line);
+    InitLine (Line);
+    SB_Done (&Buf);
+    return 1;
+}
+
+
+
 static int SkipWhitespace (int SkipLines)
 /* Skip white space in the input stream. Do also skip newlines if SkipLines
 ** is true. Return zero if nothing was skipped, otherwise return a
@@ -347,7 +396,7 @@ static int SkipWhitespace (int SkipLines)
             Skipped = 1;
         } else if (CurC == '\0' && SkipLines) {
             /* End of line, read next */
-            if (NextLine () != 0) {
+            if (NextInputLine () != 0) {
                 Skipped = 1;
             } else {
                 /* End of input */
@@ -439,7 +488,115 @@ static int MacName (char* Ident)
 
 
 
-static void ReadMacroArgs (MacroExp* E)
+static int IsGlued (char L, char R)
+/* Return true if a token that ends with L and one that starts with R would be
+** read as something else if there is nothing in between.
+*/
+{
+    if (IsAlNum (L) || L == '_') {
+        return (IsAlNum (R) || R == '_');
+    }
+    switch (L) {
+        case '+':
+        case '&':
+        case '|':
+        case '#':
+            return (R == L || (R == '=' && L != '#'));
+        case '-':
+            return (R == '-' || R == '=' || R == '>');
+        case '<':
+        case '>':
+            return (R == L || R == '=');
+        case '/':
+            return (R == '*' || R == '=');
+        case '*':
+        case '%':
+        case '^':
+        case '!':
+        case '=':
+            return (R == '=');
+        default:
+            return 0;
+    }
+}
+
+
+
+static void SeparateTokens (StrBuf* Target, char Next)
+/* Tokens in Target and a token that starts with Next come from different
+** places. Add a space if they would become one token otherwise.
+*/
+{
+    if (SB_NotEmpty (Target) && IsGlued (SB_LookAtLast (Target), Next)) {
+        SB_AppendChar (Target, ' ');
+    }
+}
+
+
+
+static void AppendTokens (StrBuf* Target, const StrBuf* Source)
+/* Append a sequence of tokens from another place */
+{
+    if (SB_NotEmpty (Source)) {
+        char C = SB_AtUnchecked (Source, 0);
+        if (C == NO_EXPAND) {
+            C = SB_LookAt (Source, 1);
+        }
+        SeparateTokens (Target, C);
+        SB_Append (Target, Source);
+    }
+}
+
+
+
+static void AppendPasted (StrBuf* Target, const StrBuf* Arg)
+/* Append a macro argument that is an operand of ##. The result is a new token,
+** which may be the name of any macro.
+*/
+{
+    unsigned I;
+    for (I = 0; I < SB_GetLen (Arg); ++I) {
+        if (SB_AtUnchecked (Arg, I) != NO_EXPAND) {
+            SB_AppendChar (Target, SB_AtUnchecked (Arg, I));
+        }
+    }
+}
+
+
+
+static int HaveMacroArgs (int MoreLines)
+/* Check if a left paren follows in the input. White space is not skipped, so
+** it is still there if this is not the case.
+*/
+{
+    unsigned I = SB_GetIndex (Line);
+    while (I < SB_GetLen (Line)) {
+        char C = SB_AtUnchecked (Line, I);
+        if (!IsSpace (C)) {
+            return (C == '(');
+        }
+        ++I;
+    }
+    return MoreLines && LeftParenFollows ();
+}
+
+
+
+static int IsLineEnd (void)
+/* Return true if there is just white space in the remainder of the line */
+{
+    unsigned I;
+    for (I = SB_GetIndex (Line); I < SB_GetLen (Line); ++I) {
+        if (!IsSpace (SB_AtUnchecked (Line, I))) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+
+
+static void ReadMacroArgs (MacroExp* E, int MoreLines)
 /* Identify the arguments to a macro call */
 {
     unsigned    Parens;         /* Number of open parenthesis */
@@ -498,21 +655,11 @@ static void ReadMacroArgs (MacroExp* E)
                 NextChar ();
                 SB_Clear (&Arg);
             }
-        } else if (SkipWhitespace (1)) {
+        } else if (SkipWhitespace (MoreLines)) {
             /* Squeeze runs of blanks within an arg */
             if (SB_NotEmpty (&Arg)) {
                 SB_AppendChar (&Arg, ' ');
             }
-        } else if (CurC == '/' && NextC == '*') {
-            if (SB_NotEmpty (&Arg)) {
-                SB_AppendChar (&Arg, ' ');
-            }
-            OldStyleComment ();
-        } else if (CurC == '/' && NextC == '/') {
-            if (SB_NotEmpty (&Arg)) {
-                SB_AppendChar (&Arg, ' ');
-            }
-            NewStyleComment ();
         } else if (CurC == '\0') {
             /* End of input inside macro argument list */
             PPError ("Unterminated argument list invoking macro '%s'", E->M->Name);
@@ -539,7 +686,9 @@ static void MacroArgSubst (MacroExp* E)
     int         ArgIdx;
     StrBuf*     OldSource;
     StrBuf*     Arg;
+    StrBuf      Expanded = AUTO_STRBUF_INITIALIZER;
     int         HaveSpace;
+    int         EmptyLhs = 0;   /* Left operand of ## is an empty argument */
 
 
     /* Remember the current input and switch to the macro replacement. */
@@ -567,8 +716,14 @@ static void MacroArgSubst (MacroExp* E)
                 */
                 if (CurC == '#' && NextC == '#') {
 
-                    /* ### Add placemarker if necessary */
-                    SB_Append (&E->Replacement, Arg);
+                    /* An empty argument leaves nothing that ## could connect
+                    ** to.
+                    */
+                    EmptyLhs = SB_IsEmpty (Arg);
+                    if (!EmptyLhs) {
+                        SeparateTokens (&E->Replacement, SB_AtUnchecked (Arg, 0));
+                        AppendPasted (&E->Replacement, Arg);
+                    }
 
                 } else {
 
@@ -576,11 +731,15 @@ static void MacroArgSubst (MacroExp* E)
                     ** of the actual.
                     */
                     SB_Reset (Arg);
-                    MacroReplacement (Arg, &E->Replacement);
+                    SB_Clear (&Expanded);
+                    MacroReplacement (Arg, &Expanded, 0);
+                    AppendTokens (&E->Replacement, &Expanded);
 
                     /* If we skipped whitespace before, re-add it now */
                     if (HaveSpace) {
                         SB_AppendChar (&E->Replacement, ' ');
+                    } else {
+                        SeparateTokens (&E->Replacement, CurC);
                     }
                 }
 
@@ -603,7 +762,7 @@ static void MacroArgSubst (MacroExp* E)
             ** any whitespace that was added to target, since it must come
             ** from the input.
             */
-            while (IsSpace (SB_LookAtLast (&E->Replacement))) {
+            while (!EmptyLhs && IsSpace (SB_LookAtLast (&E->Replacement))) {
                 SB_Drop (&E->Replacement, 1);
             }
 
@@ -616,14 +775,39 @@ static void MacroArgSubst (MacroExp* E)
                 if ((ArgIdx = FindMacroArg (E->M, Ident)) >= 0) {
 
                     /* Get the corresponding actual argument and add it. */
-                    SB_Append (&E->Replacement, ME_GetActual (E, ArgIdx));
+                    Arg = ME_GetActual (E, ArgIdx);
+                    if (EmptyLhs && SB_NotEmpty (Arg)) {
+                        SeparateTokens (&E->Replacement, SB_AtUnchecked (Arg, 0));
+                        EmptyLhs = 0;
+                    }
+                    AppendPasted (&E->Replacement, Arg);
+
+                    /* The argument ends here, unless it is an operand again */
+                    HaveSpace = SkipWhitespace (0);
+                    if (CurC != '#' || NextC != '#') {
+                        if (HaveSpace) {
+                            SB_AppendChar (&E->Replacement, ' ');
+                        } else {
+                            SeparateTokens (&E->Replacement, CurC);
+                        }
+                        EmptyLhs = 0;
+                    }
 
                 } else {
 
                     /* Just an ordinary identifier - add as is */
+                    if (EmptyLhs) {
+                        SeparateTokens (&E->Replacement, Ident[0]);
+                    }
                     SB_AppendStr (&E->Replacement, Ident);
+                    EmptyLhs = 0;
 
                 }
+            } else {
+                if (EmptyLhs) {
+                    SeparateTokens (&E->Replacement, CurC);
+                }
+                EmptyLhs = 0;
             }
 
         } else if (CurC == '#' && E->M->ArgCount >= 0) {
@@ -653,12 +837,8 @@ static void MacroArgSubst (MacroExp* E)
         }
     }
 
-#if 0
-    /* Remove whitespace from the end of the line */
-    while (IsSpace (SB_LookAtLast (&E->Replacement))) {
-        SB_Drop (&E->Replacement, 1);
-    }
-#endif
+    /* Free the buffer */
+    SB_Done (&Expanded);
 
     /* Switch back the input */
     InitLine (OldSource);
@@ -667,10 +847,14 @@ static void MacroArgSubst (MacroExp* E)
 
 
 
-static void MacroCall (StrBuf* Target, Macro* M)
-/* Process a function like macro */
+static Macro* MacroCall (StrBuf* Target, Macro* M, int MoreLines)
+/* Process a function like macro. Return value as for MacroReplacement. */
 {
     MacroExp    E;
+    Macro*      Tail;
+
+    /* Skip white space before the left paren */
+    SkipWhitespace (MoreLines);
 
     /* Eat the left paren */
     NextChar ();
@@ -679,7 +863,7 @@ static void MacroCall (StrBuf* Target, Macro* M)
     InitMacroExp (&E, M);
 
     /* Read the actual macro arguments */
-    ReadMacroArgs (&E);
+    ReadMacroArgs (&E, MoreLines);
 
     /* Compare formal and actual argument count */
     if (CollCount (&E.ActualArgs) != (unsigned) M->ArgCount) {
@@ -702,60 +886,78 @@ static void MacroCall (StrBuf* Target, Macro* M)
     ** substituted.
     */
     M->Expanding = 1;
-    MacroReplacement (&E.Replacement, Target);
+    Tail = MacroReplacement (&E.Replacement, Target, 0);
     M->Expanding = 0;
 
     /* Free memory allocated for the macro expansion structure */
     DoneMacroExp (&E);
+
+    return Tail;
 }
 
 
 
-static void ExpandMacro (StrBuf* Target, Macro* M)
-/* Expand a macro into Target */
+static Macro* ExpandMacro (StrBuf* Target, Macro* M, int MoreLines)
+/* Expand a macro into Target. Return value as for MacroReplacement. */
 {
-#if 0
-    static unsigned V = 0;
-    printf ("Expanding %s(%u)\n", M->Name, ++V);
-#endif
+    StrBuf Buf = AUTO_STRBUF_INITIALIZER;
 
-    /* Check if this is a function like macro */
-    if (M->ArgCount >= 0) {
+    /* A function like macro without arguments is just a name */
+    if (M->ArgCount >= 0 && !HaveMacroArgs (MoreLines)) {
+        SeparateTokens (Target, M->Name[0]);
+        SB_AppendStr (Target, M->Name);
+        return IsLineEnd ()? M : 0;
+    }
 
-        int Whitespace = SkipWhitespace (1);
-        if (CurC != '(') {
-            /* Function like macro but no parameter list */
-            SB_AppendStr (Target, M->Name);
-            if (Whitespace) {
-                SB_AppendChar (Target, ' ');
-            }
-        } else {
+    while (1) {
+
+        /* Expand the macro into a separate buffer */
+        Macro* Tail;
+        SB_Clear (&Buf);
+        if (M->ArgCount >= 0) {
+
             /* Function like macro */
-            MacroCall (Target, M);
+            Tail = MacroCall (&Buf, M, MoreLines);
+
+        } else {
+
+            MacroExp E;
+            InitMacroExp (&E, M);
+
+            /* Handle # and ## operators for object like macros */
+            MacroArgSubst (&E);
+
+            /* Do macro replacement on the macro that already has the
+            ** parameters substituted.
+            */
+            M->Expanding = 1;
+            Tail = MacroReplacement (&E.Replacement, &Buf, 0);
+            M->Expanding = 0;
+
+            /* Free memory allocated for the macro expansion structure */
+            DoneMacroExp (&E);
+
         }
 
-    } else {
-
-        MacroExp E;
-        InitMacroExp (&E, M);
-
-        /* Handle # and ## operators for object like macros */
-        MacroArgSubst (&E);
-
-        /* Do macro replacement on the macro that already has the parameters
-        ** substituted.
+        /* If the expansion ends with the name of a function like macro, and
+        ** its arguments follow in the input, this is another call.
         */
-        M->Expanding = 1;
-        MacroReplacement (&E.Replacement, Target);
-        M->Expanding = 0;
+        if (Tail && HaveMacroArgs (MoreLines)) {
+            while (IsSpace (SB_LookAtLast (&Buf))) {
+                SB_Drop (&Buf, 1);
+            }
+            SB_Drop (&Buf, strlen (Tail->Name));
+            AppendTokens (Target, &Buf);
+            M = Tail;
+            continue;
+        }
 
-        /* Free memory allocated for the macro expansion structure */
-        DoneMacroExp (&E);
-
+        /* Add the result. What follows is not a part of it. */
+        AppendTokens (Target, &Buf);
+        SeparateTokens (Target, CurC);
+        SB_Done (&Buf);
+        return IsLineEnd ()? Tail : 0;
     }
-#if 0
-    printf ("Done with %s(%u)\n", M->Name, V--);
-#endif
 }
 
 
@@ -855,9 +1057,6 @@ static void DefineMacro (void)
     /* Skip whitespace before the macro replacement */
     SkipWhitespace (0);
 
-    /* Insert the macro into the macro table and allocate the ActualArgs array */
-    InsertMacro (M);
-
     /* Remove whitespace and comments from the line, store the preprocessed
     ** line into the macro replacement buffer.
     */
@@ -872,11 +1071,18 @@ static void DefineMacro (void)
 #endif
 
     /* If we have an existing macro, check if the redefinition is identical.
-    ** Print a diagnostic if not.
+    ** Print a diagnostic if not. The new definition replaces the old one, so
+    ** one #undef is enough.
     */
-    if (Existing && MacroCmp (M, Existing) != 0) {
-        PPError ("Macro redefinition is not identical");
+    if (Existing) {
+        if (MacroCmp (M, Existing) != 0) {
+            PPError ("Macro redefinition is not identical");
+        }
+        UndefineMacro (M->Name);
     }
+
+    /* Insert the macro into the macro table */
+    InsertMacro (M);
 }
 
 
@@ -918,7 +1124,7 @@ static unsigned Pass1 (StrBuf* Source, StrBuf* Target)
                     SkipWhitespace (0);
                 }
                 if (IsSym (Ident)) {
-                    SB_AppendChar (Target, IsMacro (Ident)? '1' : '0');
+                    SB_AppendChar (Target, IsDefined (Ident)? '1' : '0');
                     if (HaveParen) {
                         SkipWhitespace (0);
                         if (CurC != ')') {
@@ -964,11 +1170,33 @@ static unsigned Pass1 (StrBuf* Source, StrBuf* Target)
 
 
 
-static void MacroReplacement (StrBuf* Source, StrBuf* Target)
-/* Perform macro replacement. */
+static void AddBuiltin (StrBuf* Target, const char* Ident)
+/* Add the value of __LINE__ or __FILE__ */
+{
+    StrBuf Buf = AUTO_STRBUF_INITIALIZER;
+    if (strcmp (Ident, "__LINE__") == 0) {
+        SB_Printf (&Buf, "%u", GetCurrentLine ());
+        AppendTokens (Target, &Buf);
+    } else {
+        SB_CopyStr (&Buf, GetCurrentFile ());
+        SB_Reset (&Buf);
+        Stringize (&Buf, Target);
+    }
+    SB_Done (&Buf);
+}
+
+
+
+static Macro* MacroReplacement (StrBuf* Source, StrBuf* Target, int MoreLines)
+/* Perform macro replacement. If MoreLines is true, Source is the current input
+** line, and the arguments of a macro may continue in the following ones.
+** If the text ends with the name of a function like macro, its arguments may
+** follow behind Source. In this case, the macro is returned, otherwise NULL.
+*/
 {
     ident       Ident;
     Macro*      M;
+    Macro*      Tail = 0;
 
     /* Remember the current input and switch to Source */
     StrBuf* OldSource = InitLine (Source);
@@ -978,11 +1206,27 @@ static void MacroReplacement (StrBuf* Source, StrBuf* Target)
         /* If we have an identifier, check if it's a macro */
         if (IsSym (Ident)) {
             /* Check if it's a macro */
-            if ((M = FindMacro (Ident)) != 0 && !M->Expanding) {
-                /* It's a macro, expand it */
-                ExpandMacro (Target, M);
+            if ((M = FindMacro (Ident)) != 0) {
+                if (M->Expanding) {
+                    /* This name must never be expanded, even if it is in an
+                    ** argument of another macro.
+                    */
+                    SB_AppendChar (Target, NO_EXPAND);
+                    SB_AppendStr (Target, Ident);
+                } else {
+                    /* It's a macro, expand it */
+                    Tail = ExpandMacro (Target, M, MoreLines);
+                }
+            } else if (IsBuiltin (Ident)) {
+                AddBuiltin (Target, Ident);
             } else {
                 /* An identifier, keep it */
+                SB_AppendStr (Target, Ident);
+            }
+        } else if (CurC == NO_EXPAND) {
+            SB_AppendChar (Target, CurC);
+            NextChar ();
+            if (IsSym (Ident)) {
                 SB_AppendStr (Target, Ident);
             }
         } else if (IsQuote (CurC)) {
@@ -1002,12 +1246,34 @@ static void MacroReplacement (StrBuf* Source, StrBuf* Target)
 
     /* Switch back the input */
     InitLine (OldSource);
+
+    /* Return the macro at the end */
+    return Tail;
 }
 
 
 
-static void PreprocessLine (void)
-/* Translate one line. */
+static void RemoveNoExpand (StrBuf* B)
+/* Remove the marks for names that may not be expanded */
+{
+    unsigned I;
+    unsigned J = 0;
+    char*    Buf = SB_GetBuf (B);
+    for (I = 0; I < SB_GetLen (B); ++I) {
+        if (Buf[I] != NO_EXPAND ||
+            I + 1 == SB_GetLen (B) || !IsIdent (Buf[I+1])) {
+            Buf[J++] = Buf[I];
+        }
+    }
+    SB_Drop (B, SB_GetLen (B) - J);
+}
+
+
+
+static void PreprocessLine (int MoreLines)
+/* Translate one line. If MoreLines is true, the arguments of a macro may
+** continue in the following lines.
+*/
 {
     /* Trim whitespace and remove comments. The function returns the number of
     ** identifiers found. If there were any, we will have to check for macros.
@@ -1017,7 +1283,8 @@ static void PreprocessLine (void)
         MLine = InitLine (MLine);
         SB_Reset (Line);
         SB_Clear (MLine);
-        MacroReplacement (Line, MLine);
+        MacroReplacement (Line, MLine, MoreLines);
+        RemoveNoExpand (MLine);
     }
 
     /* Read from the new line */
@@ -1068,15 +1335,20 @@ static void DoError (void)
 static int DoIf (int Skip)
 /* Process #if directive */
 {
-    ExprDesc Expr;
+    long Val;
+    Token SavedCurTok;
+    Token SavedNextTok;
 
-    /* We're about to abuse the compiler expression parser to evaluate the
-    ** #if expression. Save the current tokens to come back here later.
-    ** NOTE: Yes, this is a hack, but it saves a complete separate expression
-    ** evaluation for the preprocessor.
+    /* The expression is not evaluated in a part that is skipped */
+    if (Skip) {
+        return PushIf (Skip, 1, 0);
+    }
+
+    /* The expression uses the tokens of the compiler. Save the current ones to
+    ** come back here later.
     */
-    Token SavedCurTok  = CurTok;
-    Token SavedNextTok = NextTok;
+    SavedCurTok  = CurTok;
+    SavedNextTok = NextTok;
 
     /* Make sure the line infos for the tokens won't get removed */
     if (SavedCurTok.LI) {
@@ -1090,7 +1362,7 @@ static int DoIf (int Skip)
     Preprocessing = 1;
 
     /* Expand macros in this line */
-    PreprocessLine ();
+    PreprocessLine (0);
 
     /* Add two semicolons as sentinels to the line, so the following
     ** expression evaluation will eat these two tokens but nothing from
@@ -1098,13 +1370,14 @@ static int DoIf (int Skip)
     */
     SB_AppendStr (Line, ";;");
     SB_Terminate (Line);
+    InitLine (Line);
 
     /* Load CurTok and NextTok with tokens from the new input */
     NextToken ();
     NextToken ();
 
-    /* Call the expression parser */
-    ConstExpr (hie1, &Expr);
+    /* Evaluate the expression */
+    Val = PPExpression ();
 
     /* End preprocessing mode */
     Preprocessing = 0;
@@ -1114,7 +1387,7 @@ static int DoIf (int Skip)
     NextTok = SavedNextTok;
 
     /* Set the #if condition according to the expression result */
-    return PushIf (Skip, 1, Expr.IVal != 0);
+    return PushIf (Skip, 1, Val != 0);
 }
 
 
@@ -1128,7 +1401,7 @@ static int DoIfDef (int skip, int flag)
     if (MacName (Ident) == 0) {
         return 0;
     } else {
-        return PushIf (skip, flag, IsMacro(Ident));
+        return PushIf (skip, flag, IsDefined (Ident));
     }
 }
 
@@ -1143,7 +1416,7 @@ static void DoInclude (void)
 
 
     /* Preprocess the remainder of the line */
-    PreprocessLine ();
+    PreprocessLine (0);
 
     /* Skip blanks */
     SkipWhitespace (0);
@@ -1413,7 +1686,7 @@ void Preprocess (void)
         SkipWhitespace (0);
     }
 
-    PreprocessLine ();
+    PreprocessLine (1);
 
 Done:
     if (Verbosity > 1 && SB_NotEmpty (Line)) {

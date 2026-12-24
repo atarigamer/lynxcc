@@ -577,10 +577,13 @@ static SymEntry* StructOrUnionForwardDecl (const char* Name, unsigned Type)
 static unsigned CopyAnonStructFields (const Declaration* Decl, int Offs)
 /* Copy fields from an anon union/struct into the current lexical level. The
 ** function returns the size of the embedded struct/union.
+** The struct itself becomes a member without a usable name, and the copies are
+** marked as aliases, so an initializer sees it as one member.
 */
 {
     /* Get the pointer to the symbol table entry of the anon struct */
     SymEntry* Entry = GetSymEntry (Decl->Type);
+    ident     Ident;
 
     /* Get the size of the anon struct */
     unsigned Size = Entry->V.S.Size;
@@ -594,6 +597,10 @@ static unsigned CopyAnonStructFields (const Declaration* Decl, int Offs)
         return Size;
     }
 
+    /* Add the struct itself */
+    AnonName (Ident, "member");
+    AddLocalSym (Ident, Decl->Type, SC_STRUCTFIELD, Offs);
+
     /* Get a pointer to the list of symbols. Then walk the list adding copies
     ** of the embedded struct to the current level.
     */
@@ -601,9 +608,21 @@ static unsigned CopyAnonStructFields (const Declaration* Decl, int Offs)
     while (Entry) {
 
         /* Enter a copy of this symbol adjusting the offset. We will just
-        ** reuse the type string here.
+        ** reuse the type string here. Members without a name cannot be
+        ** accessed. The fields of a nested anonymous struct are in the list.
         */
-        AddLocalSym (Entry->Name, Entry->Type, SC_STRUCTFIELD, Offs + Entry->V.Offs);
+        if (!IsAnonName (Entry->Name)) {
+            SymEntry* Copy;
+            if (SymIsBitField (Entry)) {
+                Copy = AddBitField (Entry->Name, Offs + Entry->V.B.Offs,
+                                    Entry->V.B.BitOffs, Entry->V.B.BitWidth,
+                                    IsSignSigned (Entry->Type));
+            } else {
+                Copy = AddLocalSym (Entry->Name, Entry->Type, SC_STRUCTFIELD,
+                                    Offs + Entry->V.Offs);
+            }
+            Copy->Flags |= SC_ALIAS;
+        }
 
         /* Currently, there can not be any attributes, but if there will be
         ** some in the future, we want to know this.
@@ -1879,13 +1898,20 @@ static void OutputBitFieldData (StructInitData* SI)
     /* Ignore if we have no data */
     if (SI->ValBits > 0) {
 
-        /* Output the data */
-        g_defdata (CF_INT | CF_UNSIGNED | CF_CONST, SI->BitVal, 0);
+        /* Output the data. The last bit-fields of a struct take only one byte
+        ** if they fit, see ParseStructDecl.
+        */
+        if (SI->ValBits <= CHAR_BITS) {
+            g_defdata (CF_CHAR | CF_UNSIGNED | CF_CONST, SI->BitVal, 0);
+            SI->Offs += SIZEOF_CHAR;
+        } else {
+            g_defdata (CF_INT | CF_UNSIGNED | CF_CONST, SI->BitVal, 0);
+            SI->Offs += SIZEOF_INT;
+        }
 
-        /* Clear the data from SI and account for the size */
+        /* Clear the data from SI */
         SI->BitVal  = 0;
         SI->ValBits = 0;
-        SI->Offs   += SIZEOF_INT;
     }
 }
 
@@ -2052,8 +2078,41 @@ static unsigned ParseArrayInit (Type* T, int AllowFlexibleMembers)
 
 
 
-static unsigned ParseStructInit (Type* T, int AllowFlexibleMembers)
-/* Parse initialization of a struct or union. Return the number of data bytes. */
+static SymEntry* NextInitMember (SymEntry* Entry)
+/* Skip fields that belong to an anonymous struct or union, since they are
+** initialized as a part of it. Return the first other field, starting with
+** Entry, or NULL.
+*/
+{
+    while (Entry && (Entry->Flags & SC_ALIAS) != 0) {
+        Entry = Entry->NextSym;
+    }
+    return Entry;
+}
+
+
+
+static int HaveInitMember (const SymEntry* Entry)
+/* Return true if Entry or a field after it takes an initializer */
+{
+    while (Entry) {
+        if ((Entry->Flags & SC_ALIAS) == 0 &&
+            !(SymIsBitField (Entry) && IsAnonName (Entry->Name))) {
+            return 1;
+        }
+        Entry = Entry->NextSym;
+    }
+    return 0;
+}
+
+
+
+static unsigned ParseStructInit (Type* T, int Braces, int AllowFlexibleMembers)
+/* Parse initialization of a struct or union. Return the number of data bytes.
+** If Braces is false, this is an anonymous member without curly braces of its
+** own. It takes as many initializers as it needs from those of the struct it is
+** in, and leaves the comma that follows.
+*/
 {
     SymEntry*       Entry;
     SymTable*       Tab;
@@ -2061,7 +2120,9 @@ static unsigned ParseStructInit (Type* T, int AllowFlexibleMembers)
 
 
     /* Consume the opening curly brace */
-    ConsumeLCurly ();
+    if (Braces) {
+        ConsumeLCurly ();
+    }
 
     /* Get a pointer to the struct entry from the type */
     Entry = GetSymEntry (T);
@@ -2082,7 +2143,7 @@ static unsigned ParseStructInit (Type* T, int AllowFlexibleMembers)
     }
 
     /* Get a pointer to the list of symbols */
-    Entry = Tab->SymHead;
+    Entry = NextInitMember (Tab->SymHead);
 
     /* Initialize fields */
     SI.Offs    = 0;
@@ -2092,6 +2153,9 @@ static unsigned ParseStructInit (Type* T, int AllowFlexibleMembers)
 
         /* */
         if (Entry == 0) {
+            if (!Braces) {
+                break;
+            }
             Error ("Too many initializers");
             SkipInitializer (1);
             return SI.Offs;
@@ -2123,7 +2187,8 @@ static unsigned ParseStructInit (Type* T, int AllowFlexibleMembers)
                 if (SI.ValBits == INT_BITS) {
                     OutputBitFieldData (&SI);
                 }
-                goto NextMember;
+                Entry = NextInitMember (Entry->NextSym);
+                continue;
             } else {
                 /* Read the data, check for a constant integer, do a range
                 ** check.
@@ -2166,30 +2231,38 @@ static unsigned ParseStructInit (Type* T, int AllowFlexibleMembers)
             /* Flexible array members may only be initialized if they are
             ** the last field (or part of the last struct field).
             */
-            SI.Offs += ParseInitInternal (Entry->Type, AllowFlexibleMembers && Entry->NextSym == 0);
+            int IsLast = (NextInitMember (Entry->NextSym) == 0);
+            int AllowFlexible = (AllowFlexibleMembers && IsLast);
+            if (IsAnonName (Entry->Name) && CurTok.Tok != TOK_LCURLY) {
+                SI.Offs += ParseStructInit (Entry->Type, 0, AllowFlexible);
+            } else {
+                SI.Offs += ParseInitInternal (Entry->Type, AllowFlexible);
+            }
         }
 
-        /* More initializers? */
-        if (CurTok.Tok != TOK_COMMA) {
+        /* Next member. For unions, only the first one can be initialized */
+        if (IsTypeUnion (T)) {
+            Entry = 0;
+        } else {
+            Entry = NextInitMember (Entry->NextSym);
+        }
+
+        /* More initializers? Without braces, the comma after the last member
+        ** isn't ours, and neither is one before the closing brace.
+        */
+        if (CurTok.Tok != TOK_COMMA ||
+            (!Braces && (!HaveInitMember (Entry) || NextTok.Tok == TOK_RCURLY))) {
             break;
         }
 
         /* Skip the comma */
         NextToken ();
-
-NextMember:
-        /* Next member. For unions, only the first one can be initialized */
-        if (IsTypeUnion (T)) {
-            /* Union */
-            Entry = 0;
-        } else {
-            /* Struct */
-            Entry = Entry->NextSym;
-        }
     }
 
     /* Consume the closing curly brace */
-    ConsumeRCurly ();
+    if (Braces) {
+        ConsumeRCurly ();
+    }
 
     /* If we have data from a bit-field left, output it now */
     OutputBitFieldData (&SI);
@@ -2310,7 +2383,7 @@ static unsigned ParseInitInternal (Type* T, int AllowFlexibleMembers)
 
         case T_STRUCT:
         case T_UNION:
-            return ParseStructInit (T, AllowFlexibleMembers);
+            return ParseStructInit (T, 1, AllowFlexibleMembers);
 
         case T_VOID:
             /* Special cc65 extension */

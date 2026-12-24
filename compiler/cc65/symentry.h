@@ -105,6 +105,7 @@ struct CodeEntry;
 
 #define SC_SIGNED_INT   0x100000U       /* Typedef for "signed int" */
 #define SC_DECL         0x200000U       /* Declared, storage may follow later */
+#define SC_ALIAS        0x400000U       /* Field that belongs to an anonymous member */
 
 
 
@@ -143,7 +144,6 @@ struct SymEntry {
         struct {
             unsigned            Label;
             Collection          *DefsOrRefs;
-            struct CodeEntry    *IndJumpFrom;
         } L;
 
         /* Value of SP adjustment needed after forward 'goto' */

@@ -43,6 +43,7 @@ Statuses:
 | Upstream commit | What | Test | Status |
 |---|---|---|---|
 | `65081aebe` (#975) | `static const T a[];`, used before it is defined | `corpus/forward_arrays.c` | **PORTED 2026-12-23** |
+| (#1357, #1209, #1211, #1373 and others) | Preprocessor: glued tokens, X macros, `#undef`, `#if` with `?:` and `\|\|`; `#pragma charmap` changes earlier strings; computed goto labels; bit-fields and initializers of anonymous structs; initialized arrays of small bit-field structs | `corpus/macros.c`, `corpus/computed_goto.c`, `corpus/anon_members.c`, `accepts.py`, `preproc_fuzz.py` | **FIXED 2026-12-25** — Own versions. Upstream rewrote its preprocessor; lynxcc marks names that may not be expanded again, and evaluates `#if` in `ppexpr.c`. Labels with an address are retained (`CLF_RETAINED`). Found by running upstream's `test/val` on lynxcc. |
 | `f64bf76ae`, `a0280d491` | ca65: `lda #(sym >> 8) & $ff` gave a range error | `accepts.py` | **PORTED 2026-12-23** |
 | `c4cd57533` | ca65: `.not` inside an expression | `accepts.py` | **PORTED 2026-12-23** |
 | `b6ffa4af6` (#1678) | ca65: a macro that expands itself inside `.struct` printed errors without end | `accepts.py` | **PORTED 2026-12-23** |
@@ -115,8 +116,8 @@ adaptation (classify as "already diverged" where so).
 
 ## Not applicable (examples)
 
-Parser/diagnostic/preprocessor-only fixes (wrong error messages, `#pragma
-charmap` timing, `_Pragma` comments, wide-char constants, `#include`
+Parser/diagnostic/preprocessor-only fixes (wrong error messages,
+`_Pragma` comments, wide-char constants, `#include`
 macro expansion, warning switches...) and fixes to files the fork deleted
 (`--standard` handling, target/CPU option code) — listed by `mine.py` but
 they cannot produce wrong code on a running cart. Individual entries are
