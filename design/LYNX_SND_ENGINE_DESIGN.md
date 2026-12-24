@@ -704,6 +704,16 @@ reads consistently. The page should include at least:
 
 ---
 
+### Frequency envelopes
+
+`SndSetValues` writes the reload value (`$FD24`) and the clock (`$FD25`) at every
+change of a channel, not only when a note starts. Before 2026-12-24 it did so only
+for a full reprogram, so frequency envelopes (vibrato, `SFX_SWEEP`) had no effect.
+`SndChangeFrq` keeps the reload at 128-255 and moves on to the next clock when a
+step leaves this range. At clock 0 the reload can go below 128; there a rising
+pitch stops at the highest value instead of wrapping to a low one, and a falling
+one only changes the clock after 255 (`tests/hardware/src/sound.c`).
+
 ### Pausing
 
 `snd_pause()` turns the sound timer interrupt off and saves the count and reload

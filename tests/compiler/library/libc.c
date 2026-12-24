@@ -102,6 +102,11 @@ static int ci (const void* a, const void* b) {
     return x < y ? -1 : x > y;
 }
 static jmp_buf jb;
+struct pair { char name; INT key; INT value; };
+static const struct pair pairs[] = { { 'a', 0, 10 }, { 'b', 2, 20 }, { 'c', 3, 30 } };
+static int cp (const void* key, const void* member) {
+    return *(const INT*)key - ((const struct pair*)member)->key;
+}
 static INT srt[60];
 /* malloc and realloc with sizes close to 64 KB. The result is only defined for
 ** a 16-bit size_t, so the host prints what must come out.
@@ -406,6 +411,23 @@ int run (void) {
             pn (p ? *p : 99);
         }
     }
+    /* The key is the first argument of the compare function */
+    for (k = 0; k < 5; ++k) {
+        const struct pair* p = bsearch (&k, pairs, 3, sizeof (struct pair), cp);
+        pn (p ? p->value : 99);
+    }
+    pn (atoi ("\n12"));
+    pn (atoi (" \t\v\f\r\n-7x"));
+    pn (atol ("\r\n+70000"));
+#ifdef __CC65__
+    pn (calloc (300, 300) != 0);        /* The size does not fit into 16 bits */
+    pn (calloc (256, 256) != 0);
+    pn (calloc (3, 3) != 0);
+#else
+    pn (0);
+    pn (0);
+    pn (1);
+#endif
     k = setjmp (jb);
     pn (k);
     if (k < 3)

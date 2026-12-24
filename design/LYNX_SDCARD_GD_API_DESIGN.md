@@ -10,7 +10,8 @@ See doc/licenses.html.
 Status: **IMPLEMENTED** (2026-07-03). This document is the source of truth for
 the `sdcard_gd_*` subsystem. The first implementation is in **C**
 (`libraries/sdcard-gd/lynx-sdcard-gd.c`), a direct port of the reference
-`LynxSD.c`; §5 and §8 note the asm-vs-C trade-off left open for a later pass.
+`LynxSD.c`. Since 2026-12-24 the byte transfer (the FIFO spin loops) is in
+assembler, `libraries/sdcard-gd/lynx-sdcard-gd-io.s`; the commands stay in C.
 
 Source of truth for adding a runtime API that lets a **lynxcc** program talk to
 the microcontroller (MCU) on the RetroHQ Lynx SD / GD flash cartridge — listing
@@ -285,9 +286,11 @@ Implementation note: the shipped driver is **C**
 (`libraries/sdcard-gd/lynx-sdcard-gd.c`), a direct port of the reference
 `LynxSD.c` with the entry points renamed to `sdcard_gd_*`. Every other low-level
 driver in the tree (`lynx-snd.s`, `eeprom*.s`, joystick, serial) is hand-written
-6502 asm for size and to control the tight FIFO spin-loops; porting this one to
-asm is left as a future size optimisation (§8), with the C source as the
-behavioural reference. The exported link symbols are the `sdcard_gd_*` names
+6502 asm for size and to control the tight FIFO spin-loops. Here only the four
+transfer functions are (`lynx-sdcard-gd-io.s`: read and write a byte or a buffer),
+which makes transfers about twice as fast. Their traffic on the FIFO ports was
+compared with that of the C version on a sim65 with a simulated MCU: it is the
+same, byte for byte. It has not been tried on the real cartridge. The exported link symbols are the `sdcard_gd_*` names
 either way.
 
 ## 6. SD card layout reference

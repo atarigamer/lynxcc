@@ -27,8 +27,8 @@ void* __fastcall__ bsearch (const void* key, const void* base, size_t n,
         current = (last + first) / 2;
 
         /* Do a compare */
-        result = cmp ((void*) (((int) base) + current*size), key);
-        if (result < 0) {
+        result = cmp (key, (void*) (((int) base) + current*size));
+        if (result > 0) {
             first = current + 1;
         } else {
             last = current - 1;

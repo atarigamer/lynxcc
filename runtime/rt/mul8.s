@@ -47,17 +47,18 @@ mul8x16a:
         rts
 
 ;---------------------------------------------------------------------------
-; 8x8 multiplication routine
+; 8x8 multiplication routine: ptr1 (low byte) * ptr4, A must be zero.
+; Unrolled, because byte multiplies are frequent (array indexing).
 
 mul8x8:
         lsr     ptr4            ; Get first bit into carry
-@L0:    bcc     @L1
+.repeat 8
+        bcc     :+
         clc
         adc     ptr1
-@L1:    ror
+:       ror     a
         ror     ptr4
-        dey
-        bne     @L0
+.endrepeat
         tax
         lda     ptr4            ; Load the result
         rts                     ; Done

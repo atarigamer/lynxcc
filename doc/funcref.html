@@ -1530,6 +1530,9 @@ Conversion stops as soon as any invalid character is encountered.</p>
 <dd>
 <ul>
 <li>
+<p>Leading white space is skipped, as defined by <code><a href="#isspace">isspace</a></code>.</p>
+</li>
+<li>
 <p>There is no way to detect any conversion errors.</p>
 </li>
 <li>
@@ -1582,6 +1585,9 @@ Conversion stops as soon as any invalid character is encountered.</p>
 <dt>Notes</dt>
 <dd>
 <ul>
+<li>
+<p>Leading white space is skipped, as defined by <code><a href="#isspace">isspace</a></code>.</p>
+</li>
 <li>
 <p>There is no way to detect any conversion errors.</p>
 </li>
@@ -1640,6 +1646,10 @@ a pointer to the member found, or <code>NULL</code> if there was no match.</p>
 <dt>Notes</dt>
 <dd>
 <ul>
+<li>
+<p>The first argument of <code>cmp</code> is always <code>key</code>, the second
+one a pointer to a member. So the key may have another type than the members.</p>
+</li>
 <li>
 <p>The contents of the array must be sorted in ascending order according to
 the compare function given.</p>
@@ -1740,7 +1750,8 @@ be used in presence of a prototype.</p>
 <dd>
 <p><code>calloc</code> allocates memory for an array of <code>n</code> elements
 of size <code>size</code>, clears the whole block with binary zeroes and returns a
-pointer to it. On error (not enough memory available), <code>calloc</code> returns
+pointer to it. On error (not enough memory available, or <code>n * size</code>
+does not fit into a <code>size_t</code>), <code>calloc</code> returns
 <code>NULL</code>.</p>
 </dd>
 <dt>Notes</dt>
@@ -1803,6 +1814,11 @@ units. It can be converted to seconds by dividing by the value of the macro
 <dt>Notes</dt>
 <dd>
 <ul>
+<li>
+<p>The clock counts vertical blanks. <code>CLOCKS_PER_SEC</code> is the current
+frame rate (50, 60 or 75, see
+<code><a href="#gfx_setframerate">gfx_setframerate</a></code>).</p>
+</li>
 <li>
 <p>Since the machines that cc65-generated programs run on cannot run multiple
 processes, the function actually will return the time since some
@@ -5062,6 +5078,12 @@ pointed to by <code>src</code> into the memory area pointed to by <code>dest</co
 <dd>
 <ul>
 <li>
+<p>Copies of 256 bytes or more use self modifying code. Do not call
+<code>memcpy</code>, <code>memmove</code> or <code>memset</code> from an interrupt
+handler for such a size: if the main program was inside the same function, memory
+gets overwritten.</p>
+</li>
+<li>
 <p>The result is undefined if the memory areas do overlap. Use
 <code><a href="#memmove">memmove</a></code> to copy overlapping memory areas.</p>
 </li>
@@ -5112,6 +5134,12 @@ pointed to by <code>src</code> into the memory area pointed to by <code>dest</co
 <dd>
 <ul>
 <li>
+<p>Copies of 256 bytes or more use self modifying code. Do not call
+<code>memcpy</code>, <code>memmove</code> or <code>memset</code> from an interrupt
+handler for such a size: if the main program was inside the same function, memory
+gets overwritten.</p>
+</li>
+<li>
 <p>While <code>memmove</code> allows the memory areas to overlap, it has some
 additional overhead compared to <code><a href="#memcpy">memcpy</a></code>.</p>
 </li>
@@ -5160,6 +5188,12 @@ the value <code>val</code>. The function returns <code>p</code>.</p>
 <dt>Notes</dt>
 <dd>
 <ul>
+<li>
+<p>Fills of 256 bytes or more use self modifying code. Do not call
+<code>memcpy</code>, <code>memmove</code> or <code>memset</code> from an interrupt
+handler for such a size: if the main program was inside the same function, memory
+gets overwritten.</p>
+</li>
 <li>
 <p>The function is only available as fastcall function, so it may only
 be used in presence of a prototype.</p>
@@ -6581,7 +6615,10 @@ be used in presence of a prototype.</p>
 <p>The stub saves the registers and zero page locations used by the C runtime
 and switches to the provided stack area. As a consequence, there is some
 runtime overhead, but it it is safe to execute C code, even if other C code
-was interrupted. Be careful however not to call C library functions, and do not
+was interrupted. Be careful however not to call C library functions
+(<code><a href="#memcpy">memcpy</a></code> and
+<code><a href="#memset">memset</a></code> with 256 bytes or more overwrite
+memory if the main program was inside them), and do not
 enable stack checks for the handler function or any other function called from
 it.</p>
 </li>
@@ -6687,6 +6724,10 @@ seconds have elapsed.</p>
 <dt>Notes</dt>
 <dd>
 <ul>
+<li>
+<p>The time is measured in vertical blanks, with the frame rate that is set when
+the function is called.</p>
+</li>
 <li>
 <p>The function is only available as fastcall function, so it may only
 be used in presence of a prototype.</p>

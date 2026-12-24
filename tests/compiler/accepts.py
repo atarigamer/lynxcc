@@ -13,7 +13,7 @@ Source that lynxcc must accept, and mistakes that it must report.
 Assembler sources are assembled and linked, and the bytes are compared. cc65
 sources that should fail must give the expected message, and not more than that,
 without a crash. Accepted C is executed in the corpus instead
-(corpus/forward_arrays.c, corpus/struct_return.c). The upstream fixes are listed
+(corpus/forward_arrays.c, corpus/struct_return.c). abccc and abcrom must report input that does not fit. The upstream fixes are listed
 in tests/compiler/upstream/FIXES.md.
 
 Usage:  accepts.py
@@ -156,6 +156,25 @@ def check_error(tmp, args, message, errors=None, lines=None):
     return None
 
 
+def check_branches(tmp, level):
+    """A conversion in a nested ?: jumps to its end, which can be far away."""
+    put(tmp, "t.c", """
+signed char a, b, c; int i, j, k, r;
+int f (int x) { return x; }
+void g (void) {
+    r = i ? (signed char) (j ? (signed char) f (1) : (signed char) (
+        f (i*3+j/5+k%7) + f (j*5+k/3+i%9) + f (k*7+i/9+j%5) + f (k*i+j*3+i/5) + f (j*k*i*5))) + 1 : 2;
+    r += (a ? b : (c = (signed char) (
+        f (i*3+j/5+k%7) + f (j*5+k/3+i%9) + f (k*7+i/9+j%5) + f (k*i+j*3) + f (i-j*k))));
+}
+""")
+    for args in ([CC65, "-t", "lynx", *level, "-o", "t.s", "t.c"], [CA65, "-t", "lynx", "-o", "t.o", "t.s"]):
+        code, out = run(args, tmp)
+        if code:
+            return out.strip()[:200]
+    return None
+
+
 def check_sprintf(tmp):
     """Compare .sprintf with the % operator of Python for many formats."""
     lines, expected = [], []
@@ -206,6 +225,8 @@ def main():
         for name, source, expected in ASM:
             results.append((name, check_asm(tmp, source, expected)))
         results.append((".sprintf formats", check_sprintf(tmp)))
+        for level in ([], ["-O"], ["-Oirs"]):
+            results.append(("far branches " + " ".join(level), check_branches(tmp, level)))
         for name, source, message, lines in ASM_ERRORS:
             put(tmp, "t.s", source)
             results.append((name, check_error(tmp, [CA65, "-o", "t.o", "t.s"],
@@ -215,6 +236,19 @@ def main():
             for level in ([], ["-Ors"]):
                 results.append((name, check_error(tmp, [CC65, *level, "-I", os.path.join(ROOT, "include"), "-o", "t.out", "t.c"],
                                                   message, errors=errors)))
+        # abccc and abcrom report what they would have cut off
+        abccc, abcrom = (os.path.join(ROOT, "bin", n) for n in ("abccc", "abcrom"))
+        put(tmp, "count.abc", "|:256 C D :|")
+        put(tmp, "long.abc", "C4 " * 6000)
+        put(tmp, "good.abc", "|:255 C D :|" + " " * (16383 - 13))
+        for name, args, message in (
+                ("repeat count", [abccc, "count.abc"], "repeat count 256 is out of range"),
+                ("long input", [abccc, "long.abc"], "long.abc is too large"),
+                ("5 channels", [abcrom, "-o", "t.lnx", "--channels", "0:a,1:a,2:a,3:a,0:a"],
+                 "at most 4 streams")):
+            results.append((name, check_error(tmp, args, message)))
+        code, out = run([abccc, "--validate", "good.abc"], tmp)
+        results.append(("largest input", out if code else None))
     failed = [(name, why) for name, why in results if why]
     for name, why in failed:
         print(f"FAIL {name}: {why}")

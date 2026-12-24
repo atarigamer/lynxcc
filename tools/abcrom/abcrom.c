@@ -45,7 +45,8 @@ static long romlen;
 
 /* one channel -> compiled stream assignment */
 struct Slot { int chan; const char *bin; };
-static struct Slot slots[4];
+#define MAXSLOTS 4      /* The Lynx has 4 sound channels */
+static struct Slot slots[MAXSLOTS];
 static int nslots = 0;
 
 static long load_file(const char *path, uint8_t *dst, long cap) {
@@ -103,7 +104,13 @@ int main(int argc, char **argv) {
             char *map = argv[++i], *tok = strtok(map, ",");
             while (tok) {
                 int ch; char *colon = strchr(tok, ':');
-                if (colon) { ch = atoi(tok); slots[nslots].chan = ch; slots[nslots].bin = colon+1; nslots++; }
+                if (colon) {
+                    if (nslots == MAXSLOTS) {
+                        fprintf(stderr, "%s: --channels takes at most %d streams\n", prog, MAXSLOTS);
+                        return 1;
+                    }
+                    ch = atoi(tok); slots[nslots].chan = ch; slots[nslots].bin = colon+1; nslots++;
+                }
                 tok = strtok(NULL, ",");
             }
         }
@@ -129,8 +136,11 @@ int main(int argc, char **argv) {
 
     FILE *out = fopen(outfile, "wb");
     if (!out) { fprintf(stderr, "%s: cannot write %s\n", prog, outfile); return 1; }
-    fwrite(rom, 1, romlen, out);
-    fclose(out);
+    int written = fwrite(rom, 1, romlen, out) == (size_t)romlen;
+    if (fclose(out) != 0 || !written) {
+        fprintf(stderr, "%s: write error on %s\n", prog, outfile);
+        return 1;
+    }
     fprintf(stderr, "%s: wrote %s (%ld bytes)\n", prog, outfile, romlen);
 
     return 0;

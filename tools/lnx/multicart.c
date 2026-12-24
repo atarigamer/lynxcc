@@ -46,6 +46,7 @@ int MulticartMak(int argc, char** argv, int start)
     const char* games[256];
     int         ngames   = 0;
     int         i;
+    int         failed;
     FILE*       f;
 
     for (i = start; i < argc; i++) {
@@ -121,8 +122,13 @@ int MulticartMak(int argc, char** argv, int start)
         fprintf(f, "%s\n", games[i]);
     }
 
-    if (f != stdout) {
-        fclose(f);
+    failed = fflush(f) != 0 || ferror(f);
+    if (f != stdout && fclose(f) != 0) {
+        failed = 1;
+    }
+    if (failed) {
+        fprintf(stderr, "lnx: write error on '%s'\n", output ? output : "stdout");
+        return 1;
     }
     return 0;
 }

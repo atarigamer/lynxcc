@@ -196,6 +196,10 @@ static void compile(const char *s) {
                 i += 2;
                 int cnt = read_num(s, &i);
                 if (cnt < 0) cnt = 0;       /* no count => 0 (engine loops 256x) */
+                if (cnt > 255) {
+                    fprintf(stderr, "%s: repeat count %d is out of range (0-255)\n", prog, cnt);
+                    errors++;
+                }
                 if (loopdepth) { verr("nested repeats are not supported (one loop level per channel)"); }
                 emit(OP_LOOP); emit((uint8_t)cnt);
                 loopdepth++;
@@ -353,7 +357,13 @@ int main(int argc, char **argv) {
     FILE *in = fopen(infile, "rb");
     if (!in) { fprintf(stderr, "%s: cannot open %s\n", prog, infile); return 1; }
     static char src[16384];
-    size_t n = fread(src, 1, sizeof src - 1, in); src[n] = 0; fclose(in);
+    size_t n = fread(src, 1, sizeof src - 1, in); src[n] = 0;
+    int toolong = n == sizeof src - 1 && fgetc(in) != EOF;
+    fclose(in);
+    if (toolong) {
+        fprintf(stderr, "%s: %s is too large (at most %d bytes)\n", prog, infile, (int)sizeof src - 1);
+        return 1;
+    }
 
     compile(src);
     if (errors) { fprintf(stderr, "%s: %d error(s)\n", prog, errors); return 1; }
@@ -385,6 +395,11 @@ int main(int argc, char **argv) {
         if (fmt == 'h') out_header(out, label);
         else out_bin(out);
     }
-    if (out != stdout) fclose(out);
+    int failed = fflush(out) != 0 || ferror(out);
+    if (out != stdout && fclose(out) != 0) failed = 1;
+    if (failed) {
+        fprintf(stderr, "%s: write error on %s\n", prog, outfile ? outfile : "the output");
+        return 1;
+    }
     return 0;
 }

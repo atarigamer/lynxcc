@@ -1603,6 +1603,7 @@ void RunOpt (CodeSeg* S)
 
     /* If we shouldn't run the optimizer, bail out */
     if (!S->Optimize) {
+        OptBranchReach (S);
         return;
     }
 
@@ -1634,6 +1635,7 @@ void RunOpt (CodeSeg* S)
     RunOptGroup5 (S);
     RunOptGroup6 (S);
     RunOptGroup7 (S);
+    OptBranchReach (S);
 
     /* Free register info */
     CS_FreeRegInfo (S);

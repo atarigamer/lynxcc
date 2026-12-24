@@ -38,20 +38,27 @@ lynxskip0:
 ; X:Y count (EOR $ffff)
 ;**********************************
 lynxread0:
-        inx
-        bne @1
+        phy                     ; block count, complemented
+        ldy     #0
+@next:  inx
+        bne     @1
+        pla
+        ina
+        beq     exit
+        pha
+@1:     lda     RCART0
+        sta     (_FileDestPtr),y
         iny
-        beq exit
-@1:     jsr readbyte0
-        sta (_FileDestPtr)
-        inc _FileDestPtr
-        bne lynxread0
-        inc _FileDestPtr+1
-        bra lynxread0
+        beq     @page
+@2:     inc     _FileBlockByte
+        bne     @next
+        inc     _FileBlockByte+1
+        bne     @next
+        jsr     lynxblock
+        bra     @next
+@page:  inc     _FileDestPtr+1
+        bra     @2
 
-;**********************************
-; Read one byte from cartridge
-;**********************************
 readbyte0:
         lda RCART0
         inc _FileBlockByte

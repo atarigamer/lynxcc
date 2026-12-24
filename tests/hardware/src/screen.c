@@ -80,8 +80,10 @@ int main (void)
     while (gfx_busy ()) ;
     ck (rows (PAGE0, 0, 102, 7) || rows (PAGE1, 0, 102, 7));
 
+    ck (CLOCKS_PER_SEC == 60);
     ck (gfx_setframerate (61) != 0);
-    ck (gfx_setframerate (75) == 0);
+    ck (gfx_setframerate (50) == 0 && CLOCKS_PER_SEC == 50);
+    ck (gfx_setframerate (75) == 0 && CLOCKS_PER_SEC == 75);
     start = clock ();
     while (clock () - start < 75) ;
 

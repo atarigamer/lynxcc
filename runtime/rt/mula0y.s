@@ -15,5 +15,4 @@
 mula0y: sty     ptr4            ; Right operand
         sta     ptr1            ; Left operand
         lda     #0
-        ldy     #8              ; Number of bits
         jmp     mul8x8
