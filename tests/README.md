@@ -150,12 +150,9 @@ Then the **hardware** tests (`design/LYNX_HARDWARE_TEST_DESIGN.md`).
 `hardware_check.py` runs small programs for the cartridge, EEPROMs, ComLynx, Suzy
 math, sprites, sound, screen and multicart loader on `lynxrun`, and
 `examples_check.py` compares the screens of all examples with
-`golden/lynxrun.txt`, starting from two different memory contents. They skip until
-you build `lynxrun` once, which downloads the GearLynx sources and needs no BIOS:
-
-```bash
-make -C tests/emu/lynxrun
-```
+`golden/lynxrun.txt`, starting from two different memory contents. `run.sh` builds
+`lynxrun` itself: the first run downloads the GearLynx sources (needs git, network
+and a C++ compiler, but no BIOS). Without network these tests print `SKIP`.
 
 Last are the **integration** tests, which boot each built example `.lnx` on
 the headless GearLynx emulator, step a fixed number of frames with no input,

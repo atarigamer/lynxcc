@@ -45,9 +45,11 @@ itself. Every program is built without optimisation and with
 
 ## 3. Rules
 
-- The emulator is never committed or shipped (GPL-3.0). `tests/run.sh` does not
-  download anything: it skips these tests until `make -C tests/emu/lynxrun` was run.
-  CI runs it.
+- The emulator is never committed or shipped (GPL-3.0). `tests/run.sh`
+  downloads the pinned sources on the first run and builds lynxrun, so every
+  `make tests` includes these tests. It skips them only when the download fails;
+  a build error fails the run. CI builds lynxrun in a step of its own, where a
+  failed download is an error too.
 - A deliberate change of an example needs `examples_check.py --update`; look at the
   picture first (`--shots DIR`).
 - The emulator is not the console. What it doesn't model, such as parity errors in
