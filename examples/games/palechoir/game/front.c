@@ -177,7 +177,7 @@ static unsigned char __fastcall__ tell (unsigned char file, unsigned char kind, 
                 ++n;
                 continue;
             }
-            line[c++] = *p;
+            if (c != sizeof (line) - 1) line[c++] = *p;     /* cut a line that is too long */
             ++n;
         }
         gfx_updatedisplay ();
@@ -213,7 +213,7 @@ static void story (void)
         "THE COLOUR FROM THE WORLD."
         )) return;
     if (tell (FILE_CANTOR, GREY,
-        "NOW ALL IS GREY. ONLY PAIN,\n"
+        "NOW ALL IS GREY. PAIN AND\n"
         "FIRE AND GRACE STILL SHOW.\n"
         "THE CANTOR MEANS TO RING\n"
         "ONCE MORE, FOR THE LIGHT\n"
