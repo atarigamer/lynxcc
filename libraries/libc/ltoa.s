@@ -7,7 +7,7 @@
 
         .export         _ltoa, _ultoa
         .import         popax, popptr1, negeax
-        .import         __hextab, __longminstr
+        .import         __hextab
         .importzp       sreg, ptr1, ptr2, ptr3, tmp1
 
 .code
@@ -41,23 +41,6 @@ _ltoa:  jsr     dopop           ; pop the arguments
         ldy     tmp1            ; get radix
         cpy     #10
         bne     ultoa
-        lda     sreg
-        ora     ptr1+1
-        ora     ptr1
-        bne     L2
-        cpx     #$80
-        bne     L2
-
-        ldy     #11
-L1:     lda     __longminstr,y  ; copy -2147483648
-        sta     (ptr2),y
-        dey
-        bpl     L1
-        jmp     L10
-                  
-; Check if the value is negative. If so, write a - sign and negate the
-; number.
-
 L2:     txa                     ; get high byte
         bpl     ultoa
         lda     #'-'
@@ -90,7 +73,10 @@ ultoa:  lda     #$00
 
 ; Divide val/tmp1 -> val, remainder in a
 
-L5:     ldy     #32             ; 32 bit
+L5:     lda     sreg
+        ora     sreg+1
+        beq     short           ; high word is zero: divide 16 bits only
+        ldy     #32             ; 32 bit
         lda     #0              ; remainder
 L6:     asl     ptr1
         rol     ptr1+1
@@ -104,7 +90,7 @@ L6:     asl     ptr1
 L7:     dey
         bne     L6
 
-        tay                     ; get remainder into y
+digit:  tay                     ; get remainder into y
         lda     __hextab,y      ; get hex character
         pha                     ; save char value on stack
 
@@ -129,3 +115,15 @@ L10:    lda     ptr3
         ldx     ptr3+1
         rts
 
+short:  ldy     #16
+        ; A is zero here
+S6:     asl     ptr1
+        rol     ptr1+1
+        rol     a
+        cmp     tmp1
+        bcc     S7
+        sbc     tmp1
+        inc     ptr1
+S7:     dey
+        bne     S6
+        beq     digit           ; branch always

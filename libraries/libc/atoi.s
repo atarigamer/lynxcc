@@ -27,7 +27,7 @@ _atol:  sta     ptr1            ; store s
 
 L1:     lda     (ptr1),y
         jsr     ctypemaskdirect ; get character classification
-        and     #CT_SPACE_TAB   ; tab or space?
+        and     #(CT_SPACE | CT_OTHER_WS)   ; tab or space?
         beq     L2              ; jump if no
         iny
         bne     L1

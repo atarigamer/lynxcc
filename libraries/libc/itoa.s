@@ -10,11 +10,6 @@
         .import         __hextab
         .importzp       sp, sreg, ptr2, ptr3, tmp1
 
-.rodata
-specval:
-        .byte   '-', '3', '2', '7', '6', '8', 0
-.code
-
 ;
 ; Common subroutine to pop the parameters and put them into core
 ;
@@ -48,21 +43,6 @@ _itoa:  jsr     dopop           ; pop the arguments
         ldy     tmp1            ; get radix
         cpy     #10
         bne     utoa
-        cmp     #$00
-        bne     L2
-        cpx     #$80
-        bne     L2
-
-        ldy     #6
-L1:     lda     specval,y       ; copy -32768
-        sta     (ptr2),y
-        dey
-        bpl     L1
-        jmp     L10
-
-; Check if the value is negative. If so, write a - sign and negate the
-; number.
-
 L2:     lda     sreg+1          ; get high byte
         bpl     utoa
         lda     #'-'

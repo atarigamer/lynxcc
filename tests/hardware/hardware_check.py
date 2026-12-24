@@ -236,9 +236,9 @@ def test_screen(tmp, level):
     for n, mask in enumerate(masks):
         keys += ["-k", f"{1500 + 10 * n}={mask:x}", "-k", f"{1505 + 10 * n}=0"]
     out = run(cart, frames=2000, options=keys)[0]
-    expect(out[:11], b"+" * 10 + b"\xff")
+    expect(out[:13], b"+" * 12 + b"\xff")
     # A, B, option 2 and 1, right, left, down, up, pause
-    joy = [int.from_bytes(out[i:i + 2], "little") for i in range(11, len(out), 2)]
+    joy = [int.from_bytes(out[i:i + 2], "little") for i in range(13, len(out), 2)]
     expect(joy, [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x100])
 
 

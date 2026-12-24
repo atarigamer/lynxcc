@@ -2333,6 +2333,40 @@ unsigned OptBranchDist (CodeSeg* S)
 
 
 
+unsigned OptBranchReach (CodeSeg* S)
+/* Lengthen all branches that do not reach their target. Lengthening one may
+** push another one out of range, so repeat until nothing changes. This pass
+** never shortens a branch, so it always ends.
+*/
+{
+    unsigned Changes = 0;
+    unsigned OldChanges;
+    unsigned I;
+
+    do {
+        OldChanges = Changes;
+        for (I = 0; I < CS_GetEntryCount (S); ++I) {
+            CodeEntry* E = CS_GetEntry (S, I);
+            if (E->JumpTo == 0 || E->AM != AM65_BRA ||
+                (E->Info & OF_LBRA) != 0) {
+                continue;
+            }
+            if (!IsShortDist (GetBranchDist (S, I, E->JumpTo->Owner))) {
+                if (E->OPC == OP65_BRA) {
+                    CE_ReplaceOPC (E, OP65_JMP);
+                    ++Changes;
+                } else if ((E->Info & OF_CBRA) != 0) {
+                    CE_ReplaceOPC (E, MakeLongBranch (E->OPC));
+                    ++Changes;
+                }
+            }
+        }
+    } while (Changes != OldChanges);
+    return Changes;
+}
+
+
+
 /*****************************************************************************/
 /*                          Optimize indirect loads                          */
 /*****************************************************************************/

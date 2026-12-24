@@ -61,7 +61,7 @@ and <code>-o</code> is required:</p>
 <pre class="verb">abcrom  -o FILE.lnx  [opts]  tune.bin
   -o FILE          output .lnx (REQUIRED)
   -t FILE          template .lnx (default: bundled template)
-  --channels MAP   place streams on channels, e.g. 0:bass.bin,1:lead.bin
+  --channels MAP   place up to 4 streams on channels, e.g. 0:bass.bin,1:lead.bin
   --name STR       cart-name field in the .lnx header</pre>
 <p>The audition loop is three explicit steps &mdash; compile, patch, launch:</p>
 <pre class="verb">        abccc -f bin -o tune.bin tune.abc      # compile the stream

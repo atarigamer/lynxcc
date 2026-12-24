@@ -154,6 +154,7 @@ unsigned OptPrecalc (CodeSeg* S);
 ** known by a load of the final value.
 */
 
+unsigned OptBranchReach (CodeSeg* S);
 unsigned OptBranchDist (CodeSeg* S);
 /* Change branches for the distance needed. */
 

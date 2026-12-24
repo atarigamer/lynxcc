@@ -8,7 +8,8 @@
 
         .export _calloc
         .import _malloc, __bzero
-        .import tosumulax, pushax
+        .import _umul16x16r32, pushax
+        .importzp sreg
 
 
 ; -------------------------------------------------------------------------
@@ -18,7 +19,12 @@
 ; We have the first argument in a/x and the second on the stack. Calling
 ; tosumulax will give the product of both in a/x.
 
-        jsr     tosumulax
+        jsr     _umul16x16r32
+        tay
+        lda     sreg
+        ora     sreg+1
+        bne     Fail
+        tya
 
 ; Save size for later
 
@@ -43,6 +49,10 @@
 
 ; No NULL pointer, clear the block. _bzero will return a pointer to the
 ; block which is exactly what we want.
+
+Fail:   lda     #0
+        tax
+        rts
 
 ClearBlock:
         jsr     pushax                  ; ptr

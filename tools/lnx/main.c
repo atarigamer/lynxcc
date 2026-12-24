@@ -158,7 +158,10 @@ static int WriteFile(const char* path, const unsigned char* buf, size_t size)
         fclose(f);
         return -1;
     }
-    fclose(f);
+    if (fclose(f) != 0) {
+        fprintf(stderr, "lnx: write error on '%s'\n", path);
+        return -1;
+    }
     return 0;
 }
 

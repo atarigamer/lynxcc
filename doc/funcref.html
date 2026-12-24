@@ -1530,6 +1530,9 @@ Conversion stops as soon as any invalid character is encountered.</p>
 <dd>
 <ul>
 <li>
+<p>Leading white space is skipped, as defined by <code><a href="#isspace">isspace</a></code>.</p>
+</li>
+<li>
 <p>There is no way to detect any conversion errors.</p>
 </li>
 <li>
@@ -1582,6 +1585,9 @@ Conversion stops as soon as any invalid character is encountered.</p>
 <dt>Notes</dt>
 <dd>
 <ul>
+<li>
+<p>Leading white space is skipped, as defined by <code><a href="#isspace">isspace</a></code>.</p>
+</li>
 <li>
 <p>There is no way to detect any conversion errors.</p>
 </li>
@@ -1740,7 +1746,8 @@ be used in presence of a prototype.</p>
 <dd>
 <p><code>calloc</code> allocates memory for an array of <code>n</code> elements
 of size <code>size</code>, clears the whole block with binary zeroes and returns a
-pointer to it. On error (not enough memory available), <code>calloc</code> returns
+pointer to it. On error (not enough memory available, or <code>n * size</code>
+does not fit into a <code>size_t</code>), <code>calloc</code> returns
 <code>NULL</code>.</p>
 </dd>
 <dt>Notes</dt>
@@ -1803,6 +1810,11 @@ units. It can be converted to seconds by dividing by the value of the macro
 <dt>Notes</dt>
 <dd>
 <ul>
+<li>
+<p>The clock counts vertical blanks. <code>CLOCKS_PER_SEC</code> is the current
+frame rate (50, 60 or 75, see
+<code><a href="#gfx_setframerate">gfx_setframerate</a></code>).</p>
+</li>
 <li>
 <p>Since the machines that cc65-generated programs run on cannot run multiple
 processes, the function actually will return the time since some
@@ -6687,6 +6699,10 @@ seconds have elapsed.</p>
 <dt>Notes</dt>
 <dd>
 <ul>
+<li>
+<p>The time is measured in vertical blanks, with the frame rate that is set when
+the function is called.</p>
+</li>
 <li>
 <p>The function is only available as fastcall function, so it may only
 be used in presence of a prototype.</p>

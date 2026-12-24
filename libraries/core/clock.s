@@ -45,12 +45,12 @@
 ;
 __clk_tck:
         ldx     #$00            ; >50, >60, >75
-        ldy     PBKUP
+        ldy     HTIMBKUP        ; PBKUP can't be read back
         lda     #<75
-        cpy     #$20 + 1
+        cpy     #$80
         blt     @ok
         lda     #<60
-        cpy     #$29 + 1
+        cpy     #$A0
         blt     @ok
         lda     #<50
 @ok:    stz     sreg            ; return 32 bits
