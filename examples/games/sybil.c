@@ -279,12 +279,14 @@ static unsigned char blk_img[] = {
 };
 
 /* ------------------------------------------------------------------ */
-/* Palette. 32 bytes: 16 green nibbles then 16 red/blue bytes (GCOLMAP).*/
+/* Palette. 32 bytes: 16 green nibbles then 16 blue/red bytes (GCOLMAP).*/
 /* Colours are 12-bit $GRB, split into the two halves.                 */
+/* The hardware wants blue in the high nibble of the second half, so R */
+/* and B change places.                                                */
 /* ------------------------------------------------------------------ */
 
 #define GRB_G(c)    ((unsigned char)(((c) >> 8) & 0x0F))
-#define GRB_RB(c)   ((unsigned char)((c) & 0xFF))
+#define GRB_BR(c)   ((unsigned char)((((c) & 0x0F) << 4) | (((c) >> 4) & 0x0F)))
 
 static unsigned char pal[32];
 
@@ -312,7 +314,7 @@ static const unsigned int pen_base[16] = {
 static void pal_set (unsigned char pen, unsigned int grb)
 {
     pal[pen]      = GRB_G (grb);
-    pal[16 + pen] = GRB_RB (grb);
+    pal[16 + pen] = GRB_BR (grb);
 }
 
 static void pal_init (void)
