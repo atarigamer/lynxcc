@@ -224,10 +224,12 @@ static unsigned char ufo_img[] = {
 /* ------------------------------------------------------------------ */
 /* Palette. 32 bytes: 16 green nibbles, then 16 blue/red (GCOLMAP).    */
 /* Colours are written as 12-bit $GRB and split into the two halves.   */
+/* The hardware wants blue in the high nibble of the second half, so R */
+/* and B change places.                                                */
 /* ------------------------------------------------------------------ */
 
 #define GRB_G(c)    ((unsigned char)(((c) >> 8) & 0x0F))
-#define GRB_RB(c)   ((unsigned char)((c) & 0xFF))
+#define GRB_BR(c)   ((unsigned char)((((c) & 0x0F) << 4) | (((c) >> 4) & 0x0F)))
 
 static unsigned char pal[32];
 
@@ -235,7 +237,7 @@ static unsigned char pal[32];
 ** the cycler, so their base value here is just a sane default. */
 static const unsigned int pen_base[16] = {
     0x000,      /* 0  background          */
-    0x4F2,      /* 1  ship  (lime green)  */
+    0xF42,      /* 1  ship  (lime green)  */
     0xFFF,      /* 2  player bullet (white) */
     0x0F4,      /* 3  bomb  (orange-red)  */
     0x0F0,      /* 4  invader row 0       */
@@ -243,7 +245,7 @@ static const unsigned int pen_base[16] = {
     0xF00,      /* 6  invader row 2       */
     0x00F,      /* 7  invader row 3       */
     0x0FF,      /* 8  invader row 4       */
-    0x6F4,      /* 9  bunker (green)      */
+    0xF64,      /* 9  bunker (green)      */
     0xFF0,      /* 10 UFO (flashes)       */
     0x888,      /* 11                     */
     0x333,      /* 12                     */
@@ -261,7 +263,7 @@ static const unsigned int rainbow[12] = {
 static void pal_set (unsigned char pen, unsigned int grb)
 {
     pal[pen]      = GRB_G (grb);
-    pal[16 + pen] = GRB_RB (grb);
+    pal[16 + pen] = GRB_BR (grb);
 }
 
 static void pal_init (void)
