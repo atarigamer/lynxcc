@@ -18,14 +18,17 @@
 **      vsize field to the slice height the raycaster computed. 80
 **      such scaled sprites paint the whole 3D view - no per-pixel
 **      plotting, Suzy does the column fills. The sky/ceiling band,
-**      the floor band, the billboard enemies and the whole status-bar
-**      panel are scaled sprites too - all members of ONE chained
-**      engine run, so there is no per-frame screen clear at all.
+**      the billboard enemies and the whole status-bar panel are scaled
+**      sprites too. With the floor, whose light falls off with the
+**      distance, they are all members of ONE chained engine run, so
+**      there is no per-frame screen clear at all. The order of the
+**      chain also clips the enemies: a wall column in front of an
+**      enemy is linked after it and covers it (design 9.7).
 **
 **   2. Suzy hardware math. The wall-hit distance inside a cell is a
-**      hardware multiply (`!*`); the billboard and hitscan projections
-**      are the FUSED multiply-divide the fork recognises as one op
-**      (`lat !* PROJH !/ depth`). The per-column delta-distances and
+**      hardware multiply (`!*`); the billboard rotation
+**      and projection are the FUSED multiply-divide the fork recognises
+**      as one op (`lat !* PROJH !/ depth`). The per-column delta-distances and
 **      slice height WERE Suzy divides but are now reciprocal-table
 **      lookups (recip[]/slicelut[], built once at startup - see the
 **      cast_walls() header), so cast_walls() issues no divide at all.
@@ -42,7 +45,8 @@
 **      because those per-column values depend only on the view ANGLE,
 **      the whole ramp runs only on frames the player turns
 **      (rebuild_raycache); walking reuses the cached tables, and a
-**      frame where nothing moved skips the cast entirely. The DDA inner loop itself is add/index/load/test on
+**      frame where nothing moved skips the cast entirely. The DDA inner
+**      loop itself is add/index/load/test on
 **      a flat 256-byte map with the hot scalars in the zero page, and
 **      the walk/strafe steps are cached per turn in update_camera() so
 **      movement is plain adds too (design 9.5).
@@ -56,7 +60,7 @@
 **
 ** Gameplay: you are in a 16x16 maze with patrolling guards. Pad
 ** up/down walks, left/right turns (hold B to strafe), A fires your
-** pistol at whatever is under the crosshair. Clear every guard to
+** pistol at whatever shows under the crosshair. Clear every guard to
 ** advance a wave. Guards that reach you chip your health; at zero
 ** it's game over (A restarts). Opt 1 toggles the HUD/text overlay
 ** for a clean, glyph-free view; Opt 2 toggles a half-resolution
@@ -117,7 +121,12 @@
 #define ENEMY_SPEED 10              /* 8.8 cell step per frame         */
 #define ATTACK_DIST (256 + 64)      /* 8.8: ~1.25 cells               */
 #define WAKE_DIST   (256 * 8)       /* enemies wake within 8 cells     */
+#define GUARD_R     64              /* 8.8: guards keep this off walls */
+#define BODY_DIST   192             /* 8.8: player can't get closer    */
+#define SPAWN_CLEAR (256 * 4)       /* 8.8: no spawn nearer the player */
 #define AIM_TOL     7               /* px half-width of the crosshair  */
+#define AIM_X0    (SCREEN_W / 2 - AIM_TOL)    /* first and last screen  */
+#define AIM_X1    (SCREEN_W / 2 + AIM_TOL)    /* column of the crosshair */
 #define FIRE_COOL   8               /* frames between shots            */
 #define ENEMY_HP    2
 
@@ -126,7 +135,7 @@
 #define PEN_NONE    0
 #define PEN_SKY     1               /* ceiling band                    */
 #define PEN_FLOOR   2
-#define PEN_FLRDK   3               /* floor dark (horizon gradient)   */
+#define PEN_FLRDK   3               /* floor dark (at the horizon)     */
 #define PEN_WALLA   4               /* stone; +1 = dark (N/S face)     */
 #define PEN_WALLB   6               /* brick; +1 = dark                */
 #define PEN_HUD     8               /* status-bar panel                */
@@ -135,6 +144,7 @@
 #define PEN_ESKIN   11              /* enemy / face skin               */
 #define PEN_GUN     12              /* gun metal + grip + face detail  */
 #define PEN_FLASH   13              /* muzzle flash / warning / text   */
+#define PEN_FLRMD   14              /* floor, between PEN_FLRDK/FLOOR  */
 #define PEN_WARN    PEN_FLASH
 #define PEN_TEXT    PEN_FLASH
 
@@ -218,36 +228,17 @@ static unsigned char solid_img[] = {
     0x00
 };
 
-/* Floor gradient, 16x16. 2-pen Bayer 4x4 ordered dither: pixel value 2   */
-/* (bright floor) and value 3 (dark horizon); the SCB penpal remaps them  */
-/* to PEN_FLOOR / PEN_FLRDK (value 2k -> high nibble of penpal byte k,    */
-/* value 2k+1 -> low nibble, per LYNX_SPRITE_PADBYTE_DESIGN.md sec. 2).   */
-/* Rows transition from all-dark at the top (horizon, screen row VIEW_CY) */
-/* to all-bright at the bottom (near the player, screen row VIEW_H-1).    */
-/* Stretched by hsize/vsize to fill the floor band; the dither blends at  */
-/* display resolution. Zero runtime cost — the gradient is entirely baked */
-/* into the image data. Each line: offset 0x0A = 1 + 8 pixel-pair bytes   */
-/* + 1 pad; the $00 pad resolves to pen 0 (penpal byte 0 is $00) so it is */
-/* invisible, and the trailing $00 after the last line ends the sprite.   */
-static unsigned char gradfloor_img[] = {
-    0x0A, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x33, 0x00, /*  0: ---- */
-    0x0A, 0x33, 0x23, 0x33, 0x33, 0x33, 0x23, 0x33, 0x33, 0x00, /*  1: .X.. */
-    0x0A, 0x32, 0x23, 0x32, 0x33, 0x32, 0x23, 0x32, 0x33, 0x00, /*  2: X.X. */
-    0x0A, 0x32, 0x33, 0x32, 0x33, 0x32, 0x33, 0x32, 0x33, 0x00, /*  3: .X.X */
-    0x0A, 0x23, 0x33, 0x23, 0x33, 0x23, 0x33, 0x23, 0x33, 0x00, /*  4: X.X. */
-    0x0A, 0x23, 0x33, 0x23, 0x23, 0x23, 0x33, 0x23, 0x23, 0x00, /*  5: XX.X */
-    0x0A, 0x23, 0x23, 0x23, 0x23, 0x23, 0x23, 0x23, 0x23, 0x00, /*  6: XXX. */
-    0x0A, 0x22, 0x23, 0x22, 0x23, 0x22, 0x23, 0x22, 0x23, 0x00, /*  7: X.X. */
-    0x0A, 0x22, 0x32, 0x22, 0x32, 0x22, 0x32, 0x22, 0x32, 0x00, /*  8: .X.X */
-    0x0A, 0x22, 0x32, 0x22, 0x22, 0x22, 0x32, 0x22, 0x22, 0x00, /*  9: XX.X */
-    0x0A, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x00, /* 10: XXX. */
-    0x0A, 0x22, 0x22, 0x32, 0x22, 0x22, 0x22, 0x32, 0x22, 0x00, /* 11: .XX. */
-    0x0A, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x00, /* 12: XXXX */
-    0x0A, 0x22, 0x22, 0x22, 0x32, 0x22, 0x22, 0x22, 0x32, 0x00, /* 13: ..X. */
-    0x0A, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x00, /* 14: XXXX */
-    0x0A, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x00, /* 15: XXXX */
-    0x00
-};
+/* Floor shading, FLOORT_W x FLOOR_H pixels at 2bpp, computed once by      */
+/* build_floor(). The floor band is FLOORT_N of these tiles side by side,  */
+/* drawn at 1:1: a dither pattern only blends into a shade when its pixels */
+/* are screen pixels, stretching it turns it into a pattern of blocks.     */
+/* Each line: offset byte, 8 bytes of pixels, $00 pad. Pixel values are    */
+/* 1 (dark) to 3 (bright); 0 is only the pad and maps to pen 0.            */
+#define FLOOR_H     (VIEW_H - VIEW_CY)
+#define FLOORT_W    32
+#define FLOORT_N    5               /* SCREEN_W / FLOORT_W                 */
+#define FLOORT_LINE (FLOORT_W / 4 + 2)
+static unsigned char floor_img[FLOOR_H * FLOORT_LINE + 1];
 
 /* Guard, 16x16. value 1 = uniform, 2 = face. */
 static unsigned char guard_img[] = {
@@ -376,12 +367,14 @@ static unsigned char face_img2[] = {
 };
 
 /* ------------------------------------------------------------------ */
-/* Palette. 32 bytes: 16 green nibbles then 16 red/blue (GCOLMAP).     */
-/* 12-bit colours written $GRB and split into the two halves.         */
+/* Palette. 32 bytes: 16 green nibbles then 16 blue/red (GCOLMAP).     */
+/* 12-bit colours written $GRB and split into the two halves. The      */
+/* hardware wants blue in the high nibble of the second half, so R and */
+/* B change places.                                                    */
 /* ------------------------------------------------------------------ */
 
 #define GRB_G(c)    ((unsigned char)(((c) >> 8) & 0x0F))
-#define GRB_RB(c)   ((unsigned char)((c) & 0xFF))
+#define GRB_BR(c)   ((unsigned char)((((c) & 0x0F) << 4) | (((c) >> 4) & 0x0F)))
 
 static unsigned char pal[32];
 
@@ -400,7 +393,7 @@ static const unsigned int pen_base[16] = {
     0x9D7,      /* 11 enemy / face skin        */
     0x666,      /* 12 gun metal + grip         */
     0xFC0,      /* 13 flash / warning / text   */
-    0x000,      /* 14 (unused)                */
+    0x231,      /* 14 floor middle            */
     0x000       /* 15 (unused)                */
 };
 
@@ -409,7 +402,7 @@ static void pal_init (void)
     unsigned char i;
     for (i = 0; i < 16; ++i) {
         pal[i]      = GRB_G (pen_base[i]);
-        pal[16 + i] = GRB_RB (pen_base[i]);
+        pal[16 + i] = GRB_BR (pen_base[i]);
     }
 }
 
@@ -496,19 +489,12 @@ static SCB_REHV_PAL sky_scb = {
     { (PEN_NONE << 4) | PEN_SKY, 0, 0, 0, 0, 0, 0, 0 }
 };
 
-/* Floor band: rows VIEW_CY..VIEW_H-1, a chain member right after the sky.
+/* Floor band: rows VIEW_CY..VIEW_H-1, chain members right after the sky.
 ** Replaces the old full-screen gfx_clear() - sky + floor + opaque HUD panel
 ** cover every row, so nothing needs a clear (design 9.1 item 1: ~62 % of the
-** cleared pixels were repainted the same frame anyway). Uses a 16x16
-** Bayer-dithered gradient sprite (gradfloor_img) stretched to fill, giving
-** a bright-near / dark-horizon depth fade at zero runtime cost. hsize /
-** vsize are 8.8 stretch factors like every other scaled sprite here:
-** 10.0 = 16 src px -> 160 across, 2.5 = 16 src rows -> the 40-row band. */
-static SCB_REHV_PAL floor_scb = {
-    BPP_4 | TYPE_NORMAL, LITERAL | REHV, NO_COLLIDE,
-    0, gradfloor_img, 0, VIEW_CY, 0x0A00, 0x0280,
-    { 0, (PEN_FLOOR << 4) | PEN_FLRDK, 0, 0, 0, 0, 0, 0 }
-};
+** cleared pixels were repainted the same frame anyway). FLOORT_N tiles share
+** floor_img; init_floor() fills the SCBs. */
+static SCB_REHV_PAL floorscb[FLOORT_N];
 
 /* One SCB per visible billboard, so they can coexist as distinct members of
 ** the single master chain (each with its own data/hpos/vpos/size). The shared
@@ -571,9 +557,20 @@ typedef struct {
 
 static Enemy enemy[NENEMY];
 
-static const unsigned char espawn[NENEMY][2] = {
-    { 8,  7}, {12, 11}, { 3, 13}, {13,  4}, { 5,  9}, {10,  2}
+/* Guard posts, {x, y} in map cells. Every one must be an open cell of
+** worldmap[]. There are more posts than guards: spawn_wave() leaves out the
+** ones near the player, and at most three are within SPAWN_CLEAR of any
+** open cell, so all NENEMY guards always find a post. */
+#define NSPAWN      10
+static const unsigned char espawn[NSPAWN][2] = {
+    { 8,  7}, {11, 11}, { 3, 13}, {13,  4}, { 5,  9},
+    { 9,  2}, {14, 13}, { 8, 13}, { 2,  6}, {14,  8}
 };
+
+/* The guard a shot would hit: the nearest one showing under the crosshair in
+** the frame on screen, or NO_TARGET. Set by project_enemies(). */
+#define NO_TARGET   0xFF
+static unsigned char target;
 
 /* Running enemy pointer for update_enemies(), in the zero page (design
 ** 9.5 item 3) - see the zp-scalar block in the raycast section for the
@@ -581,7 +578,7 @@ static const unsigned char espawn[NENEMY][2] = {
 static __zeropage__ Enemy* en;
 
 /* Pre-projected billboard draw list (built by project_enemies, far->near,
-** already depth-tested against the wall z-buffer). Kept separate from the
+** already clipped against the wall z-buffer). Kept separate from the
 ** draw pass so all Suzy math finishes before any sprite is launched. */
 static unsigned char draw_n;   /* visible billboards -> guardscb[0..draw_n-1] */
 
@@ -634,6 +631,9 @@ static void fmt3 (unsigned int v, char* p)
 }
 
 static unsigned char raydirty;      /* view angle changed: ray cache stale */
+static unsigned char njoint;        /* wall links that link_chain() cut   */
+static __zeropage__ unsigned char aim0, aim1;   /* crosshair columns, first
+                                    ** and one past the last              */
 
 static void update_camera (void)
 {
@@ -661,25 +661,45 @@ static void set_quality (void)
     for (i = 0; i < ncol; ++i) {
         wallscb[i].hpos  = (int)i << colshift;
         wallscb[i].hsize = lowres ? 0x0200 : 0x0100;  /* 2px src -> COLW */
-        wallscb[i].next  = (i + 1 < ncol) ? (char*)&wallscb[i + 1] : 0;
+        wallscb[i].next  = (char*)&wallscb[i + 1];  /* last: link_chain() */
     }
+    njoint = 0;                     /* the columns are in order again   */
+    aim0 = AIM_X0 >> colshift;
+    aim1 = (AIM_X1 >> colshift) + 1;
     raydirty = 1;                   /* column rays changed: full recast */
 }
 
 /* ------------------------------------------------------------------ */
 
+/* |dx| + |dy| from the player to a point, all 8.8. */
+static unsigned int player_dist (int x, int y)
+{
+    x -= posX;
+    y -= posY;
+    if (x < 0) x = -x;
+    if (y < 0) y = -y;
+    return x + y;
+}
+
 static void spawn_wave (void)
 {
     unsigned char i;
-    for (i = 0; i < NENEMY; ++i) {
-        enemy[i].x = ((int)espawn[i][0] << 8) + 128;
-        enemy[i].y = ((int)espawn[i][1] << 8) + 128;
-        enemy[i].alive = 1;
-        enemy[i].hp = ENEMY_HP;
-        enemy[i].hurtflash = 0;
-        enemy[i].cool = 0;
+    int x, y;
+    alive_cnt = 0;
+    for (i = 0; i < NSPAWN && alive_cnt < NENEMY; ++i) {
+        x = ((int)espawn[i][0] << 8) + 128;
+        y = ((int)espawn[i][1] << 8) + 128;
+        if (player_dist (x, y) <= SPAWN_CLEAR) continue;
+        en = &enemy[alive_cnt];
+        en->x = x;
+        en->y = y;
+        en->alive = 1;
+        en->hp = ENEMY_HP;
+        en->hurtflash = 0;
+        en->cool = 0;
+        ++alive_cnt;
     }
-    alive_cnt = NENEMY;
+    target = NO_TARGET;
 }
 
 static void new_game (void)
@@ -703,11 +723,32 @@ static void new_game (void)
 /* Player movement + actions                                           */
 /* ------------------------------------------------------------------ */
 
+/* Does a guard stand in the way of a step to (nx, ny)? Only a step towards
+** the guard is refused, so the player can always back off. Without this the
+** player could walk into a guard, where it is too close to be drawn. */
+static unsigned char guard_in_way (int nx, int ny)
+{
+    unsigned char i;
+    unsigned int d;
+    en = enemy;
+    for (i = 0; i < NENEMY; ++i, ++en) {
+        int dx, dy;
+        if (!en->alive) continue;
+        dx = en->x - nx;
+        dy = en->y - ny;
+        if (dx < 0) dx = -dx;
+        if (dy < 0) dy = -dy;
+        d = dx + dy;
+        if (d < BODY_DIST && d < player_dist (en->x, en->y)) return 1;
+    }
+    return 0;
+}
+
 static void try_move (int nx, int ny)
 {
     /* axis-separated so we slide along walls */
-    if (walkable (nx, posY)) posX = nx;
-    if (walkable (posX, ny)) posY = ny;
+    if (walkable (nx, posY) && !guard_in_way (nx, posY)) posX = nx;
+    if (walkable (posX, ny) && !guard_in_way (posX, ny)) posY = ny;
 }
 
 static void update_player (void)
@@ -742,41 +783,18 @@ static void update_player (void)
         gunkick = 4;
         sfx_shot ();
 
-        /* hitscan: nearest alive enemy under the crosshair, not behind
-        ** a wall (depth-tested against last frame's zbuf). The screen-x
-        ** projection is Suzy's fused multiply-divide. */
-        {
-            unsigned char i, best = 0xFF;
-            int bestdepth = 0x7FFF;
-            int projh = PROJH;                      /* var so !*!/ fuses */
-            for (i = 0; i < NENEMY; ++i) {
-                int dx, dy, depthC, lat, sx, col, proj;
-                if (!enemy[i].alive) continue;
-                dx = enemy[i].x - posX;
-                dy = enemy[i].y - posY;
-                depthC = (int)(((long)dx * dirX + (long)dy * dirY) >> 8);
-                if (depthC <= 16) continue;         /* behind / too near */
-                lat = (int)((-(long)dx * dirY + (long)dy * dirX) >> 8);
-                proj = lat !* projh !/ depthC;      /* Suzy fused muldiv */
-                sx = SCREEN_W / 2 + proj;
-                if (sx < SCREEN_W / 2 - AIM_TOL ||
-                    sx > SCREEN_W / 2 + AIM_TOL) continue;
-                col = sx >> colshift;                /* /COLW */
-                if (col < 0) col = 0;
-                if (col >= ncol) col = ncol - 1;
-                if ((unsigned)(depthC >> 4) >= zbuf[col]) continue; /* wall */
-                if (depthC < bestdepth) { bestdepth = depthC; best = i; }
-            }
-            if (best != 0xFF) {
-                if (--enemy[best].hp == 0) {
-                    enemy[best].alive = 0;
-                    score += 1;
-                    sfx_kill ();
-                    if (--alive_cnt == 0) state = ST_WIN;
-                } else {
-                    enemy[best].hurtflash = 4;
-                    sfx_kill ();
-                }
+        /* What you see is what you hit: project_enemies() noted the guard
+        ** under the crosshair when it built the frame now on screen. */
+        if (target != NO_TARGET) {
+            en = &enemy[target];
+            sfx_kill ();
+            if (--en->hp == 0) {
+                en->alive = 0;
+                target = NO_TARGET;
+                score += 1;
+                if (--alive_cnt == 0) state = ST_WIN;
+            } else {
+                en->hurtflash = 4;
             }
         }
     }
@@ -788,6 +806,17 @@ static void update_player (void)
 /* ------------------------------------------------------------------ */
 /* Enemy AI: wake near the player, walk toward them, bite on contact.  */
 /* ------------------------------------------------------------------ */
+
+/* Is there no wall between the guard `en` and the player, (dx, dy) away?
+** Biting distance is little more than a cell, so three points will do. */
+static unsigned char can_reach (int dx, int dy)
+{
+    dx /= 4;
+    dy /= 4;
+    return walkable (en->x + dx, en->y + dy) &&
+           walkable (en->x + 2 * dx, en->y + 2 * dy) &&
+           walkable (en->x + 3 * dx, en->y + 3 * dy);
+}
 
 static void update_enemies (void)
 {
@@ -809,7 +838,7 @@ static void update_enemies (void)
 
         if (adx + ady > WAKE_DIST) continue;        /* still asleep */
 
-        if (adx + ady <= ATTACK_DIST) {
+        if (adx + ady <= ATTACK_DIST && can_reach (dx, dy)) {
             en->hurtflash = 6;                      /* show attack frame */
             if (en->cool == 0) {
                 en->cool = 24;
@@ -821,11 +850,14 @@ static void update_enemies (void)
             continue;
         }
 
-        /* step toward the player, axis-separated wall avoidance */
-        nx = en->x + (dx > 0 ? ENEMY_SPEED : -ENEMY_SPEED);
-        ny = en->y + (dy > 0 ? ENEMY_SPEED : -ENEMY_SPEED);
-        if (walkable (nx, en->y)) en->x = nx;
-        if (walkable (en->x, ny)) en->y = ny;
+        /* step toward the player, axis-separated wall avoidance. Testing
+        ** GUARD_R ahead of the step keeps the body out of the wall. */
+        nx = dx > 0 ? ENEMY_SPEED : -ENEMY_SPEED;
+        ny = dy > 0 ? ENEMY_SPEED : -ENEMY_SPEED;
+        if (walkable (en->x + nx + (dx > 0 ? GUARD_R : -GUARD_R), en->y))
+            en->x += nx;
+        if (walkable (en->x, en->y + ny + (dy > 0 ? GUARD_R : -GUARD_R)))
+            en->y += ny;
     }
 }
 
@@ -869,6 +901,53 @@ static void build_tables (void)
         ** cast_walls() skips the signed (VIEW_H - lh) / 2 per column
         ** (design 9.1 item 4). */
         vposlut[a] = (unsigned char)((VIEW_H - q) / 2);
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Floor shading. The floor r rows below the horizon is PROJK/32/r      */
+/* cells away, so its light must rise fast below the horizon and level  */
+/* off near the player: light(r) = 48r / (r + 20), 0 at the horizon to  */
+/* 31 at the bottom row. An ordered dither (4x4 Bayer matrix) turns     */
+/* those steps into the three floor pens.                               */
+/* ------------------------------------------------------------------ */
+
+static void init_floor (void)
+{
+    static const unsigned char bayer[4][4] = {
+        {  0,  8,  2, 10 },
+        { 12,  4, 14,  6 },
+        {  3, 11,  1,  9 },
+        { 15,  7, 13,  5 }
+    };
+    unsigned char r, x, light, four;
+    unsigned char* p = floor_img;
+
+    for (r = 0; r < FLOOR_H; ++r) {
+        light = (r * 48u) / (r + 20u);
+        four = 0;                       /* the pattern repeats every 4 px */
+        for (x = 0; x < 4; ++x)
+            four = (four << 2) | (1 + ((light + bayer[r & 3][x]) >> 4));
+        *p++ = FLOORT_LINE;
+        memset (p, four, FLOORT_W / 4);
+        p += FLOORT_W / 4;
+        *p++ = 0;                       /* pad */
+    }
+    *p = 0;                             /* end of sprite */
+
+    for (r = 0; r < FLOORT_N; ++r) {
+        SCB_REHV_PAL* s = &floorscb[r];
+        s->sprctl0   = BPP_2 | TYPE_NORMAL;
+        s->sprctl1   = LITERAL | REHV;
+        s->sprcoll   = NO_COLLIDE;
+        s->data      = floor_img;
+        s->hpos      = (int)r * FLOORT_W;
+        s->vpos      = VIEW_CY;
+        s->hsize     = 0x0100;
+        s->vsize     = 0x0100;
+        s->penpal[0] = (PEN_NONE << 4) | PEN_FLRDK;
+        s->penpal[1] = (PEN_FLRMD << 4) | PEN_FLOOR;
+        s->next      = (char*)(s + 1);  /* the last: project_enemies() */
     }
 }
 
@@ -1101,9 +1180,18 @@ static void cast_walls (void)
 }
 
 /* ------------------------------------------------------------------ */
-/* Project the billboard enemies into the draw list (far->near, depth- */
-/* tested). All Suzy fused-multiply-divide projection happens here, so */
-/* the later draw pass launches sprites with the math unit idle.       */
+/* Project the billboard enemies into the draw list (far->near), clip  */
+/* them against the walls and pick the shot's target. All Suzy fused-  */
+/* multiply-divide projection happens here, so the later draw pass     */
+/* launches sprites with the math unit idle.                           */
+/*                                                                     */
+/* Clipping is a matter of draw order (design 9.7): a wall column that */
+/* is nearer than a guard is taller than it, so drawing the column     */
+/* AFTER the guard hides exactly the part behind the wall. Columns are */
+/* sorted into layers: layer 0 is drawn before all guards, layer k     */
+/* after the k-th guard and before the next, nearer one. A column goes */
+/* after the nearest guard that it covers. Neighbours mostly share a   */
+/* layer and stay linked, only the joints between layers change.       */
 /* ------------------------------------------------------------------ */
 
 /* Draw-list build scratch (design 9.5 item 4). File scope instead of the
@@ -1116,6 +1204,56 @@ static int order[NENEMY], depth[NENEMY];    /* candidate set, far->near */
 static int edx[NENEMY], edy[NENEMY];        /* its cached 8.8 offsets   */
 static unsigned char ehurt[NENEMY];         /* its hurtflash snapshots  */
 static __zeropage__ unsigned char di, dj, dn;
+static unsigned char layer[NCOL];           /* draw layer of each column */
+static SCB_REHV_PAL* tail[NENEMY + 1];      /* last SCB of each layer    */
+static unsigned char joint[NCOL];           /* columns with a cut link    */
+static unsigned char clipped;               /* layer[] is not all zero    */
+static __zeropage__ unsigned int gdist;     /* guard shows where zbuf[] is
+                                            ** at least this              */
+static __zeropage__ unsigned int* zp;       /* running zbuf[] pointer     */
+static __zeropage__ unsigned char c0, c1;   /* guard's columns, first and
+                                            ** one past the last          */
+
+/* Link the chain from the last floor tile to the gun: layer 0, guard 1,
+** layer 1, guard 2, ... Pointer stores only (no Suzy access), so the all-
+** math-before-the-single-launch contract still holds. */
+static void link_chain (void)
+{
+    /* mend the links cut for the last frame */
+    while (njoint) {
+        wscb = &wallscb[joint[--njoint]];
+        wscb->next = (char*)(wscb + 1);
+    }
+
+    floorscb[FLOORT_N - 1].next = (char*)&wallscb[0];
+    tail[0] = &wallscb[ncol - 1];
+    for (di = 0; di < draw_n; ++di)
+        tail[di + 1] = &guardscb[di];
+
+    if (clipped) {
+        /* cut the run of columns wherever the layer changes */
+        tail[0] = &floorscb[FLOORT_N - 1];
+        dj = 0;                                 /* layer of the last column */
+        wscb = wallscb;
+        for (col = 0; col < ncol; ++col, ++wscb) {
+            dn = layer[col];
+            if (dn == dj) continue;
+            if (col) {
+                tail[dj] = wscb - 1;
+                joint[njoint] = col - 1;
+                ++njoint;
+            }
+            tail[dn]->next = (char*)wscb;
+            dj = dn;
+        }
+        tail[dj] = wscb - 1;
+    }
+
+    for (di = 0; di < draw_n; ++di)
+        tail[di]->next = (char*)&guardscb[di];
+    tail[draw_n]->next = (char*)&gun_scb;
+    gun_scb.next = flash_t ? (char*)&flash_scb : (char*)&hud_scb;
+}
 
 static void project_enemies (void)
 {
@@ -1126,7 +1264,9 @@ static void project_enemies (void)
         if (!en->alive) continue;
         dx = en->x - posX;
         dy = en->y - posY;
-        depthC = (int)(((long)dx * dirX + (long)dy * dirY) >> 8);
+        /* rotate into the view: fused muldivs, so the 8.8 products are
+        ** full 32 bit ones without a software long multiply */
+        depthC = (dx !* dirX !/ 256) + (dy !* dirY !/ 256);
         if (depthC <= 16) continue;                 /* behind camera */
         order[dn] = di;
         depth[dn] = depthC;
@@ -1146,13 +1286,18 @@ static void project_enemies (void)
                 t = ehurt[di]; ehurt[di] = ehurt[dj]; ehurt[dj] = (unsigned char)t;
             }
 
+    if (clipped) {
+        memset (layer, 0, sizeof (layer));
+        clipped = 0;
+    }
+    target = NO_TARGET;
     draw_n = 0;
     wscb = guardscb;                  /* running guard-SCB pointer (zp scratch) */
     for (di = 0; di < dn; ++di) {
         int dx = edx[di];
         int dy = edy[di];
         int depthC = depth[di];
-        int lat = (int)((-(long)dx * dirY + (long)dy * dirX) >> 8);
+        int lat = (dy !* dirX !/ 256) - (dx !* dirY !/ 256);
         int projh = PROJH;                                   /* var so !*!/ fuses */
         int proj = lat !* projh !/ depthC;                   /* Suzy fused MDV */
         int sx  = SCREEN_W / 2 + proj;
@@ -1161,35 +1306,52 @@ static void project_enemies (void)
         ** 9.2 item 7; the VIEW_H clamp is baked into the table). The >>5
         ** index never overruns: depthC < 8192, so depthC>>5 < 256.        */
         int sh  = slicelut[(unsigned)depthC >> 5];  /* was PROJK !/ (depthC>>4) */
-        int col;
+        int left = sx - (sh >> 1);
+        int right = left + sh - 1;
 
-        if (sh < 6) continue;                       /* too far to see */
+        if (right < 0 || left >= SCREEN_W) continue;
+        c0 = left < 0 ? 0 : (unsigned char)left >> colshift;
+        c1 = right >= SCREEN_W ? ncol : ((unsigned char)right >> colshift) + 1;
+        gdist = ((unsigned)depthC >> 4) + 1;
 
-        /* occlusion: test the centre column against the wall z-buffer */
-        col = sx >> colshift;
-        if (col < 0) col = 0;
-        if (col >= ncol) col = ncol - 1;
-        if ((unsigned)(depthC >> 4) >= zbuf[col]) continue;
+        /* find the first column where the guard shows; none: skip it */
+        zp = &zbuf[c0];
+        for (col = c0; col < c1; ++col, ++zp)
+            if (*zp >= gdist) break;
+        if (col == c1) continue;
+        ++draw_n;
+
+        /* draw the nearer wall columns after this guard */
+        if (col != c0) {
+            memset (layer + c0, draw_n, col - c0);
+            clipped = 1;
+        }
+        for (++col, ++zp; col < c1; ++col, ++zp)
+            if (*zp < gdist) {
+                layer[col] = draw_n;
+                clipped = 1;
+            }
+
+        /* If it shows under the crosshair it is the target. The nearest
+        ** guard comes last and wins. */
+        if (c0 < aim0) c0 = aim0;
+        if (c1 > aim1) c1 = aim1;
+        zp = &zbuf[c0];
+        for (col = c0; col < c1; ++col, ++zp)
+            if (*zp >= gdist) {
+                target = (unsigned char)order[di];
+                break;
+            }
 
         wscb->data  = ehurt[di] ? guard_img2 : guard_img;
-        wscb->hpos  = sx - (sh >> 1);
+        wscb->hpos  = left;
         wscb->vpos  = (VIEW_H - sh) / 2;
-        wscb->hsize = ((unsigned)sh << 8) / 16;     /* 16px src -> sh */
+        wscb->hsize = (unsigned)sh << 4;            /* 16px src -> sh */
         wscb->vsize = wscb->hsize;
         ++wscb;
-        ++draw_n;
     }
 
-    /* Relink the variable middle of the master sprite chain. Pointer stores
-    ** only (no Suzy access), so the all-math-before-the-single-launch contract
-    ** still holds. The static joints (sky->walls, hud tail, flash->hud) are set
-    ** once in main(); only these three vary with the frame's draw list. */
-    for (di = 0; di < draw_n; ++di)
-        guardscb[di].next = (di + 1 < draw_n) ? (char*)&guardscb[di + 1]
-                                              : (char*)&gun_scb;
-    wallscb[ncol - 1].next = draw_n ? (char*)&guardscb[0]
-                                    : (char*)&gun_scb;
-    gun_scb.next = flash_t ? (char*)&flash_scb : (char*)&hud_scb;
+    link_chain ();
 }
 
 /* Status-bar glyph readouts (WV / SC / HP / EN). Gated on show_text. */
@@ -1224,8 +1386,7 @@ static void draw (void)
 
     /* One launch walks the whole master chain, back-to-front:
     ** sky -> floor -> walls -> [enemies] -> gun -> [flash] -> hud
-    ** panel/edge/face. The variable joints were relinked in
-    ** project_enemies(). */
+    ** panel/edge/face. link_chain() has made the variable joints. */
     gfx_sprite (&sky_scb);
     if (flash_t) --flash_t;         /* flash was linked in for this frame */
 
@@ -1263,13 +1424,13 @@ void main (void)
     while (gfx_busy ()) {}
 
     build_tables ();                /* reciprocal LUTs for cast_walls()   */
+    init_floor ();                  /* floor shading and its SCBs         */
 
     /* Initialise every wall-SCB field that never changes; cast_walls()
-    ** rewrites only vpos, the vsize high byte and penpal[0]. The chain
-    ** links, hpos spacing and hsize depend on the Opt 2 quality setting
-    ** and are (re)built by set_quality(); the wall-run tail
-    ** (wallscb[ncol-1].next) is a variable joint of the master chain and
-    ** is relinked each frame by project_enemies(). */
+    ** rewrites only vpos, the vsize high byte and penpal[0]. The hpos
+    ** spacing and hsize depend on the Opt 2 quality setting and are
+    ** (re)built by set_quality(); the chain links depend on which guards
+    ** the columns cover and are made by link_chain(). */
     for (i = 0; i < NCOL; ++i) {
         SCB_REHV_PAL* s = &wallscb[i];
         s->sprctl0 = BPP_4 | TYPE_NORMAL;
@@ -1277,7 +1438,7 @@ void main (void)
         s->sprcoll = NO_COLLIDE;
         s->data    = solid_img;
     }
-    set_quality ();                 /* hpos/hsize/.next for 80-col mode */
+    set_quality ();                 /* hpos/hsize for 80-col mode */
 
     /* Shared control/penpal bytes for the billboard SCBs (data/pos/size and
     ** the .next links are filled per frame by project_enemies()). */
@@ -1293,10 +1454,10 @@ void main (void)
     ** gfx_sprite(&sky_scb) launch). Back-to-front z-order:
     **   sky -> floor -> walls -> [enemies] -> gun -> [flash]
     **       -> hud panel -> edge -> face
-    ** Only the wall tail, the enemy links and gun->{flash|hud} vary per frame
-    ** (set in project_enemies()); everything else is fixed here. */
-    sky_scb.next   = (char*)&floor_scb;
-    floor_scb.next = (char*)&wallscb[0];
+    ** A wall column that covers part of an enemy comes after it instead.
+    ** Everything between the floor and the gun, and gun->{flash|hud}, is
+    ** linked by link_chain(); the rest is fixed here and in init_floor(). */
+    sky_scb.next   = (char*)&floorscb[0];
     flash_scb.next = (char*)&hud_scb;   /* only reached when flash is linked in */
     hud_scb.next   = (char*)&hudlt_scb;
     hudlt_scb.next = (char*)&face_scb;

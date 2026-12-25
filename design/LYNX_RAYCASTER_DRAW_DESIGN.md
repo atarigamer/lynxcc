@@ -309,7 +309,9 @@ with it. Weigh the RAM/ROM placement against the cart budget
   double index. Pixel-identical (byte-identical GearLynx frame vs the 8.2/8.3
   build); it only removes the row multiply and half the bounds compares from the
   hot loop.
-- **Duplicated projection — DECLINED (behaviour change, negligible gain).** The
+- **Duplicated projection — DECLINED (behaviour change, negligible gain);
+  superseded by §9.7,** which draws distant guards too and takes the target
+  from the draw list. The original reasoning: the
   hitscan in `update_player()` recomputes `depthC`/`lat`/`proj` per enemy that
   `project_enemies()` also computes. Reusing the draw list is NOT a safe swap:
   the hitscan runs *before* `project_enemies()` in the frame and deliberately
@@ -622,6 +624,9 @@ code, not measurements.
 
 ### 9.6 Floor depth gradient and palette repack (implemented 2026-12-15)
 
+> The floor image described here was replaced in §9.7. The palette repack
+> stands, except that slot 14 is in use again.
+
 A visual change, not an optimization, and deliberately **not**
 pixel-identical. The flat `PEN_FLOOR` band is replaced by `gradfloor_img`, a
 16×16 2-pen Bayer 4×4 ordered-dither ramp (all dark at the horizon row,
@@ -641,3 +646,59 @@ one slot. To fit in 16 pens:
   HUD text, the low-health warning and the crosshair are all drawn gold and
   the warning no longer changes colour. Slots 14 and 15 are now spare
   (`0x000`) and can restore distinct warning/text colours if wanted.
+
+### 9.7 Floor, colours, and guards you can see and hit (implemented 2026-12-25)
+
+**Floor.** §9.6 stretched its 16×16 dither 10×2.5, so every dither pixel was a
+10×2.5 block: it read as loose tiles that didn't move with the player. A dither
+has to be drawn at 1:1 to blend. `init_floor()` now computes a 32×40 2bpp image
+(`floor_img`, 401 bytes of BSS), and five SCBs (`floorscb[]`) lay it side by
+side. The light follows the real distance of each row (`PROJK / 32 / r` cells,
+`r` rows below the horizon) as `48r / (r + 20)` and is dithered with a 4×4 Bayer
+matrix over three pens; the new middle one, `PEN_FLRMD`, takes slot 14.
+
+**Colours.** `pen_base[]` is written `$GRB`, but the second half of the Lynx
+palette holds blue in the high nibble. The low byte was stored unchanged, so red
+and blue were exchanged everywhere: olive floor, brick and skin came out blue.
+`GRB_BR()` exchanges the nibbles.
+
+**Spawns.** Two of the six `espawn[]` posts were wall cells, (12,11) and (10,2).
+Those guards could be neither seen, hit nor walked free, so no wave could be
+cleared. There are now ten posts, all open and reachable cells, and
+`spawn_wave()` skips those within `SPAWN_CLEAR` (4 cells) of the player. At most
+three are that near to any open cell, so six always remain.
+
+**Clipping by draw order.** A guard used to be drawn whole or not at all,
+decided by the wall column at its centre. A guard with its centre behind a corner was invisible,
+one with its centre in the open was drawn over the wall. A wall column with `zbuf[col]` at
+or below the guard's depth has a slice at least as high as the guard, both
+centred on the horizon, so drawing it *after* the guard hides exactly what is
+behind it. The master chain becomes
+
+    sky, floor, layer 0, guard 1, layer 1, guard 2, layer 2, ..., gun, ...
+
+with the guards far to near, and each column in the layer after the nearest guard it
+covers (`layer[]`). `link_chain()` changes only the links where neighbouring
+columns are in different layers and notes them in `joint[]`, to mend them in the
+next frame. Without a clipped guard only the tail is linked, as before.
+
+**What shows is what gets hit.** `project_enemies()` sets `target` to the nearest
+guard with a visible column within `AIM_TOL` of the crosshair, and a shot hits
+that guard. The old test looked only at the guard's centre, so a guard filling
+half the screen could be missed. The `sh < 6` cull is gone: distant guards were
+hittable but not drawn.
+
+**Contact.** Guards bite only if no wall is between (`can_reach()`; before, they
+bit through walls), keep `GUARD_R` away from walls, and the player can't step
+nearer than `BODY_DIST` to one (inside a guard it is too close to be drawn).
+
+**Cost.** The depth and lateral offset of the guards are fused muldivs now
+(`dx !* dirX !/ 256`) instead of software long multiplies, which pays for all of
+the above. GearLynx core, frames per second before and after: idle 20.4 / 24.0,
+turning 11.0 / 12.4, walking 11.4 / 12.9, six guards on screen 17.4 / 20.5.
+
+**Verification** (lynxrun's core, reading the game's variables): 1600 random
+scenes in both quality modes compared with a separate calculation of the visible
+guards and the target (two differ: one by a step of depth rounding, 1/16 cell,
+one where the check sampled the gap between a distant guard's legs); 90,000 frames of random play with waves being cleared and no guard ever
+inside a wall.
