@@ -175,7 +175,9 @@ def check_expressions(tmp, cc, seed):
         f.write("#include <stdio.h>\n#define undefined 0\nint main (void) {\n")
         f.writelines(f'if ({e}) puts ("T{i}");\n' for i, e in enumerate(items))
         f.write("return 0; }\n")
-    r = run([cc, "-w", "-fwrapv", "-O0", "-o", "e.x", "e.c"], tmp)
+    # Newer clang versions reject "a < b >= c" even with -w.
+    r = run([cc, "-w", "-Wno-error=parentheses", "-fwrapv", "-O0",
+             "-o", "e.x", "e.c"], tmp)
     if r.returncode:
         return "host compiler: " + r.stderr.strip()[:200]
     want = set(run([os.path.join(tmp, "e.x")], tmp).stdout.split())
