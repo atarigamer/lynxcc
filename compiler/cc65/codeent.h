@@ -152,7 +152,7 @@ INLINE CodeLabel* CE_GetLabel (CodeEntry* E, unsigned Index)
     return CollAt (&E->Labels, Index);
 }
 #else
-#  define CE_GetLabel(E, Index) CollAt (&(E)->Labels, (Index))
+#  define CE_GetLabel(E, Index) ((CodeLabel*) CollAt (&(E)->Labels, (Index)))
 #endif
 
 int CE_HasRetainedLabel (const CodeEntry* E);

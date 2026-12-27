@@ -111,7 +111,7 @@ INLINE struct CodeEntry* CL_GetRef (CodeLabel* L, unsigned Index)
     return CollAt (&L->JumpFrom, Index);
 }
 #else
-#  define CL_GetRef(L, Index)   CollAt (&(L)->JumpFrom, (Index))
+#  define CL_GetRef(L, Index)   ((struct CodeEntry*) CollAt (&(L)->JumpFrom, (Index)))
 #endif
 
 void CL_AddRef (CodeLabel* L, struct CodeEntry* E);

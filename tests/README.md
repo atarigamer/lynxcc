@@ -14,6 +14,12 @@ Automated verification for the Lynx Game Development SDK. This formalises the
 practices that used to be ad-hoc (host math sweeps, GearLynx framebuffer 0-diff
 checks) into a single repeatable gate, driven by `run.sh` and wired into CI.
 
+CI also builds the host tools with Visual Studio (`build-windows.ps1`) and
+compiles a small file with them. That build uses the macros that stand in for
+the compiler's inline functions, which gcc and clang never see. To try them on
+Linux or macOS, build in a copy of the tree with
+`make -C compiler USER_CFLAGS=-DDISABLE_INLINE`.
+
 ```
 tests/
 ├── run.sh          # entry point: unit, compiler, compiler audit, integration

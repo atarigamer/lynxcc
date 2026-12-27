@@ -35,3 +35,25 @@ jobs:
 
       - name: Run tests
         run: make tests
+
+  # The compiler has code that only Visual Studio uses (macros in place of the
+  # inline functions, see compiler/common/inline.h), and the projects treat
+  # warnings as errors, so the Linux job can't tell if the Windows build works.
+  build-windows:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build host tools with Visual Studio
+        shell: pwsh
+        run: ./build-windows.ps1
+
+      - name: Compile and assemble a C file
+        shell: pwsh
+        run: |
+          'int f (int n) { int s = 0; while (n) { s += n; --n; } return s; }' | Set-Content -Encoding ascii t.c
+          foreach ($cmd in 'bin\cc65.exe -Oirs t.c', 'bin\ca65.exe t.s') {
+              Invoke-Expression $cmd
+              if ($LASTEXITCODE -ne 0) { throw "$cmd failed" }
+          }
