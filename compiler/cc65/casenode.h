@@ -77,7 +77,7 @@ INLINE CaseNode* CN_GetSubNode (CaseNode* N, unsigned Index)
     return CollAt (N->Nodes, Index);
 }
 #else
-#  define CN_GetSubNode(N, Index) CollAt (&(N)->Nodes, Index)
+#  define CN_GetSubNode(N, Index) ((CaseNode*) CollAt ((N)->Nodes, (Index)))
 #endif
 
 #if defined(HAVE_INLINE)
