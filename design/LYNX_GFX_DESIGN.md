@@ -119,7 +119,7 @@ the circle/ellipse emulations.
 
 There is deliberately no `TGI_FONTWIDTH`/`TGI_FONTHEIGHT` constant. Multiple fonts of
 differing dimensions are selectable at run time (`GFX_FONT_BITMAP` 8×8, `GFX_FONT_COMPACT`
-5×5 at 6-px pitch, and the proportional font with per-glyph widths), so a single fixed cell
+5×5 at 6-px pitch, and the proportional fonts with per-glyph widths), so a single fixed cell
 size would be meaningless. Code that needs text extents calls `gfx_gettextwidth` /
 `gfx_gettextheight`, which account for the active font and the current text scale.
 

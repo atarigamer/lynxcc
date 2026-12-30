@@ -42,6 +42,8 @@ GFX_FLIPOFFS_2BPP = 4079
 ;------------------------------------------------------------------------------
 ; Text constants. Vector fonts are gone; three bitmap fonts remain (8x8, the
 ; compact 5x5 and the proportional caps font), selectable with gfx_setfont.
+; The "INSERT GAME" font has no id: gfx_setfont_insertgame selects it, so that
+; only programs that use it link it.
 
 GFX_FONT_BITMAP         = 0
 GFX_FONT_COMPACT        = 1

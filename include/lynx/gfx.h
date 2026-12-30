@@ -228,6 +228,14 @@ void __fastcall__ gfx_setfont (unsigned char font);
 ** with the 8x8 font need not call it.
 */
 
+void gfx_setfont_insertgame (void);
+/* Select the "INSERT GAME" font: the lettering of the screen the Lynx shows
+** when it cannot load a cartridge. Proportional caps, transparent background,
+** current pen, glyphs 1..5 px wide with a 1-px gap. It has no GFX_FONT_XXX
+** constant: gfx_setfont links every font it knows, while this function links
+** only its own. Use gfx_setfont to go back to another font.
+*/
+
 void __fastcall__ gfx_settextdir (unsigned char dir);
 /* Set the direction for text output: one of the GFX_TEXT_XXX constants.
 ** Affects only how the cursor advances between gfx_outtext calls; glyphs are

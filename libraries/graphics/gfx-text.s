@@ -22,15 +22,17 @@
 ; The string is built as one glyph-strip bitmap and drawn as a single
 ; sprite. At most 20 characters per call are drawn (pre-existing limit).
 ;
-; Three bitmap fonts are supported. gfx_outtext dispatches through the
+; Four bitmap fonts are supported. gfx_outtext dispatches through the
 ; indirect pointer gfx_buildptr to the active builder: build8x8 (the
 ; default 8x8 system font), build5x5 (the compact transparent 5x5 font in
-; gfx-text5x5.s) or buildvar (the proportional caps font in gfx-textvar.s).
+; gfx-text5x5.s) or buildvar (the proportional fonts, in gfx-textvar.s).
 ; gfx_setfont (gfx-setfont.s) selects between them and sets gfx_pitch /
 ; gfx_fontheight, the per-font metrics read by the width and height queries.
-; Programs that never call gfx_setfont keep the default 8x8 path and do not
-; link the other builders or fonts.
-; See design/LYNX_GFX_FONT5X5_DESIGN.md and design/LYNX_GFX_FONTVAR_DESIGN.md.
+; gfx_setfont_insertgame (gfx-setfontinsert.s) does the same for the "INSERT
+; GAME" font. Programs that never call either keep the default 8x8 path and do
+; not link the other builders or fonts.
+; See design/LYNX_GFX_FONT5X5_DESIGN.md, design/LYNX_GFX_FONTVAR_DESIGN.md and
+; design/LYNX_GFX_FONTINSERT_DESIGN.md.
 ;
 ; Text scaling is a true 8.8 fixed point word per axis, stored straight
 ; into the text sprite's sx/sy fields - Suzy scales sprites natively in
@@ -151,7 +153,8 @@ gfx_fontheight: .byte   8       ; glyph rows, for gfx_gettextheight
 
 ; Proportional-width hook. 0 => fixed pitch (8x8, 5x5): gfx_gettextwidth uses
 ; the strlen*pitch fast path. Non-zero => points at a per-glyph advance table
-; (gfx_fontadv), set only by gfx_setfont's variable-font branch, switching the
+; (gfx_fontadv or gfx_insertadv, each directly followed by its glyphs), set
+; only by the selector of a proportional font, switching the
 ; width query to the advance-sum path. Default 0 keeps the variable font and
 ; its builder out of programs that never select it (the width query references
 ; only this datum, never the font). See design/LYNX_GFX_FONTVAR_DESIGN.md sec. 5.

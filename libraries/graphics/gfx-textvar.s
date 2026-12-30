@@ -10,7 +10,9 @@
 ; Lynx graphics: proportional (variable-width) text builder.
 ;
 ; buildvar is an alternate body for gfx_outtext, reached through gfx_buildptr
-; when the program has called gfx_setfont(GFX_FONT_VARIABLE). It shares the
+; when the program has called gfx_setfont(GFX_FONT_VARIABLE) or
+; gfx_setfont_insertgame. It takes the font from gfx_advtab and names no font
+; itself, so it links none. It shares the
 ; prologue (string pointer, start position, capped length) and the epilogue
 ; (draw + cursor advance) with the 8x8 and 5x5 builders in gfx-text.s.
 ;
@@ -21,7 +23,7 @@
 ; row ORs straight into a zero-filled strip with no inversion. The two builders
 ; differ in only one thing: build5x5 packs every glyph at a fixed 6-px pitch
 ; (bit = idx*6), while buildvar keeps a running bit accumulator stepped by the
-; per-glyph advance read from gfx_fontadv (ink width + 1-px gap). This is what
+; per-glyph advance read from gfx_advtab (ink width + 1-px gap). This is what
 ; makes the font proportional - an 'I' eats 2 px, an 'M' eats 6.
 ;
 ; Two passes over the (capped) string:
@@ -40,8 +42,7 @@
         .include        "lynx/lynx.inc"
 
         .import         gfx_drawindex
-        .import         gfx_fontvar
-        .import         gfx_fontadv
+        .import         gfx_advtab
         .import         text_sprite
         .import         text_c
         .import         text_bitmap
@@ -163,24 +164,27 @@ buildvar:
 @noslice:
         sta     bv_t            ; t, for the advance lookup below
 
-        ; GP = gfx_fontvar + t*5  (A still = t across the asl/rol on GP)
+        ; GP = gfx_advtab + 70 + t*5: the glyphs directly follow the 70
+        ; advances. That is gfx_advtab + (t+14)*5, and t+14 <= 83.
+        clc
+        adc     #14             ; (A stays t+14 across the asl/rol on GP)
         sta     GP
         stz     GP+1
         asl     GP
-        rol     GP+1            ; 2t
+        rol     GP+1            ; 2(t+14)
         asl     GP
-        rol     GP+1            ; 4t
+        rol     GP+1            ; 4(t+14)
         clc
-        adc     GP              ; t + 4t low -> 5t low
+        adc     GP              ; -> 5(t+14) low
         sta     GP
         bcc     @nc
         inc     GP+1
 @nc:    clc
         lda     GP
-        adc     #<gfx_fontvar
+        adc     gfx_advtab
         sta     GP
         lda     GP+1
-        adc     #>gfx_fontvar
+        adc     gfx_advtab+1
         sta     GP+1
 
         ; For each of the 5 rows: shift the glyph row right by bv_shift and OR
@@ -221,8 +225,12 @@ buildvar:
         bne     @row
 
         ; bitpos += advance(t)
+        lda     gfx_advtab
+        sta     GP
+        lda     gfx_advtab+1
+        sta     GP+1
         ldy     bv_t
-        lda     gfx_fontadv,y
+        lda     (GP),y
         clc
         adc     bv_bitpos
         sta     bv_bitpos

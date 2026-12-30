@@ -85,6 +85,12 @@ No third inner loop, no change to the sprite-draw core, no change to the 8×8 or
 
 ## 3. Data format
 
+> **Layout since 2026-12-31:** `gfx_fontadv` comes first and `gfx_fontvar`
+> directly behind it. `buildvar` reads the font through `gfx_advtab` only and
+> takes the glyphs at `gfx_advtab + 70`, so it names no font and the INSERT GAME
+> font shares it (`LYNX_GFX_FONTINSERT_DESIGN.md`). The sketches below that use
+> `gfx_fontvar`/`gfx_fontadv` in the builder show the original form.
+
 Two parallel tables (`gfx_fontvar` bitmaps and `gfx_fontadv` advances) share
 one index. Since this font is caps-only, lower-case `a`–`z` are byte-identical
 to `A`–`Z`, so — exactly as the 5×5 font now does — the builder **folds**
