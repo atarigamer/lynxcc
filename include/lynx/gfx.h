@@ -214,18 +214,36 @@ void __fastcall__ gfx_settextscale (unsigned width, unsigned height);
 void __fastcall__ gfx_settextstyle (unsigned width, unsigned height,
                                     unsigned char dir, unsigned char font);
 /* Set scaling and direction for text output. The font argument is ignored;
-** use gfx_setfont to choose a font.
+** use the gfx_setfont functions to choose a font.
+*/
+
+void gfx_setfont_bitmap (void);
+/* Select the system 8x8 font. This is the default. */
+
+void gfx_setfont_compact (void);
+/* Select the 5x5 font: transparent background, current pen, 6-px pitch. */
+
+void gfx_setfont_variable (void);
+/* Select the proportional all-caps font: transparent background, current pen,
+** glyphs 1..5 px wide with a 1-px gap, so gfx_outtext and gfx_gettextwidth
+** space each character by its own width.
+*/
+
+void gfx_setfont_insertgame (void);
+/* Select the "INSERT GAME" font: the lettering of the screen the Lynx shows
+** when it cannot load a cartridge. Proportional caps, like the font above.
+*/
+
+/* A font stays active until another one is selected, so a program can mix them.
+** Each function above links only its own font. The 8x8 font is the default and
+** is linked with any text output.
 */
 
 void __fastcall__ gfx_setfont (unsigned char font);
-/* Select the active text font: one of the GFX_FONT_XXX constants.
-** GFX_FONT_BITMAP is the system 8x8 font (the default); GFX_FONT_COMPACT is
-** the 5x5 font with a transparent background, drawn in the current pen at a
-** 6-px pitch; GFX_FONT_VARIABLE is the proportional all-caps font (transparent
-** background, current pen, glyphs 1..5 px wide with a 1-px gap, so gfx_outtext
-** and gfx_gettextwidth space each character by its own width). Linking
-** gfx_setfont pulls in the compact and proportional fonts; programs that stay
-** with the 8x8 font need not call it.
+/* Select the text font at run time: one of the GFX_FONT_XXX constants. This
+** links the 8x8, 5x5 and proportional fonts, used or not; a program that knows
+** which fonts it needs saves space with the functions above. The INSERT GAME
+** font has no constant, use gfx_setfont_insertgame.
 */
 
 void __fastcall__ gfx_settextdir (unsigned char dir);

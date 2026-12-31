@@ -418,7 +418,7 @@ void main (void)
     CLI ();
     while (gfx_busy ()) {}
     gfx_setdefpalette ();
-    gfx_setfont (GFX_FONT_COMPACT);     /* 5x5 font (6px pitch): all the
+    gfx_setfont_compact ();             /* 5x5 font (6px pitch): all the
                                         ** number columns fit on screen */
     timer_init ();
 

@@ -566,7 +566,7 @@ void main (void)
     gfx_setdefpalette ();
     gfx_setframerate (60);
     gfx_setcollisiondetection (0);
-    gfx_setfont (GFX_FONT_COMPACT);
+    gfx_setfont_compact ();
 
     /* Move the compiled blobs into the reserved regions hmcc targeted,
     ** wire the SFX tables, start the engine (see handymusic.c). */

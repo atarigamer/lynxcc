@@ -115,7 +115,7 @@ The practical consequences:
   (`libraries.mk`, `tools/Makefile`, `build-windows.ps1`), and the `tests/`
   harness.
 
-### 3.1 The MPL-2.0 file set (35 files, authoritative)
+### 3.1 The MPL-2.0 file set (40 files, authoritative)
 
 ```
 asminc/ser.inc
@@ -124,8 +124,13 @@ include/lynx/suzymath.h
 libraries.mk
 libraries/core/joy-read.s
 libraries/graphics/gfx-font5x5.s
+libraries/graphics/gfx-fontinsert.s   (glyphs: K-Retro Gaming, CC BY 4.0)
 libraries/graphics/gfx-fontvar.s
 libraries/graphics/gfx-setfont.s
+libraries/graphics/gfx-setfontbitmap.s
+libraries/graphics/gfx-setfontcompact.s
+libraries/graphics/gfx-setfontinsert.s
+libraries/graphics/gfx-setfontvar.s
 libraries/graphics/gfx-text5x5.s
 libraries/math/suzyasync.s
 libraries/math/suzydiv.s

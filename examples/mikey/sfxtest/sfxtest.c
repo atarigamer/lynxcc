@@ -112,7 +112,7 @@ void main (void)
 
         gfx_setcolor (COLOR_BLACK);
         gfx_clear ();
-        gfx_setfont (GFX_FONT_COMPACT);
+        gfx_setfont_compact ();
 
         gfx_setcolor (COLOR_WHITE);
         gfx_outtextxy (CURSOR_X, 4, "lynxcc sfx player");

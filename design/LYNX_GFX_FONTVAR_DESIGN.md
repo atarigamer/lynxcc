@@ -85,6 +85,12 @@ No third inner loop, no change to the sprite-draw core, no change to the 8×8 or
 
 ## 3. Data format
 
+> **Layout since 2026-12-31:** `gfx_fontadv` comes first and `gfx_fontvar`
+> directly behind it. `buildvar` reads the font through `gfx_advtab` only and
+> takes the glyphs at `gfx_advtab + 70`, so it names no font and the INSERT GAME
+> font shares it (`LYNX_GFX_FONTINSERT_DESIGN.md`). The sketches below that use
+> `gfx_fontvar`/`gfx_fontadv` in the builder show the original form.
+
 Two parallel tables (`gfx_fontvar` bitmaps and `gfx_fontadv` advances) share
 one index. Since this font is caps-only, lower-case `a`–`z` are byte-identical
 to `A`–`Z`, so — exactly as the 5×5 font now does — the builder **folds**
@@ -196,6 +202,11 @@ when a program selects the variable font. `gfx_gettextheight` is unchanged
 (`gfx_fontheight × scale >> 8`, with height 5).
 
 ## 6. Switching mechanism / public API
+
+> **Since 2026-12-31** each font also has its own selector (here
+> `gfx_setfont_variable`) that links only that font, and `gfx_setfont` jumps to
+> them. See `LYNX_GFX_FONTINSERT_DESIGN.md` §4. This replaces the linking rule in
+> §10 item 2.
 
 Extend the existing scheme with one font id.
 

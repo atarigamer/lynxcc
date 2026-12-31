@@ -89,7 +89,7 @@ void main (void)
     gfx_setdefpalette ();
     gfx_setframerate (60);
     gfx_setcollisiondetection (0);
-    gfx_setfont (GFX_FONT_COMPACT);
+    gfx_setfont_compact ();
 
     prev = joy_read ();
 

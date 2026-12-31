@@ -27,8 +27,13 @@
 **
 ** Controls:
 **   A  cycles the SCALE line (1x / 2x / 3x).
-**   B  cycles the FONT used for the sample block (proportional / 5x5 / 8x8),
-**      showing gfx_setfont toggling cleanly among all three fonts.
+**   B  cycles the FONT used for the sample block (proportional / 5x5 / 8x8 /
+**      INSERT GAME).
+**
+** One program can use several fonts: a font stays active until another one is
+** selected. This demo uses all four. Each gfx_setfont_xxx function links only
+** its own font; gfx_setfont, which takes the font at run time, links the first
+** three. A program that needs only some of them should not call it.
 **
 ** Build:  cl65 -Ors -o fontvar.lnx fontvar.c
 */
@@ -44,18 +49,19 @@ static const char* const alpha2  = "NOPQRSTUVWXYZ";
 static const char* const digits  = "0123456789 .,!?";
 static const char* const proverb = "MIMI IN A WILLOW";
 
-/* The three fonts the B button cycles through, with a label for each. */
+/* The fonts the B button cycles through, with a label for each. The INSERT GAME
+** font has no GFX_FONT_XXX constant and comes last. */
 static const unsigned char fonts[3] = {
     GFX_FONT_VARIABLE, GFX_FONT_COMPACT, GFX_FONT_BITMAP
 };
-static const char* const labels[3] = {
-    "PROPORTIONAL", "5X5 COMPACT", "8X8 SYSTEM"
+static const char* const labels[4] = {
+    "PROPORTIONAL", "5X5 COMPACT", "8X8 SYSTEM", "INSERT GAME"
 };
 
 void main (void)
 {
     unsigned char scale = 1;            /* 1, 2 or 3                       */
-    unsigned char fsel  = 0;            /* index into fonts[] / labels[]   */
+    unsigned char fsel  = 0;            /* index into labels[] (and fonts[]) */
     unsigned char joy, prev = 0, pressed;
     unsigned char tick = 0;
     unsigned       w, cx;
@@ -76,7 +82,7 @@ void main (void)
             if (++scale > 3) scale = 1;
         }
         if (pressed & JOY_BTN_2_MASK) {
-            if (++fsel > 2) fsel = 0;
+            if (++fsel > 3) fsel = 0;
         }
 
         while (gfx_busy ()) {}
@@ -86,7 +92,7 @@ void main (void)
         gfx_clear ();
 
         /* Title, drawn proportional and centred via gfx_gettextwidth. */
-        gfx_setfont (GFX_FONT_VARIABLE);
+        gfx_setfont_variable ();
         w  = gfx_gettextwidth ("PROPORTIONAL FONT");
         cx = (160 - w) >> 1;
         gfx_setcolor (COLOR_WHITE);
@@ -115,13 +121,17 @@ void main (void)
         gfx_outtextxy (4 + w, 52, "<");
 
         /* Sample block in the currently selected font (B cycles it). */
-        gfx_setfont (fonts[fsel]);
+        if (fsel < 3) {
+            gfx_setfont (fonts[fsel]);
+        } else {
+            gfx_setfont_insertgame ();
+        }
         gfx_setcolor (COLOR_WHITE);
         gfx_outtextxy (4, 68, labels[fsel]);
         gfx_outtextxy (4, 78, "THE QUICK BROWN FOX");
 
         /* Scaled proportional text: 1x / 2x / 3x via Suzy 8.8 scaling. */
-        gfx_setfont (GFX_FONT_VARIABLE);
+        gfx_setfont_variable ();
         gfx_settextscale ((unsigned)scale << 8, (unsigned)scale << 8);
         gfx_setcolor (COLOR_GREEN);
         gfx_outtextxy (4, 88, "SCALE");
@@ -129,7 +139,7 @@ void main (void)
 
         /* Footer hint, blinking. */
         if (tick & 0x20) {
-            gfx_setfont (GFX_FONT_VARIABLE);
+            gfx_setfont_variable ();
             gfx_setcolor (COLOR_WHITE);
             gfx_outtextxy (90, 96, "A SCALE  B FONT");
         }

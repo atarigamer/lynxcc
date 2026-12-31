@@ -145,6 +145,10 @@ so the table is reproducible.
 
 ## 6. Switching mechanism
 
+> **Since 2026-12-31** each font also has its own selector (here
+> `gfx_setfont_compact`) that links only that font, and `gfx_setfont` jumps to
+> them. See `LYNX_GFX_FONTINSERT_DESIGN.md` §4.
+
 Switching must select a *builder*, not just a data pointer, because the two
 fonts use different inner loops, pitches, and heights. To keep conditional
 linking (don't pull the compact code/data unless used), dispatch through an

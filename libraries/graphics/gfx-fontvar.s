@@ -12,7 +12,9 @@
 ; 70 stored glyphs, 5 bytes each, one byte per pixel row. Ink bits are
 ; LEFT-aligned from bit 7; bit value 1 = foreground (same convention as the
 ; 5x5 font, opposite the 8x8 font). The companion table gfx_fontadv gives each
-; glyph's cursor advance (ink width + 1-px gap).
+; glyph's cursor advance (ink width + 1-px gap). The advances must come first,
+; directly followed by the glyphs: buildvar only knows the address of the
+; advances (gfx_advtab), so that every font in this format can share it.
 ;
 ; Table order is NOT a plain (ch-32): the builder folds lower-case a-z onto
 ; A-Z and splices the freed slots out, so a-z are not stored twice. Layout:
@@ -24,11 +26,19 @@
 ; Recovered from img_help.bmp (EggSavier intro screen); glyphs absent from that
 ; art (K Q W X Z, digits, most punctuation) are designed to match.
 
-        .export         gfx_fontvar
         .export         gfx_fontadv
 
 .rodata
 
+; Cursor advance per glyph (ink width + 1), same index order.
+gfx_fontadv:
+        .byte 4, 2, 4, 6, 4, 5, 4, 2, 3, 3, 4, 4, 2, 4, 2, 4
+        .byte 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 2, 2, 4, 4, 4, 4
+        .byte 6, 4, 4, 3, 4, 4, 3, 4, 4, 2, 4, 4, 3, 6, 5, 4
+        .byte 4, 4, 4, 4, 4, 4, 4, 6, 4, 4, 4, 3, 4, 3, 4, 4
+        .byte 3, 4, 2, 4, 5, 2
+
+; The glyphs. buildvar finds them through the advance table.
 gfx_fontvar:
         .byte $00, $00, $00, $00, $00   ;  32 'space'
         .byte $80, $80, $80, $00, $80   ;  33 '!'
@@ -101,10 +111,4 @@ gfx_fontvar:
         .byte $00, $50, $A0, $00, $00   ; 126 '~'
         .byte $00, $00, $00, $00, $00   ; 127 'DEL'
 
-; Cursor advance per glyph (ink width + 1), same index order.
-gfx_fontadv:
-        .byte 4, 2, 4, 6, 4, 5, 4, 2, 3, 3, 4, 4, 2, 4, 2, 4
-        .byte 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 2, 2, 4, 4, 4, 4
-        .byte 6, 4, 4, 3, 4, 4, 3, 4, 4, 2, 4, 4, 3, 6, 5, 4
-        .byte 4, 4, 4, 4, 4, 4, 4, 6, 4, 4, 4, 3, 4, 3, 4, 4
-        .byte 3, 4, 2, 4, 5, 2
+        .assert gfx_fontvar - gfx_fontadv = 70, error, "buildvar needs the glyphs right after 70 advances"

@@ -464,7 +464,7 @@ void main (void)
     gfx_setdefpalette ();
     gfx_setframerate (60);
     gfx_setcollisiondetection (0);
-    gfx_setfont (GFX_FONT_BITMAP);
+    gfx_setfont_bitmap ();
 
     state    = ST_MENU;
     menu_sel = 0;
