@@ -11,11 +11,9 @@
 ;
 ; void gfx_setfont_insertgame (void);
 ;
-; A function of its own instead of another gfx_setfont id: gfx_setfont takes
-; the font at run time, so it links every font it knows. This way only programs
-; that use the font carry it, and it doesn't bring in the 5x5 and proportional
-; caps fonts. gfx_setfont switches back to any other font. See
-; design/LYNX_GFX_FONTINSERT_DESIGN.md.
+; Links only this font, next to the default 8x8 font. It has no GFX_FONT_XXX
+; id, so that programs that call gfx_setfont don't carry it. See
+; design/LYNX_GFX_FONTINSERT_DESIGN.md sec. 4.
 ;
 
         .import         buildvar

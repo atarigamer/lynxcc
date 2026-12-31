@@ -26,18 +26,18 @@
 ; indirect pointer gfx_buildptr to the active builder: build8x8 (the
 ; default 8x8 system font), build5x5 (the compact transparent 5x5 font in
 ; gfx-text5x5.s) or buildvar (the proportional fonts, in gfx-textvar.s).
-; gfx_setfont (gfx-setfont.s) selects between them and sets gfx_pitch /
-; gfx_fontheight, the per-font metrics read by the width and height queries.
-; gfx_setfont_insertgame (gfx-setfontinsert.s) does the same for the "INSERT
-; GAME" font. Programs that never call either keep the default 8x8 path and do
-; not link the other builders or fonts.
+; One function per font (gfx_setfont_bitmap, _compact, _variable, _insertgame in
+; gfx-setfont*.s) selects it and sets gfx_pitch / gfx_fontheight, the per-font
+; metrics read by the width and height queries. Each links only its own font;
+; gfx_setfont takes a font id at run time and links the first three. Programs
+; that call none of them keep the default 8x8 path and link no other font.
 ; See design/LYNX_GFX_FONT5X5_DESIGN.md, design/LYNX_GFX_FONTVAR_DESIGN.md and
 ; design/LYNX_GFX_FONTINSERT_DESIGN.md.
 ;
 ; Text scaling is a true 8.8 fixed point word per axis, stored straight
 ; into the text sprite's sx/sy fields - Suzy scales sprites natively in
 ; 8.8, so fractional text scaling is free (design/LYNX_GFX_DESIGN.md sec. 2.3).
-; The font argument of gfx_settextstyle is ignored (use gfx_setfont). The
+; The font argument of gfx_settextstyle is ignored (use gfx_setfont_*). The
 ; text direction only affects how the cursor advances; glyphs are never
 ; rotated (pre-existing behavior).
 ;
@@ -145,7 +145,7 @@ text_c:
         .byte   0
 
 ; Active text builder and its metrics. Default = system 8x8 font; only the
-; 8x8 path links until gfx_setfont selects the compact font.
+; 8x8 path links until a gfx_setfont function selects another font.
 
 gfx_buildptr:   .addr   build8x8
 gfx_pitch:      .byte   8       ; cursor advance per character (px)
@@ -336,7 +336,7 @@ draw_and_advance:
 ; gfx_settextstyle / gfx_settextscale / gfx_settextdir
 ;
 ; The scaling factors are 8.8 fixed point; $100 = 1.0. The font argument
-; is ignored (use gfx_setfont to select a font).
+; is ignored (use the gfx_setfont functions).
 
 _gfx_settextstyle:
         jsr     popa            ; Direction (font in A is ignored)

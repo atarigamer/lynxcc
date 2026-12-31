@@ -203,6 +203,11 @@ when a program selects the variable font. `gfx_gettextheight` is unchanged
 
 ## 6. Switching mechanism / public API
 
+> **Since 2026-12-31** each font also has its own selector (here
+> `gfx_setfont_variable`) that links only that font, and `gfx_setfont` jumps to
+> them. See `LYNX_GFX_FONTINSERT_DESIGN.md` §4. This replaces the linking rule in
+> §10 item 2.
+
 Extend the existing scheme with one font id.
 
 ```c

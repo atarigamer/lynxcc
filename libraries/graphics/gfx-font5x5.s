@@ -22,7 +22,7 @@
 ;   index    69  = ASCII 127       ( DEL, blank )
 ;
 ; Source: img_font5x5.bmp (ASCII 32-96, caps only). Referenced only when the
-; program selects GFX_FONT_COMPACT, so it links only on demand.
+; program calls gfx_setfont_compact or gfx_setfont, so it links only on demand.
 
         .export         gfx_font5x5
 

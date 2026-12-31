@@ -9,7 +9,7 @@
 /*
 ** fonttest.c - Demonstrates the compact 5x5 Lynx graphics font on the Atari Lynx.
 **
-** The compact font (GFX_FONT_COMPACT, see design/LYNX_GFX_FONT5X5_DESIGN.md) packs
+** The compact font (gfx_setfont_compact, see design/LYNX_GFX_FONT5X5_DESIGN.md) packs
 ** glyphs at a 6-px pitch with a transparent background; the foreground is
 ** drawn in the current pen (gfx_setcolor). The whole screen is cleared to
 ** blue so the transparency is obvious - the text floats directly on blue
@@ -44,7 +44,7 @@ void main (void)
     gfx_setcollisiondetection (0);
 
     /* The compact font is the only font this program uses. */
-    gfx_setfont (GFX_FONT_COMPACT);
+    gfx_setfont_compact ();
 
     for (;;) {
         joy     = joy_read ();

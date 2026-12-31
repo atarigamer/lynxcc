@@ -10,7 +10,7 @@
 ; Lynx graphics: compact 5x5 bitmap text builder.
 ;
 ; build5x5 is an alternate body for gfx_outtext, reached through gfx_buildptr
-; when the program has called gfx_setfont(GFX_FONT_COMPACT). It shares the
+; when the program has called gfx_setfont_compact. It shares the
 ; prologue (string pointer, start position, capped length) and the epilogue
 ; (draw + cursor advance) with the 8x8 builder in gfx-text.s.
 ;

@@ -39,21 +39,36 @@ followed by the glyphs, so glyph `t` is at `gfx_advtab + 70 + 5t`, which is
 bytes longer than before, and its output for the proportional font is the same
 (the recorded screen of `suzy/fontvar` did not change).
 
-## 4. Selecting it
+## 4. One selector per font
 
 ```c
-void gfx_setfont_insertgame (void);     /* gfx-setfontinsert.s */
+void gfx_setfont_bitmap (void);         /* gfx-setfontbitmap.s  */
+void gfx_setfont_compact (void);        /* gfx-setfontcompact.s */
+void gfx_setfont_variable (void);       /* gfx-setfontvar.s     */
+void gfx_setfont_insertgame (void);     /* gfx-setfontinsert.s  */
+void __fastcall__ gfx_setfont (unsigned char font);     /* gfx-setfont.s */
 ```
 
-There is deliberately no `GFX_FONT_INSERTGAME` constant. `gfx_setfont` gets the
-font at run time, so it has to reference every builder and font it can select,
-and the linker keeps them all. A fourth id would have added 420 bytes and more to
-every program that calls `gfx_setfont`. A function per font lets the linker
-leave out the fonts that are not used. `gfx_setfont` still switches back to the
-other fonts, because it sets all four font variables.
+`gfx_setfont` gets the font at run time, so it has to reference every builder and
+font it can select, and the linker keeps them all. A program with only the 5×5
+font carried the proportional one too. With a function per font the linker
+leaves out what is not used: compared with `gfx_setfont`, a 5×5-only program is
+757 bytes smaller and an 8×8-only program 1356 bytes.
 
-`gfx_font` and `build8x8` are linked with any text output, since they are the
-default (`gfx_buildptr` in `gfx-text.s`).
+`gfx_setfont` stays for programs that choose at run time. It jumps to the first
+three functions, so it still links those fonts. There is deliberately no
+`GFX_FONT_INSERTGAME` constant: a fourth id would add the font to every program
+that calls `gfx_setfont`.
+
+A font stays active until another selector is called. Each selector sets all four
+font variables, so they can be called in any order.
+
+`gfx_setfont` is deliberately not a macro that picks the function when its
+argument is a constant: with any other argument it would evaluate it several
+times.
+
+`gfx_font` and `build8x8` (872 bytes) are linked with any text output, since they
+are the default (`gfx_buildptr` in `gfx-text.s`).
 
 ## 5. Verification
 

@@ -10,7 +10,7 @@
 ; Lynx graphics: proportional (variable-width) text builder.
 ;
 ; buildvar is an alternate body for gfx_outtext, reached through gfx_buildptr
-; when the program has called gfx_setfont(GFX_FONT_VARIABLE) or
+; when the program has called gfx_setfont_variable or
 ; gfx_setfont_insertgame. It takes the font from gfx_advtab and names no font
 ; itself, so it links none. It shares the
 ; prologue (string pointer, start position, capped length) and the epilogue
