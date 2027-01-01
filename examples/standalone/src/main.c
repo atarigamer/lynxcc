@@ -17,10 +17,10 @@
 **   2. load the built-in default palette           (gfx_setdefpalette),
 **   3. draw "HELLO, WORLD!" once and hold it on screen.
 **
-** gfx_init already loads the default palette and picks black as the drawing
-** colour; the explicit gfx_setdefpalette() call here is redundant but shows the
-** call you would use to restore that palette after changing it. Copy this
-** directory out of the SDK tree to start a project from the bare minimum.
+** gfx_init sets every palette entry to black and picks black as the drawing
+** colour, so the gfx_setdefpalette() call is required: without it (or a palette
+** of your own, gfx_setpalette) the screen stays black. Copy this directory out of
+** the SDK tree to start a project from the bare minimum.
 **
 ** Build:  make            (or: cl65 -Ors -o hello.lnx src/main.c)
 ** Run:    boot hello.lnx on a Lynx or an emulator.

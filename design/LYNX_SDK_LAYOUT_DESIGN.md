@@ -451,7 +451,7 @@ game without copying an example. Minimum one template, structured to grow:
 templates/
 └── basic/
     ├── Makefile          # CC65_HOME-aware; relies on cl65 auto-libs (§6.6)
-    ├── src/main.c        # init graphics, clear, main loop, read joystick
+    ├── src/main.c        # init graphics + palette, clear, main loop, read joystick
     ├── README.md
     └── .gitignore
 ```

@@ -54,7 +54,7 @@ rule and the deeper sprite material in <a href="#sect-8">section&nbsp;8</a>.</p>
 <p><code><a href="funcref.html#gfx_init">gfx_init()</a></code> is the one required
 call. It enables the vertical-blank timer interrupt, sets up the collision buffer,
 selects 4&nbsp;bits&nbsp;per&nbsp;pixel, points both the view and draw pages at
-page&nbsp;0, loads the default palette, and sets the drawing pen to
+page&nbsp;0, clears every palette entry to black, and sets the drawing pen to
 <strong>black</strong> (pen&nbsp;0). So the canonical opening pair,</p>
 <pre class="code">#include &lt;lynx/gfx.h&gt;
 
@@ -64,7 +64,10 @@ gfx_clear();          /* clears in the CURRENT pen -- black -- so: black screen 
 front: the old loadable driver defaulted to white, and <code>gfx_clear</code> /
 <code>gfx_outtext</code> now draw in the <em>current</em> pen. Set a colour with
 <code><a href="funcref.html#gfx_setcolor">gfx_setcolor()</a></code> before you draw,
-or you will draw black on black and see nothing.</p>
+or you will draw black on black and see nothing. Load a palette too, with
+<code><a href="funcref.html#gfx_setdefpalette">gfx_setdefpalette()</a></code> or
+<code><a href="funcref.html#gfx_setpalette">gfx_setpalette()</a></code>: until you do,
+every pen is black.</p>
 
 <h2 id="sect-2">2. API overview</h2>
 <p>Every entry point in the graphics library, grouped the way
@@ -75,7 +78,7 @@ and cannot drift.</p>
 <div class="table-wrap"><table class="grid">
 <thead><tr><th>Group</th><th>Function</th><th>Purpose</th></tr></thead>
 <tbody>
-<tr><td rowspan="3">Init / clear</td><td><code><a href="funcref.html#gfx_init">gfx_init</a></code></td><td>Initialise graphics; the one required call.</td></tr>
+<tr><td rowspan="3">Init / clear</td><td><code><a href="funcref.html#gfx_init">gfx_init</a></code></td><td>Initialise graphics; the one required call. Leaves the palette black.</td></tr>
 <tr><td><code><a href="funcref.html#gfx_clear">gfx_clear</a></code></td><td>Clear the draw page in the current pen.</td></tr>
 <tr><td><code><a href="funcref.html#gfx_clearrows">gfx_clearrows</a></code></td><td>Clear a band of rows in the current pen.</td></tr>
 <tr><td rowspan="9">Sprites / display</td><td><code><a href="funcref.html#gfx_sprite">gfx_sprite</a></code></td><td>Draw an SCB (or SCB chain) into the draw page.</td></tr>

@@ -55,10 +55,9 @@ linked for you — **no `-l` flags**. `cl65` already targets the Lynx by default
 - drawing one frame — `gfx_clear()`, `gfx_outtextxy()`, `gfx_updatedisplay()` —
   and holding it on screen.
 
-`gfx_init()` already loads the default palette and selects black as the drawing
-colour, so the explicit `gfx_setdefpalette()` call is redundant here; it is
-included to show the call you would use to restore that palette after changing
-it.
+`gfx_init()` sets every palette entry to black and selects black as the drawing
+colour, so the `gfx_setdefpalette()` call is required: without it (or a palette
+of your own, `gfx_setpalette()`) the screen stays black.
 
 Run `hello.lnx` on real hardware or an emulator; it shows "HELLO, WORLD!"
 centred on a black screen.

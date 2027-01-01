@@ -49,6 +49,9 @@ targets the Lynx by default.
 - the `<lynx/...>` include layout (`<lynx/lynx.h>`, `<lynx/gfx.h>`,
   `<lynx/joystick.h>`);
 - the static Lynx graphics library — `gfx_init()` with no driver to load;
+- loading the default colors with `gfx_setdefpalette()`: `gfx_init()` sets every
+  palette entry to black, so without it (or your own `gfx_setpalette()`) the
+  screen stays black;
 - a double-buffered loop (`gfx_busy()` / `gfx_updatedisplay()`) reading the
   joystick with `joy_read()`.
 

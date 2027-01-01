@@ -90,8 +90,8 @@ State the compile-time facts up front, as facts, not queries:
   and no pixel plot call. A one-paragraph "if you want a shape, build a sprite"
   note, linking the sprite/pad-byte material (§3.8).
 - `gfx_init()` is the one required call: enables the VBL timer IRQ, sets the
-  collision buffer, selects 4bpp, page 0 for both view and draw, loads the
-  default palette, and sets the drawing pen to **black**. So `gfx_init();
+  collision buffer, selects 4bpp, page 0 for both view and draw, clears the
+  palette to black (`gfx_setdefpalette()` loads the default), and sets the drawing pen to **black**. So `gfx_init();
   gfx_clear();` gives a black screen. Flag the black-default gotcha (draw a
   colour explicitly before drawing, or you draw black-on-black).
 

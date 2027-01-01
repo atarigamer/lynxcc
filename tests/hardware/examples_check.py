@@ -8,7 +8,7 @@
 # Part of the Lynx Game Development SDK (lynxcc). See doc/licenses.html.
 
 """
-Run every example on lynxrun and compare its screen with a recorded hash.
+Run every example and starter project on lynxrun and compare its screen with a recorded hash.
 
 Usage: examples_check.py [--update] [--shots DIR] [name ...]
 
@@ -18,6 +18,9 @@ is that of the screen after FRAMES frames without input (tests/golden/
 lynxrun.txt). A deliberate change of an example needs --update; look at the
 picture first, --shots writes them all to a directory.
 
+The starter projects (STARTERS) are not part of "make examples", so they are
+built here, in a temporary directory.
+
 Skips (exit 0) if the examples or tests/emu/lynxrun are not built.
 """
 
@@ -26,6 +29,7 @@ import concurrent.futures
 import glob
 import hashlib
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -35,6 +39,8 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 RUN = os.path.join(ROOT, "tests", "emu", "lynxrun")
 GOLDEN = os.path.join(ROOT, "tests", "golden", "lynxrun.txt")
 FRAMES = 200
+# Projects to copy out of the SDK, with their own Makefile
+STARTERS = ("examples/standalone", "templates/basic")
 
 
 def screen(rom, seed, png):
@@ -43,6 +49,16 @@ def screen(rom, seed, png):
                    check=True, stdout=subprocess.DEVNULL)
     with open(png, "rb") as f:
         return hashlib.sha256(f.read()).hexdigest()
+
+
+def build(project, directory):
+    """Build a starter project outside the source tree, return its ROM"""
+    base = os.path.join(directory, project.replace("/", "__"))
+    shutil.copy(os.path.join(ROOT, project, "src", "main.c"), base + ".c")
+    subprocess.run([os.path.join(ROOT, "bin", "cl65"), "-Ors", "--codesize", "500",
+                    "-o", base + ".lnx", base + ".c"],
+                   check=True, env=dict(os.environ, CC65_HOME=ROOT))
+    return base + ".lnx"
 
 
 def main():
@@ -62,10 +78,11 @@ def main():
     if os.path.exists(GOLDEN):
         with open(GOLDEN) as f:
             golden = {name: digest for digest, name in (line.split() for line in f)}
-    names = sorted(args.names or set(roms) | set(golden))
     failed = 0
     with tempfile.TemporaryDirectory() as tmp, \
             concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
+        roms.update((p, build(p, tmp)) for p in STARTERS)
+        names = sorted(args.names or set(roms) | set(golden))
         shots = args.shots or tmp
         jobs = {(name, seed): pool.submit(
                     screen, roms[name], seed,
