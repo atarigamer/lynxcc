@@ -314,7 +314,7 @@ SOFTWARE.</pre>
 <p>The source files this fork has <em>authored from scratch</em> &mdash; the Suzy
 hardware-math routines, the static joypad read (<code>joy-read.s</code>), the
 compact bitmap-font modules of the static Lynx graphics text system
-(<code>gfx-setfont*/font5x5/text5x5/textvar/fontvar/fontinsert.s</code>), the
+(<code>gfx-setfont*/font5x5/text5x5/textvar/textfull/fontvar/fontinsert.s</code>), the
 <code>&lt;lynx/suzymath.h&gt;</code> header, the
 <code>lnx</code> cartridge tool, the SDK build orchestration, and the test
 harness &mdash; are licensed under the <strong>Mozilla Public License,
@@ -327,6 +327,13 @@ keep their own notices and are unaffected.</p>
 <a href="https://atarilynxvault.com/pages/insert-game-font-from-atari-lynx">INSERT
 GAME font sheet</a> by K-Retro Gaming, licensed under CC&nbsp;BY&nbsp;4.0 and
 converted to the SDK&rsquo;s font format.</p>
+<p>The glyphs in <code>gfx-fontarial.s</code>, <code>gfx-fontatari.s</code> and
+<code>gfx-fonthaiku.s</code> come from Karri Kaksonen&rsquo;s
+<a href="https://bitbucket.org/karri/arial">arial</a>,
+<a href="https://bitbucket.org/karri/atari">atari</a> and
+<a href="https://bitbucket.org/karri/haiku">haiku</a> fonts for the Lynx. They are
+included with the author&rsquo;s permission and are <em>not</em> covered by the MPL; those three
+files carry a credit instead of an MPL notice. The repositories state no license.</p>
 <p>In particular, the static Lynx graphics modules and the ComLynx serial modules
 were <em>extracted and adapted from Karri Kaksonen's cc65 Lynx drivers</em>
 (the <code>lynx-160-102-16</code> TGI driver and the <code>lynx-comlynx</code>

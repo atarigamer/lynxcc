@@ -488,7 +488,8 @@ examples/
 │   └── lander/       # own Makefile: lander.c + sprite sheets + abccc tunes
 ├── suzy/             # flat: muldivtest.c  suzyasync.c  suzyasyncbench.c
 │   │                 #       suzybench.c  packtest.c  fonttest.c  fontvar.c
-│   │                 #       fontinsert.c  textdir.c  collision.c  palette.c
+│   │                 #       fontinsert.c  fontsheet.c  textdir.c  collision.c
+│   │                 #       palette.c
 │   ├── spritetest/   # own Makefile: spritetest.c + heart.pcx
 │   ├── spritesheet/  # own Makefile: spritesheet.c + sheet.pcx (--sprite-sheet)
 │   ├── spriteslice/  # own Makefile: spriteslice.c + sheet.pcx (--slice/--pop)

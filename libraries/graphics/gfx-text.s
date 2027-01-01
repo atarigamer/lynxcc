@@ -22,17 +22,18 @@
 ; The string is built as one glyph-strip bitmap and drawn as a single
 ; sprite. At most 20 characters per call are drawn (pre-existing limit).
 ;
-; Four bitmap fonts are supported. gfx_outtext dispatches through the
+; Seven bitmap fonts are supported. gfx_outtext dispatches through the
 ; indirect pointer gfx_buildptr to the active builder: build8x8 (the
 ; default 8x8 system font), build5x5 (the compact transparent 5x5 font in
-; gfx-text5x5.s) or buildvar (the proportional fonts, in gfx-textvar.s).
-; One function per font (gfx_setfont_bitmap, _compact, _variable, _insertgame in
-; gfx-setfont*.s) selects it and sets gfx_pitch / gfx_fontheight, the per-font
+; gfx-text5x5.s), buildvar (the proportional caps fonts, in gfx-textvar.s) or
+; buildfull (the proportional fonts with lower case, in gfx-textfull.s).
+; One function per font (gfx_setfont_bitmap, _compact, _variable, _insertgame,
+; _arial, _atari, _haiku in gfx-setfont*.s) selects it and sets gfx_pitch / gfx_fontheight, the per-font
 ; metrics read by the width and height queries. Each links only its own font;
 ; gfx_setfont takes a font id at run time and links the first three. Programs
 ; that call none of them keep the default 8x8 path and link no other font.
-; See design/LYNX_GFX_FONT5X5_DESIGN.md, design/LYNX_GFX_FONTVAR_DESIGN.md and
-; design/LYNX_GFX_FONTINSERT_DESIGN.md.
+; See design/LYNX_GFX_FONT5X5_DESIGN.md, design/LYNX_GFX_FONTVAR_DESIGN.md,
+; design/LYNX_GFX_FONTINSERT_DESIGN.md and design/LYNX_GFX_FONTFULL_DESIGN.md.
 ;
 ; Text scaling is a true 8.8 fixed point word per axis, stored straight
 ; into the text sprite's sx/sy fields - Suzy scales sprites natively in
@@ -153,11 +154,13 @@ gfx_fontheight: .byte   8       ; glyph rows, for gfx_gettextheight
 
 ; Proportional-width hook. 0 => fixed pitch (8x8, 5x5): gfx_gettextwidth uses
 ; the strlen*pitch fast path. Non-zero => points at a per-glyph advance table
-; (gfx_fontadv or gfx_insertadv, each directly followed by its glyphs), set
+; (gfx_fontadv, gfx_arialadv ..., each followed by its glyphs), set
 ; only by the selector of a proportional font, switching the
 ; width query to the advance-sum path. Default 0 keeps the variable font and
 ; its builder out of programs that never select it (the width query references
 ; only this datum, never the font). See design/LYNX_GFX_FONTVAR_DESIGN.md sec. 5.
+; While it is set, gfx_pitch is no pitch: bit 7 tells str_advance that the font
+; stores all 96 characters (gfx-textfull.s), so that a-z must not be folded.
 gfx_advtab:     .addr   0
 
 .code
@@ -383,7 +386,7 @@ _gfx_gettextwidth:
         jmp     @scale          ; CD * text_sx >> 8
 
         ; Proportional path: latch the string, cap its length at the 20-char
-        ; draw limit, then sum the advances. The single-byte total (max 120)
+        ; draw limit, then sum the advances. The single-byte total (max 240)
         ; goes straight into CD with a zero high byte.
 @var:   pla
         sta     STRPTR
@@ -413,9 +416,9 @@ _gfx_gettextwidth:
 ; str_advance: sum the per-glyph advances of the capped string for the
 ; proportional font. On entry STRPTR points at the string and STRLEN holds the
 ; capped length (<= 20); the caller guarantees gfx_advtab != 0. Returns the
-; total advance in A (<= 120, always a single byte). Reads the advance table
+; total advance in A (<= 240, always a single byte). Reads the advance table
 ; through gfx_advtab, so it never force-links the variable font - the fixed
-; fonts simply never reach it. Shared by buildvar (gfx-textvar.s) and the
+; fonts simply never reach it. Shared by buildvar, buildfull and the
 ; proportional branch of gfx_gettextwidth above.
 
 str_advance:
@@ -428,16 +431,17 @@ str_advance:
 @sa:    cpy     STRLEN
         beq     @sd
         lda     (STRPTR),y
-        cmp     #'a'            ; foldsplice(ch) -> table index (see buildvar)
-        bcc     @nf
-        cmp     #'z'+1
-        bcs     @nf
-        and     #$DF
-@nf:    sec
-        sbc     #32
-        cmp     #65
+        sec
+        sbc     #' '
+        bit     gfx_pitch       ; bit 7: the font stores all 96 characters
+        bmi     @ns
+        cmp     #'a'-' '        ; foldsplice(ch) -> table index (see buildvar)
         bcc     @ns
-        sbc     #26
+        cmp     #'z'+1-' '
+        bcs     @hi
+        sbc     #31             ; (carry clear) a-z -> A-Z
+        bra     @ns
+@hi:    sbc     #26             ; (carry set) drop the a-z slots
 @ns:    sty     tmp1            ; save char index
         tay                     ; Y = glyph index
         lda     (ptr2),y        ; advance for this glyph

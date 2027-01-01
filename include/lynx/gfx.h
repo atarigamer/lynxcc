@@ -234,6 +234,19 @@ void gfx_setfont_insertgame (void);
 ** when it cannot load a cartridge. Proportional caps, like the font above.
 */
 
+void gfx_setfont_arial (void);
+void gfx_setfont_atari (void);
+void gfx_setfont_haiku (void);
+/* Select one of Karri Kaksonen's proportional fonts, which have lower-case
+** letters: transparent background, current pen, 1-px gap. The position of a
+** text is the top left corner of its first cell:
+**
+**            cell height    baseline below the top    glyph width
+**   arial        12 px               8 px               1..11 px
+**   atari         8 px               5 px               1..4 px
+**   haiku        11 px               7 px               1..9 px
+*/
+
 /* A font stays active until another one is selected, so a program can mix them.
 ** Each function above links only its own font. The 8x8 font is the default and
 ** is linked with any text output.
@@ -242,8 +255,8 @@ void gfx_setfont_insertgame (void);
 void __fastcall__ gfx_setfont (unsigned char font);
 /* Select the text font at run time: one of the GFX_FONT_XXX constants. This
 ** links the 8x8, 5x5 and proportional fonts, used or not; a program that knows
-** which fonts it needs saves space with the functions above. The INSERT GAME
-** font has no constant, use gfx_setfont_insertgame.
+** which fonts it needs saves space with the functions above. The other fonts
+** have no constant, use their own functions.
 */
 
 void __fastcall__ gfx_settextdir (unsigned char dir);

@@ -60,6 +60,9 @@ three functions, so it still links those fonts. There is deliberately no
 `GFX_FONT_INSERTGAME` constant: a fourth id would add the font to every program
 that calls `gfx_setfont`.
 
+The Arial, Atari and Haiku fonts (`LYNX_GFX_FONTFULL_DESIGN.md`) have a selector
+of the same kind and no id either.
+
 A font stays active until another selector is called. Each selector sets all four
 font variables, so they can be called in any order.
 

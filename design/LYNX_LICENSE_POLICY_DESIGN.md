@@ -115,7 +115,7 @@ The practical consequences:
   (`libraries.mk`, `tools/Makefile`, `build-windows.ps1`), and the `tests/`
   harness.
 
-### 3.1 The MPL-2.0 file set (40 files, authoritative)
+### 3.1 The MPL-2.0 file set (44 files, authoritative)
 
 ```
 asminc/ser.inc
@@ -127,11 +127,15 @@ libraries/graphics/gfx-font5x5.s
 libraries/graphics/gfx-fontinsert.s   (glyphs: K-Retro Gaming, CC BY 4.0)
 libraries/graphics/gfx-fontvar.s
 libraries/graphics/gfx-setfont.s
+libraries/graphics/gfx-setfontarial.s
+libraries/graphics/gfx-setfontatari.s
 libraries/graphics/gfx-setfontbitmap.s
 libraries/graphics/gfx-setfontcompact.s
+libraries/graphics/gfx-setfonthaiku.s
 libraries/graphics/gfx-setfontinsert.s
 libraries/graphics/gfx-setfontvar.s
 libraries/graphics/gfx-text5x5.s
+libraries/graphics/gfx-textfull.s
 libraries/math/suzyasync.s
 libraries/math/suzydiv.s
 libraries/math/suzymod.s
@@ -159,6 +163,10 @@ tools/lnx/lnxhdr.c
 tools/lnx/lnxhdr.h
 tools/lnx/main.c
 ```
+
+`gfx-fontarial.s`, `gfx-fontatari.s` and `gfx-fonthaiku.s` are deliberately not in
+the list: they hold Karri Kaksonen's glyphs, included with the author's permission, and
+carry a credit instead of an MPL notice.
 
 The six `.sha256` golden files are single-line digests that cannot carry a
 comment without breaking the test reader, so per MPL Exhibit A their notice lives
