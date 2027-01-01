@@ -10,7 +10,7 @@
 ;
 ; Full-ASCII font format, read by buildfull (gfx-textfull.s):
 ;   96 advances, for ASCII 32..127 (glyph width + 1-px gap)
-;    4 table indices (ASCII - 32) of the glyphs wider than 8 px, $FF = unused
+;    8 table indices (ASCII - 32) of the glyphs wider than 8 px, $FF = unused
 ;   96 glyphs of 8 rows, top row first, ink left-aligned from bit 7, 1 = ink
 ;      the columns from 8 on of the glyphs wider than 8 px, in the order above
 ; The baseline is row 5 (counted from 0). Linked only by gfx_setfont_atari.
@@ -30,7 +30,7 @@ gfx_atariadv:
         .byte  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  4,  2,  4,  5,  2
 
 ; The glyphs wider than 8 px (none).
-        .byte $FF, $FF, $FF, $FF
+        .byte $FF, $FF, $FF, $FF, $FF, $FF, $FF, $FF
 
 gfx_fontatari:
         .byte $00, $00, $00, $00, $00, $00, $00, $00   ;  32 'space'
@@ -130,4 +130,4 @@ gfx_fontatari:
         .byte $00, $00, $50, $A0, $00, $00, $00, $00   ; 126 '~'  [D]
         .byte $00, $00, $00, $00, $00, $00, $00, $00   ; 127 'DEL'
 
-        .assert gfx_fontatari - gfx_atariadv = 100, error, "buildfull needs the glyphs 100 bytes after the advances"
+        .assert gfx_fontatari - gfx_atariadv = 104, error, "buildfull needs the glyphs 104 bytes after the advances"

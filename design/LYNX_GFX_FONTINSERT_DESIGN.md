@@ -60,7 +60,7 @@ three functions, so it still links those fonts. There is deliberately no
 `GFX_FONT_INSERTGAME` constant: a fourth id would add the font to every program
 that calls `gfx_setfont`.
 
-The Arial, Atari and Haiku fonts (`LYNX_GFX_FONTFULL_DESIGN.md`) have a selector
+The fonts with lower-case letters (`LYNX_GFX_FONTFULL_DESIGN.md`) have a selector
 of the same kind and no id either.
 
 A font stays active until another selector is called. Each selector sets all four
@@ -70,8 +70,8 @@ font variables, so they can be called in any order.
 argument is a constant: with any other argument it would evaluate it several
 times.
 
-`gfx_font` and `build8x8` (872 bytes) are linked with any text output, since they
-are the default (`gfx_buildptr` in `gfx-text.s`).
+The 8x8 font follows the same rule, although it is what text starts with
+(`LYNX_GFX_FONTLINK_DESIGN.md`).
 
 ## 5. Verification
 

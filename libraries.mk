@@ -77,6 +77,9 @@ vpath %.c $(ALL_DIRS)
 
 # Object basenames are globally unique across the source tree, so every group's
 # objects live flat in $(WRK) and are sorted into archives by membership.
+# The order of $(sort) matters: it decides which fonts are linked, see
+# design/LYNX_GFX_FONTLINK_DESIGN.md. ar65 warns about the symbols
+# gfx_selbuild and gfx_startbuild, which the graphics library has twice on purpose.
 objs = $(addprefix $(WRK)/,$(sort $(notdir \
          $(patsubst %.s,%.o,$(wildcard $(foreach d,$1,$d/*.s))) \
          $(patsubst %.c,%.o,$(wildcard $(foreach d,$1,$d/*.c))))))

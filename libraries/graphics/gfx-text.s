@@ -22,18 +22,21 @@
 ; The string is built as one glyph-strip bitmap and drawn as a single
 ; sprite. At most 20 characters per call are drawn (pre-existing limit).
 ;
-; Seven bitmap fonts are supported. gfx_outtext dispatches through the
-; indirect pointer gfx_buildptr to the active builder: build8x8 (the
-; default 8x8 system font), build5x5 (the compact transparent 5x5 font in
+; Eleven bitmap fonts are supported. gfx_outtext dispatches through the
+; indirect pointer gfx_buildptr to the active builder: build8x8 (the system
+; 8x8 font, in gfx-text8x8.s), build5x5 (the compact transparent 5x5 font in
 ; gfx-text5x5.s), buildvar (the proportional caps fonts, in gfx-textvar.s) or
 ; buildfull (the proportional fonts with lower case, in gfx-textfull.s).
 ; One function per font (gfx_setfont_bitmap, _compact, _variable, _insertgame,
-; _arial, _atari, _haiku in gfx-setfont*.s) selects it and sets gfx_pitch / gfx_fontheight, the per-font
+; _arial, _atari, _haiku, _bllbig, _bllsmall, _bllsmall2, _blllittle in
+; gfx-setfont*.s) selects it and sets gfx_pitch / gfx_fontheight, the per-font
 ; metrics read by the width and height queries. Each links only its own font;
-; gfx_setfont takes a font id at run time and links the first three. Programs
-; that call none of them keep the default 8x8 path and link no other font.
+; gfx_setfont takes a font id at run time and links the first three. A program
+; that calls none of them gets the 8x8 font; one that does links the 8x8 font
+; only if it selects it. gfx_startbuild makes that choice, see gfx-textstart.s.
 ; See design/LYNX_GFX_FONT5X5_DESIGN.md, design/LYNX_GFX_FONTVAR_DESIGN.md,
-; design/LYNX_GFX_FONTINSERT_DESIGN.md and design/LYNX_GFX_FONTFULL_DESIGN.md.
+; design/LYNX_GFX_FONTINSERT_DESIGN.md, design/LYNX_GFX_FONTFULL_DESIGN.md and
+; design/LYNX_GFX_FONTLINK_DESIGN.md.
 ;
 ; Text scaling is a true 8.8 fixed point word per axis, stored straight
 ; into the text sprite's sx/sy fields - Suzy scales sprites natively in
@@ -59,9 +62,7 @@
         .include        "gfx.inc"
 
         .import         gfx_draw_sprite
-        .import         gfx_drawindex
-        .import         gfx_bgindex
-        .import         gfx_font
+        .import         gfx_startbuild
         .import         _strlen
         .import         popa, popax
 
@@ -74,10 +75,9 @@
         .export         _gfx_gettextwidth
         .export         _gfx_gettextheight
 
-; Shared with the compact builder (gfx-text5x5.s) and the selector
-; (gfx-setfont.s).
+; Shared with the builders (gfx-text8x8.s, gfx-text5x5.s, ...) and the
+; selectors (gfx-setfont*.s).
 
-        .export         build8x8
         .export         draw_and_advance
         .export         text_sprite
         .export         text_c
@@ -145,10 +145,10 @@ text_sy:
 text_c:
         .byte   0
 
-; Active text builder and its metrics. Default = system 8x8 font; only the
-; 8x8 path links until a gfx_setfont function selects another font.
+; Active text builder and its metrics. What it starts with is decided at link
+; time: see gfx-textstart.s.
 
-gfx_buildptr:   .addr   build8x8
+gfx_buildptr:   .addr   gfx_startbuild
 gfx_pitch:      .byte   8       ; cursor advance per character (px)
 gfx_fontheight: .byte   8       ; glyph rows, for gfx_gettextheight
 
@@ -224,88 +224,6 @@ _gfx_outtext:
         bne     @L4
         rts                     ; Zero-length string
 @L4:    jmp     (gfx_buildptr)
-
-;-----------------------------------------------------------------------------
-; build8x8: Build the glyph strip for the 8x8 system font. Each glyph is one
-; byte-aligned column of an 8-px-wide literal sprite (8 bytes per glyph).
-; (Logic unchanged from the original single-font builder.)
-
-build8x8:
-        lda     #$04            ; TYPE_NORMAL: pen 0 is transparent. The font
-        sta     text_sprite     ; is active-low (ink = pixel value 0).
-
-        lda     gfx_drawindex   ; Pen byte: draw pen (ink, pixel value 0) in
-        asl                     ; the high nibble, bgindex (pixel value 1) in
-        asl                     ; the low nibble. The default bgindex 0 -> pen 0
-        asl                     ; -> transparent background; a non-zero
-        asl                     ; gfx_setbgcolor gives an opaque coloured box.
-        ora     gfx_bgindex
-        sta     text_c
-
-        ldy     STRLEN          ; offset byte = 1 + len + 1 pad byte
-        iny
-        iny
-        sty     STROFF
-
-        ldy     #8-1            ; 8 pixel lines per character
-        ldx     #$00
-        clc
-@L5:    lda     STROFF
-        sta     text_bitmap,x   ; row offset byte
-        txa
-        adc     STROFF
-        tax                     ; X = start of the next row
-        lda     #$FF            ; trailing pad byte: value-1 px -> pen 0
-        sta     text_bitmap-1,x ; (transparent; the engine drops this, not
-                                ;  the last real glyph column)
-        dey
-        bpl     @L5
-        stz     text_bitmap,x
-
-        stz     tmp2
-        iny                     ;(ldy #$00)
-@L6:    lda     (STRPTR),y
-        sty     tmp1
-
-        sub     #' '            ; (ch - ' ') * 8
-        stz     FONTOFF+1
-        asl
-        asl
-        rol     FONTOFF+1
-        asl
-        rol     FONTOFF+1
-        ;clc                    ; (cleared by rol)
-        adc     #<gfx_font
-        sta     FONTOFF
-        lda     FONTOFF+1
-        adc     #>gfx_font
-        sta     FONTOFF+1
-
-; And now, copy the 8 bytes of that glyph.
-
-        ldx     tmp2
-        inx
-        stx     tmp2
-
-; Draw char. from top to bottom, reading char-data from offset 8-1 to offset 0.
-        ldy     #8-1
-@L7:    lda     (FONTOFF),y     ; *chptr
-        sta     text_bitmap,x   ; textbuf[y*(1+len+1)+1+x]
-
-        txa
-        adc     STROFF
-        tax
-
-        dey
-        bpl     @L7
-
-        ; Goto next char.
-        ldy     tmp1
-        iny
-        dec     STRLEN
-        bne     @L6
-
-        ; Run into draw_and_advance
 
 ;-----------------------------------------------------------------------------
 ; draw_and_advance: Shared epilogue. Draw the strip sprite at the cursor, then

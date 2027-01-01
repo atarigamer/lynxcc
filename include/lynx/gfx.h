@@ -218,7 +218,7 @@ void __fastcall__ gfx_settextstyle (unsigned width, unsigned height,
 */
 
 void gfx_setfont_bitmap (void);
-/* Select the system 8x8 font. This is the default. */
+/* Select the system 8x8 font. A program that selects no font has it anyway. */
 
 void gfx_setfont_compact (void);
 /* Select the 5x5 font: transparent background, current pen, 6-px pitch. */
@@ -247,9 +247,26 @@ void gfx_setfont_haiku (void);
 **   haiku        11 px               7 px               1..9 px
 */
 
+void gfx_setfont_bllbig (void);
+void gfx_setfont_bllsmall (void);
+void gfx_setfont_bllsmall2 (void);
+void gfx_setfont_blllittle (void);
+/* Select one of 42Bastian Schick's proportional fonts from new_bll, with
+** lower-case letters: transparent background, current pen. The advance of a
+** character, which includes the gap, is its width:
+**
+**               cell height   baseline below the top    advance
+**   bllbig         13 px             11 px              3..11 px
+**   bllsmall        9 px              7 px              2..7 px
+**   bllsmall2       8 px              6 px              2..6 px
+**   blllittle       7 px              5 px              3..6 px
+*/
+
 /* A font stays active until another one is selected, so a program can mix them.
-** Each function above links only its own font. The 8x8 font is the default and
-** is linked with any text output.
+** Each function above links only its own font. That includes the 8x8 font: it is
+** linked if the program calls gfx_setfont_bitmap, or draws text without calling
+** any of these functions. So a program that uses the 8x8 font and another one must
+** select both; text drawn before the first selection does not appear.
 */
 
 void __fastcall__ gfx_setfont (unsigned char font);

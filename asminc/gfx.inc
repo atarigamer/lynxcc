@@ -44,7 +44,8 @@ GFX_FLIPOFFS_2BPP = 4079
 ; selects the 8x8, the compact 5x5 or the proportional caps font and links all
 ; three. gfx_setfont_bitmap, _compact and _variable each link only
 ; their own font. The other fonts have no id, only a function:
-; gfx_setfont_insertgame, _arial, _atari and _haiku.
+; gfx_setfont_insertgame, _arial, _atari, _haiku, _bllbig, _bllsmall, _bllsmall2
+; and _blllittle.
 
 GFX_FONT_BITMAP         = 0
 GFX_FONT_COMPACT        = 1

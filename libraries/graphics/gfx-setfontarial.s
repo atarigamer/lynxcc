@@ -12,13 +12,14 @@
 ;
 ; void gfx_setfont_arial (void);
 ;
-; Links only this font, next to the default 8x8 font. It has no GFX_FONT_XXX
+; Links only this font. It has no GFX_FONT_XXX
 ; id, so that programs that call gfx_setfont don't carry it. See
 ; design/LYNX_GFX_FONTFULL_DESIGN.md.
 ;
 
         .import         buildfull
         .import         gfx_buildptr
+        .forceimport    gfx_startbuild  ; see gfx-textstart.s
         .import         gfx_pitch
         .import         gfx_fontheight
         .import         gfx_advtab

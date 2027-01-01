@@ -7,7 +7,7 @@
 ;
 ; Full-ASCII font format, read by buildfull (gfx-textfull.s):
 ;   96 advances, for ASCII 32..127 (glyph width + 1-px gap)
-;    4 table indices (ASCII - 32) of the glyphs wider than 8 px, $FF = unused
+;    8 table indices (ASCII - 32) of the glyphs wider than 8 px, $FF = unused
 ;   96 glyphs of 12 rows, top row first, ink left-aligned from bit 7, 1 = ink
 ;      the columns from 8 on of the glyphs wider than 8 px, in the order above
 ; The baseline is row 8 (counted from 0). Linked only by gfx_setfont_arial.
@@ -27,7 +27,7 @@ gfx_arialadv:
         .byte  6,  6,  4,  6,  4,  6,  6, 10,  6,  6,  6,  4,  2,  4,  6,  4
 
 ; The glyphs wider than 8 px: % @ W w.
-        .byte 5, 32, 55, 87
+        .byte 5, 32, 55, 87, $FF, $FF, $FF, $FF
 
 gfx_fontarial:
         .byte $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00   ;  32 'space'
@@ -133,4 +133,4 @@ gfx_fontarial:
         .byte $00, $20, $20, $40, $40, $40, $40, $80, $80, $00, $00, $00   ;  87 'W'
         .byte $00, $00, $00, $80, $80, $00, $00, $00, $00, $00, $00, $00   ; 119 'w'
 
-        .assert gfx_fontarial - gfx_arialadv = 100, error, "buildfull needs the glyphs 100 bytes after the advances"
+        .assert gfx_fontarial - gfx_arialadv = 104, error, "buildfull needs the glyphs 104 bytes after the advances"

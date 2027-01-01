@@ -40,6 +40,7 @@ tests/
 │   ├── accepts.py            # source to accept, mistakes to report (ca65, cc65)
 │   ├── preproc_fuzz.py       # random macros and #if expressions vs. host cc
 │   ├── operand_types.py      # every operator with every operand type: no crash
+│   ├── font_link_check.py    # only the fonts a program uses are linked
 │   ├── natural_fuzz.py       # random programs with implicit conversions
 │   ├── library_check.py      # library code vs. host libc / known results
 │   ├── library/              # sources for library_check.py

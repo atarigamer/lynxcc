@@ -101,7 +101,7 @@ The practical consequences:
   MPL headers — consistent with "existing files keep their notices unchanged."
 - **Files derived from Karri Kaksonen's cc65 drivers keep his copyright.** The
   static Lynx graphics modules split out of his `lynx-160-102-16` driver
-  (`gfx-core/text/clear/collision/color/font/init/page/palette/rate.s`) and the
+  (`gfx-core/text/text8x8/clear/collision/color/font/init/page/palette/rate.s`) and the
   ComLynx serial modules split out of his `lynx-comlynx` driver
   (`ser-core/open/close/get/put/status.s`) carry his copyright line and an
   "extracted and adapted from ..." note. They stay under the cc65 package
@@ -115,7 +115,7 @@ The practical consequences:
   (`libraries.mk`, `tools/Makefile`, `build-windows.ps1`), and the `tests/`
   harness.
 
-### 3.1 The MPL-2.0 file set (44 files, authoritative)
+### 3.1 The MPL-2.0 file set (52 files, authoritative)
 
 ```
 asminc/ser.inc
@@ -130,12 +130,20 @@ libraries/graphics/gfx-setfont.s
 libraries/graphics/gfx-setfontarial.s
 libraries/graphics/gfx-setfontatari.s
 libraries/graphics/gfx-setfontbitmap.s
+libraries/graphics/gfx-setfontbllbig.s
+libraries/graphics/gfx-setfontblllittle.s
+libraries/graphics/gfx-setfontbllsmall.s
+libraries/graphics/gfx-setfontbllsmall2.s
 libraries/graphics/gfx-setfontcompact.s
 libraries/graphics/gfx-setfonthaiku.s
 libraries/graphics/gfx-setfontinsert.s
 libraries/graphics/gfx-setfontvar.s
+libraries/graphics/gfx-startfont1.s
+libraries/graphics/gfx-startfont2.s
+libraries/graphics/gfx-startfont3.s
 libraries/graphics/gfx-text5x5.s
 libraries/graphics/gfx-textfull.s
+libraries/graphics/gfx-textstart.s
 libraries/math/suzyasync.s
 libraries/math/suzydiv.s
 libraries/math/suzymod.s
@@ -166,7 +174,9 @@ tools/lnx/main.c
 
 `gfx-fontarial.s`, `gfx-fontatari.s` and `gfx-fonthaiku.s` are deliberately not in
 the list: they hold Karri Kaksonen's glyphs, included with the author's permission, and
-carry a credit instead of an MPL notice.
+carry a credit instead of an MPL notice. `gfx-fontbllbig.s`, `gfx-fontbllsmall.s`,
+`gfx-fontbllsmall2.s` and `gfx-fontblllittle.s` are not either: they hold the fonts of
+42Bastian Schick's new_bll and stay under its Apache License 2.0.
 
 The six `.sha256` golden files are single-line digests that cannot carry a
 comment without breaking the test reader, so per MPL Exhibit A their notice lives
@@ -175,7 +185,7 @@ MPL explicitly allows) instead of an in-file header.
 
 Every Lynx graphics and ComLynx serial module derived from Karri Kaksonen's cc65 drivers
 is **deliberately excluded** from the MPL set: the static Lynx graphics modules
-(`gfx-core/text/clear/collision/color/font/init/page/palette/rate.s`) and the
+(`gfx-core/text/text8x8/clear/collision/color/font/init/page/palette/rate.s`) and the
 serial modules (`ser-core/open/close/get/put/status.s`) carry his copyright line
 and an extraction note, and stay under the cc65 package license. Only the
 compact-font additions (`gfx-setfont/font5x5/text5x5/fontvar.s`) and the

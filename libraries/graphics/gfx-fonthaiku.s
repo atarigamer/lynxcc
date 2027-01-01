@@ -10,7 +10,7 @@
 ;
 ; Full-ASCII font format, read by buildfull (gfx-textfull.s):
 ;   96 advances, for ASCII 32..127 (glyph width + 1-px gap)
-;    4 table indices (ASCII - 32) of the glyphs wider than 8 px, $FF = unused
+;    8 table indices (ASCII - 32) of the glyphs wider than 8 px, $FF = unused
 ;   96 glyphs of 11 rows, top row first, ink left-aligned from bit 7, 1 = ink
 ;      the columns from 8 on of the glyphs wider than 8 px, in the order above
 ; The baseline is row 7 (counted from 0). Linked only by gfx_setfont_haiku.
@@ -30,7 +30,7 @@ gfx_haikuadv:
         .byte  7,  7,  6,  6,  6,  8,  8, 10,  7,  8,  6,  4,  2,  4,  7,  4
 
 ; The glyphs wider than 8 px: M W m w.
-        .byte 45, 55, 77, 87
+        .byte 45, 55, 77, 87, $FF, $FF, $FF, $FF
 
 gfx_fonthaiku:
         .byte $00, $00, $00, $00, $00, $00, $00, $00, $00, $00, $00   ;  32 'space'
@@ -136,4 +136,4 @@ gfx_fonthaiku:
         .byte $00, $00, $00, $80, $00, $00, $00, $80, $00, $00, $00   ; 109 'm'
         .byte $00, $00, $00, $80, $00, $00, $00, $00, $00, $00, $00   ; 119 'w'
 
-        .assert gfx_fonthaiku - gfx_haikuadv = 100, error, "buildfull needs the glyphs 100 bytes after the advances"
+        .assert gfx_fonthaiku - gfx_haikuadv = 104, error, "buildfull needs the glyphs 104 bytes after the advances"

@@ -11,7 +11,7 @@
 ;
 ; buildfull is an alternate body for gfx_outtext, reached through gfx_buildptr
 ; when the program has selected a font with lower-case letters
-; (gfx_setfont_arial, _atari or _haiku). Like buildvar (gfx-textvar.s) it
+; (gfx_setfont_arial, _atari, _haiku or one of _bllxxx). Like buildvar (gfx-textvar.s) it
 ; packs the string into one 1-bpp literal sprite: transparent background,
 ; foreground in the current pen, each glyph stepped by its own advance. What
 ; differs:
@@ -19,18 +19,18 @@
 ;   - all 96 characters are stored, so a-z are not folded onto A-Z;
 ;   - the font has gfx_fontheight rows, up to MAXROWS;
 ;   - a glyph may be up to 16 px wide. Its columns from 8 on are an extra glyph
-;     slot, and up to 4 glyphs of a font can have one.
+;     slot, and up to 8 glyphs of a font can have one.
 ;
 ; The font is the block at gfx_advtab, which names no font here:
 ;
 ;   +0    96 advances, for ASCII 32..127
-;   +96    4 table indices of the glyphs wider than 8 px ($FF = unused)
-;   +100  96 glyphs of gfx_fontheight bytes, top row first
+;   +96    8 table indices of the glyphs wider than 8 px ($FF = unused)
+;   +104  96 glyphs of gfx_fontheight bytes, top row first
 ;         the right-hand part of the wide glyphs, in the order of the list
 ;
-; So the entry at offset 96+n of the list belongs to glyph slot 96+n.
+; So the list entry at offset n belongs to glyph slot n.
 ;
-; The strip needs up to 12 rows of 31 bytes, more than text_bitmap holds.
+; The strip needs up to 13 rows of 32 bytes, more than text_bitmap holds.
 ; buildfull has a buffer of its own, which only programs with such a font link.
 ; See design/LYNX_GFX_FONTFULL_DESIGN.md.
 ;
@@ -49,11 +49,11 @@
 
         .export         buildfull
 
-MAXROWS         = 12            ; Highest font
+MAXROWS         = 13            ; Highest font
 MAXADV          = 12            ; Widest advance
-MAXW            = (20 * MAXADV + 7) / 8 ; Pixel bytes per row, 20 characters
+MAXW            = (20 * MAXADV + 8) / 8 ; Pixel bytes per row, 20 characters
 
-        .assert 20 * MAXADV + 7 < 256, error, "The width of a string must fit a byte"
+        .assert 20 * MAXADV + 8 < 256, error, "The width of a string must fit a byte"
 
 ; Zero page aliases (STRPTR/STRLEN match gfx-text.s).
 
@@ -82,12 +82,13 @@ buildfull:
         lda     gfx_drawindex   ; Pen byte = (0 << 4) | drawindex
         sta     text_c
 
-; The row width, from the total advance (at most 20 * MAXADV). Every row ends
-; in the gap of the last glyph, so the last pixel, which Suzy drops, is blank.
+; The row width, from the total advance (at most 20 * MAXADV). Suzy drops the
+; last pixel of a row. The glyphs of the bll fonts can have ink in their last
+; column, so there is always at least one pixel more than the advance.
 
         jsr     str_advance
         clc
-        adc     #7
+        adc     #8
         lsr     a
         lsr     a
         lsr     a
@@ -135,6 +136,7 @@ buildfull:
 
         ldy     #96             ; In the list of wide glyphs?
 @wide:  lda     (ADV),y
+        bmi     @step           ; (end of the list)
         cmp     bf_t
         bne     @next
         lda     bf_bitpos       ; Yes: pack its right-hand part as well
@@ -145,7 +147,7 @@ buildfull:
         jsr     pack
         bra     @step
 @next:  iny
-        cpy     #100
+        cpy     #104
         bne     @wide
 
 @step:  ldy     bf_t
@@ -177,7 +179,7 @@ set_data:
 
 pack:   stx     bf_bit
 
-        sta     MATHD           ; GP = ADV + 100 + slot * rows, on Suzy's
+        sta     MATHD           ; GP = ADV + 104 + slot * rows, on Suzy's
         stz     MATHC           ; multiplier (idle: text output is synchronous,
         lda     gfx_fontheight  ; see gfx_gettextwidth)
         sta     MATHB
@@ -186,7 +188,7 @@ pack:   stx     bf_bit
         bmi     @wait
         lda     MATHH
         clc
-        adc     #100
+        adc     #104
         sta     GP
         lda     MATHG
         adc     #0
