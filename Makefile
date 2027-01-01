@@ -1,4 +1,4 @@
-.PHONY: all mostlyclean clean install zip avail unavail bin lib doc html info examples tools tests lnx-loader-gen multicart-loader-gen abcrom-template
+.PHONY: all mostlyclean clean install zip avail unavail bin lib doc html info examples tools tests lnx-loader-gen multicart-loader-gen abcrom-template boot-rom
 
 .SUFFIXES:
 
@@ -53,6 +53,12 @@ multicart-loader-gen:
 # See design/LYNX_SND_ENGINE_DESIGN.md §9.
 abcrom-template:
 	@$(MAKE) -C tools --no-print-directory abcrom-template
+
+# Rebuild the test boot ROM (tools/bootrom/lynxtestboot.img) from its source.
+# Requires the compiler suite to be built first; on demand only, the image is
+# committed. See doc/intro.html section 7.2.
+boot-rom:
+	@$(MAKE) -C tools --no-print-directory boot-rom
 
 %65:
 	@$(MAKE) -C compiler     --no-print-directory $@

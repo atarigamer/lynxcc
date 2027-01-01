@@ -16,6 +16,7 @@ OBJS     = $(CORE:%=obj/%.o) obj/miniz.o obj/lynxrun.o
 FLAGS    = -std=c++11 -w -DNDEBUG -DGLYNX_DISABLE_DISASSEMBLER=1 \
            -DEMULATOR_BUILD=\"lynxrun\" -I$(SRC)/src -I$(DEPS)/miniz -I$(DEPS)/stb
 BIN65    = ../../../bin
+BOOTROM  = ../../../tools/bootrom
 
 all: lynxrun boot.rom
 
@@ -48,12 +49,17 @@ $(SRC)/checked:
 	    { echo "lynxrun: GearLynx $(VERSION) is not commit $(COMMIT)"; exit 1; }
 	@touch $@
 
-boot.rom: boot.s boot.cfg $(BIN65)/ca65 $(BIN65)/ld65
-	$(BIN65)/ca65 -o boot.o boot.s
-	$(BIN65)/ld65 -C boot.cfg -o $@ boot.o
+# The test boot ROM of the SDK, from its source. It must equal the committed image.
+boot.rom: $(BOOTROM)/lynxtestboot.s $(BOOTROM)/lynxtestboot.cfg \
+          $(BOOTROM)/lynxtestboot.img $(BIN65)/ca65 $(BIN65)/ld65
+	$(BIN65)/ca65 -I ../../../asminc -o boot.o $(BOOTROM)/lynxtestboot.s
+	$(BIN65)/ld65 -C $(BOOTROM)/lynxtestboot.cfg -o boot.new boot.o
+	@cmp boot.new $(BOOTROM)/lynxtestboot.img || \
+	    { echo "lynxtestboot.img does not match its source: run make boot-rom"; exit 1; }
+	mv boot.new $@
 
 clean:
-	rm -rf obj lynxrun boot.o boot.rom
+	rm -rf obj lynxrun boot.o boot.new boot.rom
 
 distclean: clean
 	rm -rf $(SRC)

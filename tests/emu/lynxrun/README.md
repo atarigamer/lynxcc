@@ -25,8 +25,10 @@ That code is GPL-3.0: like the program made from it, it is ignored by git, never
 and not part of any SDK release. To use another version change `VERSION` and
 `COMMIT` together, then check the examples (`tests/golden/lynxrun.txt`).
 
-`boot.s` replaces the Lynx boot ROM. It loads the unencrypted loader that the
-lynxcc cart layouts begin with, so no Atari file is needed.
+It starts carts with the SDK's test boot ROM (`tools/bootrom/`, documented in
+`doc/intro.html` section 7.2), so no Atari file is needed. The Makefile assembles it
+from its source and fails if the result differs from the committed
+`lynxtestboot.img`.
 
 The options are listed at the top of `lynxrun.cpp`. A program that doesn't end in
 time makes lynxrun print the address where it was.

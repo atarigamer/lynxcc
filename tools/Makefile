@@ -81,11 +81,15 @@ lynxdir_SRC = extern/lynxdir
 # build/install/clean machinery below and the single root bin/.
 ALL_PROGS = $(PROGS) $(EXTERN_PROGS) $(EXTERN_CXX_PROGS)
 
-.PHONY: all mostlyclean clean install zip avail unavail bin abcrom-template $(ALL_PROGS)
+.PHONY: all mostlyclean clean install zip avail unavail bin abcrom-template boot-rom $(ALL_PROGS)
 
 .SUFFIXES:
 
 bindir := $(PREFIX)/bin
+bootromdir := $(PREFIX)/share/cc65/bootrom
+
+# The test boot ROM for emulators: committed, shipped with install and zip.
+BOOTROM = bootrom/lynxtestboot.img
 
 ifdef CMD_EXE
   NULLDEV = nul:
@@ -144,6 +148,11 @@ all bin: $(ALL_PROGS)
 abcrom-template:
 	$(MAKE) -C abcrom/template all
 
+# (Re)build the test boot ROM with the lynxcc toolchain. On demand only, like
+# the template above: bootrom/lynxtestboot.img is committed.
+boot-rom:
+	$(MAKE) -C bootrom all
+
 mostlyclean:
 	$(call RMDIR,$(foreach prog,$(ALL_PROGS),../wrk/$(prog)))
 
@@ -174,6 +183,8 @@ install:
 	$(if $(PREFIX),,$(error variable "PREFIX" must be set))
 	$(INSTALL) -d $(DESTDIR)$(bindir)
 	$(foreach prog,$(ALL_PROGS),$(INSTALL) ../bin/$(prog) $(DESTDIR)$(bindir);)
+	$(INSTALL) -d $(DESTDIR)$(bootromdir)
+	$(INSTALL) -m0644 $(BOOTROM) $(DESTDIR)$(bootromdir)
 
 avail:
 	$(foreach prog,$(ALL_PROGS),$(AVAIL_recipe))
@@ -184,7 +195,7 @@ unavail:
 endif # CMD_EXE
 
 zip:
-	@cd .. && zip cc65 $(foreach prog,$(ALL_PROGS),bin/$(prog)$(EXE_SUFFIX))
+	@cd .. && zip cc65 $(foreach prog,$(ALL_PROGS),bin/$(prog)$(EXE_SUFFIX)) tools/$(BOOTROM)
 
 define OBJS_template
 

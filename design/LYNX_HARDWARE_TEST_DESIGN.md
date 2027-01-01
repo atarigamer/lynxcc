@@ -22,7 +22,7 @@ which needs a BIOS and does not run in CI. Bugs in those parts stayed.
 
 | Path | Role |
 |------|------|
-| `tests/emu/lynxrun/` | command line Lynx: the GearLynx core, downloaded and pinned, with a boot ROM of our own |
+| `tests/emu/lynxrun/` | command line Lynx: the GearLynx core, downloaded and pinned, with the SDK's test boot ROM (`tools/bootrom/`) |
 | `tests/hardware/src/` | test programs in C and `hw.h`/`hw.c`, which record results |
 | `tests/hardware/hardware_check.py` | builds and runs them, checks results and frame buffers |
 | `tests/hardware/examples_check.py` | runs all examples and starter projects and compares their screens |

@@ -2,4 +2,5 @@ gearlynx-src*/
 obj/
 lynxrun
 boot.o
+boot.new
 boot.rom
