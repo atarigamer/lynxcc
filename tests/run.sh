@@ -61,6 +61,7 @@ python3 "$HERE/compiler/sp65_check.py"
 python3 "$HERE/compiler/accepts.py"
 python3 "$HERE/compiler/preproc_fuzz.py"
 python3 "$HERE/compiler/operand_types.py"
+python3 "$HERE/compiler/font_link_check.py"
 
 echo
 echo "== compiler audit =="

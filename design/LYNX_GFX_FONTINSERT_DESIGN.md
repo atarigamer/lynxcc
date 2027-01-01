@@ -19,6 +19,9 @@ The font sheet by K-Retro Gaming, licensed CC BY 4.0:
 `K`, `N` and `Q` 4 px, the rest 3 px. The words `INSERT GAME FONT` at the top of
 the sheet use the same shapes.
 
+`J` is changed: its curl on the lower left is one pixel high, two on the sheet, where
+it looked too long next to the other letters. All other glyphs are as on the sheet.
+
 The other 32 slots (space, punctuation, `@`, brackets) are copied from
 `gfx-fontvar.s`, which has the same cap height and a 1-px stroke. In
 `gfx-fontinsert.s` the glyphs taken from the sheet are marked `[X]`.
@@ -60,6 +63,9 @@ three functions, so it still links those fonts. There is deliberately no
 `GFX_FONT_INSERTGAME` constant: a fourth id would add the font to every program
 that calls `gfx_setfont`.
 
+The fonts with lower-case letters (`LYNX_GFX_FONTFULL_DESIGN.md`) have a selector
+of the same kind and no id either.
+
 A font stays active until another selector is called. Each selector sets all four
 font variables, so they can be called in any order.
 
@@ -67,8 +73,8 @@ font variables, so they can be called in any order.
 argument is a constant: with any other argument it would evaluate it several
 times.
 
-`gfx_font` and `build8x8` (872 bytes) are linked with any text output, since they
-are the default (`gfx_buildptr` in `gfx-text.s`).
+The 8x8 font follows the same rule, although it is what text starts with
+(`LYNX_GFX_FONTLINK_DESIGN.md`).
 
 ## 5. Verification
 

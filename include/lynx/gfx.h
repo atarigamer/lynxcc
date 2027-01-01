@@ -218,7 +218,7 @@ void __fastcall__ gfx_settextstyle (unsigned width, unsigned height,
 */
 
 void gfx_setfont_bitmap (void);
-/* Select the system 8x8 font. This is the default. */
+/* Select the system 8x8 font. A program that selects no font has it anyway. */
 
 void gfx_setfont_compact (void);
 /* Select the 5x5 font: transparent background, current pen, 6-px pitch. */
@@ -234,16 +234,52 @@ void gfx_setfont_insertgame (void);
 ** when it cannot load a cartridge. Proportional caps, like the font above.
 */
 
+void gfx_setfont_arial (void);
+void gfx_setfont_atari (void);
+void gfx_setfont_haiku (void);
+/* Select one of Karri Kaksonen's proportional fonts, which have lower-case
+** letters: transparent background, current pen, 1-px gap. The position of a
+** text is the top left corner of its first cell:
+**
+**            cell height    baseline below the top    glyph width
+**   arial        12 px               8 px               1..11 px
+**   atari         8 px               5 px               1..4 px
+**   haiku        11 px               7 px               1..9 px
+*/
+
+void gfx_setfont_bllbig (void);
+void gfx_setfont_bllsmall (void);
+void gfx_setfont_bllsmall2 (void);
+void gfx_setfont_blllittle (void);
+/* Select one of 42Bastian Schick's proportional fonts from new_bll, with
+** lower-case letters: transparent background, current pen. The advance of a
+** character, which includes the gap, is its width:
+**
+**               cell height   baseline below the top    advance
+**   bllbig         13 px             11 px              3..11 px
+**   bllsmall        9 px              7 px              2..7 px
+**   bllsmall2       8 px              6 px              2..6 px
+**   blllittle       7 px              5 px              3..6 px
+*/
+
+void gfx_setfont_thyrumbits (void);
+/* Select the proportional "Thyrum Bits" font by AtariLynx Lover and Karri
+** Kaksonen, with lower-case letters: transparent background, current pen, 1-px
+** gap. Cell height 9 px, baseline 6 px below the top, glyphs 1..7 px wide.
+*/
+
 /* A font stays active until another one is selected, so a program can mix them.
-** Each function above links only its own font. The 8x8 font is the default and
-** is linked with any text output.
+** Each function above links only its own font. That includes the 8x8 font: it is
+** linked if the program calls gfx_setfont_bitmap, or draws text without calling
+** any of these functions. So a program that uses the 8x8 font and another one must
+** select both; text drawn before the first selection does not appear.
 */
 
 void __fastcall__ gfx_setfont (unsigned char font);
 /* Select the text font at run time: one of the GFX_FONT_XXX constants. This
 ** links the 8x8, 5x5 and proportional fonts, used or not; a program that knows
-** which fonts it needs saves space with the functions above. The INSERT GAME
-** font has no constant, use gfx_setfont_insertgame.
+** which fonts it needs saves space with the functions above. The other fonts
+** have no constant, use their own functions.
 */
 
 void __fastcall__ gfx_settextdir (unsigned char dir);

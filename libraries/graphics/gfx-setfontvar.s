@@ -11,12 +11,13 @@
 ;
 ; void gfx_setfont_variable (void);
 ;
-; Links only this font, next to the default 8x8 font. gfx_setfont (gfx-setfont.s) selects a font at run
+; Links only this font. gfx_setfont (gfx-setfont.s) selects a font at run
 ; time and links them all. See design/LYNX_GFX_FONTINSERT_DESIGN.md sec. 4.
 ;
 
         .import         buildvar
         .import         gfx_buildptr
+        .forceimport    gfx_startbuild  ; see gfx-textstart.s
         .import         gfx_pitch
         .import         gfx_fontheight
         .import         gfx_advtab

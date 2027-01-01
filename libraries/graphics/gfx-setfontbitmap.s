@@ -17,6 +17,7 @@
 
         .import         build8x8
         .import         gfx_buildptr
+        .forceimport    gfx_selbuild    ; see gfx-startfont1.s
         .import         gfx_pitch
         .import         gfx_fontheight
         .import         gfx_advtab

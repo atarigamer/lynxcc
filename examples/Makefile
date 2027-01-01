@@ -62,7 +62,7 @@ endif
 
 ROOT_EXAMPLES = lynxdemo
 GAMES         = breakout racer raycaster sybil tetris
-SUZY          = muldivtest suzyasync suzyasyncbench suzybench packtest fonttest fontvar fontinsert textdir collision palette
+SUZY          = muldivtest suzyasync suzyasyncbench suzybench packtest fonttest fontvar fontinsert fontsheet textdir collision palette
 MIKEY         = setbpp sfxdemo poweroff
 MEMORY        = heaptest zeropage
 NETWORK       = comlynx
