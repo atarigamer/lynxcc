@@ -3,7 +3,8 @@
 ;
 ; The glyphs were converted pixel for pixel from thyrumbits.zip in
 ;   https://forums.atariage.com/topic/228139-theoretical-lynx-font/
-; They are not covered by the SDK's MPL-2.0; see doc/licenses.html.
+; which was published for others to use in their games. They are not covered by
+; the SDK's MPL-2.0; see doc/licenses.html.
 ;
 ; The original has no \ ^ ` { | } ~ (it shows a period, or nothing, for them);
 ; those marked [D] were drawn for lynxcc in the same style.

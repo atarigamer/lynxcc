@@ -48,8 +48,8 @@ some glyphs have ink in its last column.
 
 Thyrum Bits was posted as C source with one sp65 sprite per character. The glyphs were
 decoded from the sprite data, with the baseline at the action point. It has no
-`\ ^ ` { | } ~`; those were drawn for lynxcc and are marked `[D]`. It was published
-without a license.
+`\ ^ ` { | } ~`; those were drawn for lynxcc and are marked `[D]`. Its author
+published it for others to use in their games; the font file credits both.
 
 ## 2. Format
 
