@@ -723,6 +723,7 @@ var SEARCH_INDEX = [
   ["intro.html","hello-graphics","6. A Hello World you can see"],
   ["intro.html","sect-6","7. Running The Executable"],
   ["intro.html","sect-6-1","7.1. Emulators"],
+  ["intro.html","test-boot-rom","7.2. Test boot ROM"],
   ["joypad.html","sect-1","1. Reading the joypad"],
   ["joypad.html","sect-2","2. Buttons and switches"],
   ["joypad.html","sect-3","3. Edge detection"],

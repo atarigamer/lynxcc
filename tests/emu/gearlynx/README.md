@@ -18,7 +18,9 @@ binary cannot execute, `run.sh` falls back to a host Gearlynx install
 macOS app works headless with its MCP server, and headless `get_screenshot`
 returns the same 160×102 PNG as the custom build). A host install reads its
 own config for `BiosPath`; point it at the `lynxboot.img` beside this script
-(or an equivalent copy) so carts boot.
+(or an equivalent copy) so carts boot. The SDK's own test boot ROM,
+`tools/bootrom/lynxtestboot.img`, starts lynxcc carts too, but the golden hashes
+were recorded with the original.
 
 The test drivers (`tests/integration/gearlynx_check.py`,
 `tests/compiler/harness/emurun.py`) only run when `gearlynx`, `run.sh` and

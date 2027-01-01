@@ -102,6 +102,7 @@ lynxcc/                     # repo root == CC65_HOME (dev tree)
 │   ├── lnx/                #   .lnx header/segment tool  (NEW, see §8)
 │   ├── abccc/              #   ABC tune -> event stream compiler (host, MIT)
 │   ├── abcrom/             #   tune test-ROM patcher + template/  (host, MIT)
+│   ├── bootrom/            #   test boot ROM for emulators (committed image + source)
 │   ├── extern/             #   vendored third-party tools (subtrees; see below)
 │   │   └── sprpck/         #     Lynx sprite packer (Apache-2.0, never modified)
 │   ├── *.vcxproj           #   MSVC projects (tool binaries)
@@ -417,6 +418,14 @@ existing toolchain capability — wrap or rename instead.
 | `lnx` | IMPLEMENTED (phase 8) | inspect/patch `.lnx` headers (`info`/`dump`/`patch`/`create`) — names, rotation, bank sizes, version, AUDIN and EEPROM flags — with per-game header config via CLI flags or JSON; raw→`.lnx` wrap. Segment list/extract and `.lnx`→raw strip deferred (see `design/LYNX_LNX_TOOL_DESIGN.md` §7). | `.lnx` *generation* already happens via `ld65` + `cfg/*.cfg`; `lnx` is a post-build inspector/editor, not a second linker. |
 | `abccc` | IMPLEMENTED | compile ABC tune text into the sound engine's binary event stream (`-f s`/`h`/`bin`). Host-compiled, MIT; see `design/LYNX_SND_ENGINE_DESIGN.md` §7. | No overlap: there is no on-target or toolchain ABC compiler. |
 | `abcrom` | IMPLEMENTED | patch an `abccc`-compiled tune into a reserved region of a pre-built template `.lnx` for zero-toolchain emulator auditioning. Host-compiled, MIT; see `design/LYNX_SND_ENGINE_DESIGN.md` §9. Its template ROM is rebuilt on demand with `make abcrom-template`. | Does **not** invoke `ld65`; it patches an already-linked template rather than linking a new ROM. |
+
+`tools/bootrom/` is not a program: it holds the test boot ROM
+(`lynxtestboot.img`, 512 bytes, no Atari code) that starts lynxcc carts in an
+emulator. The image is committed, like the abcrom template, and rebuilt with
+`make boot-rom`; `install` puts it in `share/cc65/bootrom/`. The file is not called
+`lynxboot.img`, the usual name of the original, so that it can't be mistaken for it
+or overwrite it. `tests/emu/lynxrun` starts every test with it and checks the image
+against its source. User documentation: `doc/intro.html` section 7.2.
 
 The project does **not** build its own sprite/bitmap converter: that is `sp65`,
 which already exists in the toolchain (`compiler/`). As of 2026-07-10, however,

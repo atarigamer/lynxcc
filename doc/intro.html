@@ -24,6 +24,7 @@ See doc/licenses.html.
 <li class="lvl1"><a href="#hello-graphics">6. A Hello World you can see</a></li>
 <li class="lvl1"><a href="#sect-6">7. Running The Executable</a></li>
 <li class="lvl2"><a href="#sect-6-1">7.1. Emulators</a></li>
+<li class="lvl2"><a href="#test-boot-rom">7.2. Test boot ROM</a></li>
 </ul></nav><h2 id="sect-1">1. Overview</h2>
 <p>This is a short intro of how to use the compiler and the bin-utils. It contains
 a step-by-step example of how to build a complete application from one C and
@@ -238,6 +239,10 @@ Hello World in <a href="#hello-graphics">section&nbsp;6</a> above. By convention
 <code>.lnx</code> extension:</p>
 <pre class="verb">cl65 -O -o hello.lnx hello.c text.s</pre>
 <h3 id="sect-6-1">7.1. Emulators</h3>
+<p>Some emulators need an image of the Lynx boot ROM, usually called
+<code>lynxboot.img</code>. The original belongs to Atari and is not part of the SDK;
+for your own carts you can use the <a href="#test-boot-rom">test boot ROM</a>
+instead.</p>
 <dl>
 <dt>GearLynx</dt>
 <dd>
@@ -277,6 +282,45 @@ Hello World in <a href="#hello-graphics">section&nbsp;6</a> above. By convention
 </dl>
 <p>On real hardware, the cart image can be run from a flash/SD cartridge, or
 uploaded over ComLynx using a BLL-compatible loader (link with
-<code>-C lynx-bll.cfg</code> to produce a BLL download-compatible binary).</p></article></main><site-foot></site-foot>
+<code>-C lynx-bll.cfg</code> to produce a BLL download-compatible binary).</p>
+<h3 id="test-boot-rom">7.2. Test boot ROM</h3>
+<p>When a Lynx is switched on, a 512-byte ROM in the console decrypts the loader at the
+start of the cart and runs it. The SDK has a replacement for that ROM,
+<code>tools/bootrom/lynxtestboot.img</code>, which starts carts built with
+<strong>lynxcc</strong> in an emulator. It contains no Atari code.
+<code>make install</code> copies it to
+<code>share/cc65/bootrom/lynxtestboot.img</code>.</p>
+<p>To use it, select the file as the BIOS or boot ROM in your emulator:</p>
+<dl>
+<dt>GearLynx</dt>
+<dd><p>Select it under <em>Emulator</em> &rarr; <em>BIOS</em>. GearLynx warns that
+  the checksum is not that of the original, and uses it anyway.</p></dd>
+<dt>Mednafen</dt>
+<dd><p>Copy it to <code>firmware/lynxboot.img</code> in the Mednafen directory
+  (<code>~/.mednafen</code> on Linux and macOS). If you already have the original there,
+  keep a copy of it. Tested with version 1.29.</p></dd>
+</dl>
+<p>Other emulators have not been tried, and may refuse a file that is not the
+original.</p>
+<p>The ROM maps in the hardware, sets the palette to black, selects block&nbsp;0 of the
+cart and skips the 52 encrypted bytes at its start. It then copies the next
+151&nbsp;bytes, the second loader, to <code>$FB68</code> and jumps there. That loader
+reads the cart directory and starts the program, as on the console.</p>
+<p>It is for testing only, and it is not a complete boot ROM:</p>
+<ul>
+<li>It decrypts nothing. A cart whose encrypted loader is damaged starts here, but not
+  on a real Lynx. Test a release with the original ROM or on the console.</li>
+<li>It starts only carts with the lynxcc loader: those linked with the cart configs, or
+  made with <code>lnx bll</code>. Commercial games, and carts with other loaders, are
+  not expected to start.</li>
+<li>It doesn't check that there is a cart, and has no logo and no &ldquo;Insert
+  Game&rdquo; screen.</li>
+<li>It has none of the routines of the original, and its timing differs. A program that
+  calls the original ROM will not work.</li>
+<li>It has not been tested in a real Lynx.</li>
+</ul>
+<p>The source is <code>tools/bootrom/lynxtestboot.s</code>. To rebuild the image after a
+change, once the toolchain is built:</p>
+<pre class="verb">make boot-rom</pre></article></main><site-foot></site-foot>
 <script src="doc.js"></script>
 </body></html>

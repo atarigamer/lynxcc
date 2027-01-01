@@ -26,6 +26,8 @@ The tree is organised as a Lynx Game Development SDK
   inspects and patches the 64-byte `.lnx` cartridge header (per-game name,
   manufacturer and rotation, via flags or a JSON config); see
   [design/LYNX_LNX_TOOL_DESIGN.md](design/LYNX_LNX_TOOL_DESIGN.md).
+  `tools/bootrom` holds a test boot ROM, so that emulators can run your carts
+  without the original Atari file (see [doc/intro.html](doc/intro.html), section 7.2).
 - `runtime/`, `libraries/` — the always-linked runtime plus the core and opt-in
   subsystem libraries (graphics, audio, math, compression), archived into
   `lib/lynx.lib` + `lib/lynx-*.lib`.

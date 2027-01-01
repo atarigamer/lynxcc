@@ -27,7 +27,9 @@ generate BLL download compatible binary files.</p>
 <p>It is of course possible to change this behaviour by using a modified startup
 file and linker config.</p>
 <p>The bootloader used in the cc65 lynx library uses a very minimal bootloader
-that does not check the cart or show a title screen.</p>
+that does not check the cart or show a title screen. An emulator can start such carts
+without the original Atari boot ROM: see
+<a href="intro.html#test-boot-rom">Test boot ROM</a>.</p>
 <p>The advantage of this bootloader is that it allows creation of cart images to
 many common formats.</p>
 <p>The physical ROM size is <code>__BANK0BLOCKSIZE__</code>&nbsp;&times;&nbsp;256
