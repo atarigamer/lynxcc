@@ -27,6 +27,7 @@ See doc/licenses.html.
 <li class="lvl1"><a href="#sect-eeprom-rename">7. EEPROM API rename</a></li>
 <li class="lvl1"><a href="#sect-defpalette">8. Default palette no longer auto-loaded</a></li>
 <li class="lvl1"><a href="#sect-zplocals">9. Zero page locals</a></li>
+<li class="lvl1"><a href="#sect-fonts">10. Fonts are linked only when used</a></li>
 </ul></nav>
 <h2 id="sect-1">1. Overview</h2>
 <p><strong>lynxcc</strong> is not a drop-in upstream cc65: it is the <strong>Lynx Game Development
@@ -119,6 +120,7 @@ into an actionable list.</p>
 <li><strong>Don't use <code>assert()</code>.</strong> <code>assert.h</code> has been removed; delete <code>assert()</code> calls and any code that relied on them.</li>
 <li><strong>Build with the separate tools, not <code>cl65</code>.</strong> Move from the one-shot <code>cl65</code> driver to invoking <code>cc65</code>, <code>ca65</code> and <code>ld65</code> as discrete steps; see <a href="using-make.html">Using make</a> for a worked build.</li>
 <li><strong>Drop the <code>-t lynx</code> option from every tool.</strong> The target is hard-wired to the Lynx, so the <code>-t</code>/<code>--target</code> selector no longer exists.</li>
+<li><strong>Select fonts with one function per font.</strong> Replace <code>gfx_setfont(id)</code>, which links three fonts, and call <code>gfx_setfont_bitmap()</code> if the program uses the 8x8 font together with another one; see <a href="#sect-fonts">section&nbsp;10</a>.</li>
 </ol>
 <h2 id="sect-5">5. Compatibility deliberately preserved</h2>
 <p>The following are kept on purpose, so most projects move with minimal churn:</p>
@@ -327,6 +329,37 @@ SEGMENTS {
   game loops not locked to the display run more iterations per frame. Pace
   with the vertical blank or a timer instead.</li>
 </ul>
+<h2 id="sect-fonts">10. Fonts are linked only when used</h2>
+<p>Since January 2027 every font has its own function, such as
+<code><a href="funcref.html#gfx_setfont_compact">gfx_setfont_compact</a></code>, and a program contains only the fonts it selects. The
+system 8x8 font, which used to come with any text output, follows the same rule: it is
+linked if the program selects it, or draws text without selecting any font. Check these
+two points:</p>
+<ul>
+<li><strong>Calls <code>gfx_setfont(id)</code> or <code>tgi_setfont(id)</code>.</strong>
+  This still works, but always links the 8x8, compact 5x5 and proportional fonts, used
+  or not, even if the argument is a constant. The font is picked while the program runs,
+  so the linker cannot tell which one is needed. To link only what you use, replace the
+  call:
+<table class="grid">
+<tr><th>Links three fonts</th><th>Links one font</th></tr>
+<tr><td><code>gfx_setfont (GFX_FONT_BITMAP)</code></td><td><code>gfx_setfont_bitmap ()</code></td></tr>
+<tr><td><code>gfx_setfont (GFX_FONT_COMPACT)</code></td><td><code>gfx_setfont_compact ()</code></td></tr>
+<tr><td><code>gfx_setfont (GFX_FONT_VARIABLE)</code></td><td><code>gfx_setfont_variable ()</code></td></tr>
+</table>
+  One remaining call of <code>gfx_setfont</code> anywhere in the program links all three
+  again.</li>
+<li><strong>Draws text in the 8x8 font before it selects another font.</strong> This is a
+  <strong>runtime-silent behaviour change</strong> for programs that use the functions
+  above: the 8x8 font is no longer linked, and the first text does not appear. Select it
+  explicitly:
+<pre class="verb">gfx_setfont_bitmap ();      /* now needed: the program uses two fonts */
+gfx_outtextxy (0, 0, "8x8 text");
+gfx_setfont_compact ();
+gfx_outtextxy (0, 10, "5x5 text");</pre></li>
+</ul>
+<p>A program that never selects a font, or uses only <code>gfx_setfont</code>, draws the
+same as before. All fonts are shown in <a href="lynx_gfx_fonts.html">Graphics fonts</a>.</p>
 </article></main><site-foot></site-foot>
 <script src="doc.js"></script>
 </body></html>

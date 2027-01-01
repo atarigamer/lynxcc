@@ -43,6 +43,20 @@ td.f{text-align:center;width:100px}
 </style>
 </head><body>
 <site-nav></site-nav><main class="doc fonts-wrap"><article><header class="doc-header"><h1>Lynx graphics fonts</h1><p class="author">A sheet and a game screen of each of the eleven static Lynx graphics fonts, and a glyph comparison.</p></header><div class="abstract"><p>Each font has a function that selects it and links only that font. A program can use several. The sheets are drawn from the same data as on the Lynx, at 3&times; their native pixels. The game screens are captures of <code><a href="samples.html#fontsheet-c">fontsheet.c</a></code> in an emulator, pixel for pixel.</p></div>
+<h2 id="font-linking">Which fonts are linked</h2>
+<p>A font takes up memory only in a program that uses it:</p>
+<div class="table-wrap"><table class="grid">
+<tr><th>The program</th><th>Fonts linked</th></tr>
+<tr><td>draws no text</td><td>none</td></tr>
+<tr><td>draws text and selects no font</td><td>system 8&times;8</td></tr>
+<tr><td>calls functions such as <code><a href="funcref.html#gfx_setfont_arial">gfx_setfont_arial</a></code></td><td>exactly the fonts it selects</td></tr>
+<tr><td>calls <code><a href="funcref.html#gfx_setfont">gfx_setfont</a></code></td><td>always the system 8&times;8, compact 5&times;5 and proportional fonts</td></tr>
+</table></div>
+<ul>
+<li><strong><code>gfx_setfont(id)</code> links three fonts, used or not.</strong> It picks the font while the program runs, so the linker cannot tell which one is needed. That holds for a constant such as <code>GFX_FONT_COMPACT</code> too. Call the function of the font instead, here <code><a href="funcref.html#gfx_setfont_compact">gfx_setfont_compact</a></code>.</li>
+<li><strong>A program that uses the 8&times;8 font and another one must select both.</strong> Call <code><a href="funcref.html#gfx_setfont_bitmap">gfx_setfont_bitmap</a></code> before the first text in the 8&times;8 font. Otherwise that font is not linked, and text drawn before the first selection does not appear.</li>
+</ul>
+<p>To change an existing program, see <a href="migrating.html#sect-fonts">Migrating &sect;10</a>.</p>
 <h2 id="font-sheets">Font sheets</h2>
 <h3 id="sheet-bitmap">System 8&times;8</h3>
 <figure class="sheet"><canvas data-sheet="bitmap" role="img" aria-label="All characters of the System 8&times;8 font, and a sentence"></canvas><figcaption><code><a href="funcref.html#gfx_setfont_bitmap">gfx_setfont_bitmap</a></code> &mdash; What a program gets that selects no font. 8 rows, every character 8&nbsp;px wide.</figcaption></figure>

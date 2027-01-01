@@ -62,7 +62,9 @@ nothing else.
 A program that draws text in the 8×8 font without selecting it, and then selects
 another font, has no 8×8 font: the first text does not appear. Such a program must call
 `gfx_setfont_bitmap`. The linker can't tell this use from a program that selects its
-font first. An `rts` draws nothing, which is safe; starting with a null pointer would
+font first. This and the three fonts of `gfx_setfont` are described for users in
+`doc/lynx_gfx_fonts.html` ("Which fonts are linked") and `doc/migrating.html` §10. An
+`rts` draws nothing, which is safe; starting with a null pointer would
 crash.
 
 ## 4. Size
