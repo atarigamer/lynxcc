@@ -94,7 +94,7 @@ and cannot drift.</p>
 <tr><td><code><a href="funcref.html#gfx_setpalette16">gfx_setpalette16</a></code></td><td>Load a condensed 16-entry palette.</td></tr>
 <tr><td><code><a href="funcref.html#gfx_getpalette">gfx_getpalette</a></code></td><td>Read the current palette.</td></tr>
 <tr><td><code><a href="funcref.html#gfx_getdefpalette">gfx_getdefpalette</a></code></td><td>Read the default palette.</td></tr>
-<tr><td rowspan="12">Text</td><td><code><a href="funcref.html#gfx_gotoxy">gfx_gotoxy</a></code></td><td>Move the text cursor.</td></tr>
+<tr><td rowspan="13">Text</td><td><code><a href="funcref.html#gfx_gotoxy">gfx_gotoxy</a></code></td><td>Move the text cursor.</td></tr>
 <tr><td><code><a href="funcref.html#gfx_outtext">gfx_outtext</a></code></td><td>Draw text at the cursor (&le;&nbsp;20 chars/call).</td></tr>
 <tr><td><code><a href="funcref.html#gfx_outtextxy">gfx_outtextxy</a></code></td><td>Draw text at a given position.</td></tr>
 <tr><td><code><a href="funcref.html#gfx_settextscale">gfx_settextscale</a></code></td><td>Set 8.8 fixed-point text scaling.</td></tr>
@@ -102,6 +102,7 @@ and cannot drift.</p>
 <tr><td><code><a href="funcref.html#gfx_setfont_bitmap">gfx_setfont_bitmap</a></code>, <code><a href="funcref.html#gfx_setfont_compact">gfx_setfont_compact</a></code>, <code><a href="funcref.html#gfx_setfont_variable">gfx_setfont_variable</a></code>, <code><a href="funcref.html#gfx_setfont_insertgame">gfx_setfont_insertgame</a></code></td><td>Select the 8x8, compact 5x5, proportional or &ldquo;INSERT GAME&rdquo; font. Each links only its own font, so call one for every font the program uses.</td></tr>
 <tr><td><code><a href="funcref.html#gfx_setfont_arial">gfx_setfont_arial</a></code>, <code><a href="funcref.html#gfx_setfont_atari">gfx_setfont_atari</a></code>, <code><a href="funcref.html#gfx_setfont_haiku">gfx_setfont_haiku</a></code></td><td>Select one of the proportional fonts with lower-case letters, 12, 8 and 11 pixels high. Each links only its own font.</td></tr>
 <tr><td><code><a href="funcref.html#gfx_setfont_bllbig">gfx_setfont_bllbig</a></code>, <code><a href="funcref.html#gfx_setfont_bllsmall">gfx_setfont_bllsmall</a></code>, <code><a href="funcref.html#gfx_setfont_bllsmall2">gfx_setfont_bllsmall2</a></code>, <code><a href="funcref.html#gfx_setfont_blllittle">gfx_setfont_blllittle</a></code></td><td>Select one of the proportional fonts of new_bll with lower-case letters, 13, 9, 8 and 7 pixels high. Each links only its own font.</td></tr>
+<tr><td><code><a href="funcref.html#gfx_setfont_thyrumbits">gfx_setfont_thyrumbits</a></code></td><td>Select the proportional Thyrum Bits font with lower-case letters, 9 pixels high. Links only its own font.</td></tr>
 <tr><td><code><a href="funcref.html#gfx_setfont">gfx_setfont</a></code></td><td>Select the 8x8, 5x5 or proportional font at run time; links all three.</td></tr>
 <tr><td><code><a href="funcref.html#gfx_settextdir">gfx_settextdir</a></code></td><td>Set cursor-advance direction.</td></tr>
 <tr><td><code><a href="funcref.html#gfx_gettextwidth">gfx_gettextwidth</a></code></td><td>Width of a string at the current scale.</td></tr>
@@ -598,7 +599,7 @@ program that uses it must link with <code>lynx-coll.cfg</code> to reserve the sp
 per-sprite depository and a worked example in full.</p>
 <p>For material this page only points at:</p>
 <ul>
-<li><p><strong>Fonts</strong> &mdash; a sheet and a game screen of each of the eleven bitmap fonts and their glyph
+<li><p><strong>Fonts</strong> &mdash; a sheet and a game screen of each of the twelve bitmap fonts and their glyph
 tables are
 on the <a href="lynx_gfx_fonts.html">Graphics fonts</a> page.</p></li>
 <li><p><strong>Suzy math</strong> &mdash; the hardware multiply/divide the sprite

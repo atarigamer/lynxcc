@@ -8,7 +8,8 @@ See doc/licenses.html.
 # Lynx graphics: proportional fonts with lower-case letters
 
 Status: implemented (2027-01-01). Three fonts by Karri Kaksonen (Arial, Atari and
-Haiku), four from 42Bastian Schick's new_bll, and the builder that draws them.
+Haiku), four from 42Bastian Schick's new_bll, Thyrum Bits by AtariLynx Lover and
+Karri Kaksonen, and the builder that draws them.
 
 ## 1. Sources
 
@@ -21,6 +22,7 @@ Haiku), four from 42Bastian Schick's new_bll, and the builder that draws them.
 | BLL small | `font/small.fnt` | 9 | 7 | advance 2–7 px |
 | BLL small 2 | `font/small2.fnt` | 8 | 6 | advance 2–6 px |
 | BLL little | `font/little.fnt` | 7 | 5 | advance 3–6 px |
+| Thyrum Bits | `thyrumbits.zip` in <https://forums.atariage.com/topic/228139-theoretical-lynx-font/> | 9 | 6 | 1–7 px |
 
 Karri Kaksonen's fonts are included with the author's permission. The repositories state no license,
 so the three font files have a credit and no MPL notice
@@ -43,6 +45,11 @@ The new_bll fonts (commit 90b58185) are under the Apache License 2.0. Only ASCII
 characters are left out. `small_gr.fnt` is the same as `small.fnt` in that range, so
 it is not a font of its own here. The advance is the width stored in the font, and
 some glyphs have ink in its last column.
+
+Thyrum Bits was posted as C source with one sp65 sprite per character. The glyphs were
+decoded from the sprite data, with the baseline at the action point. It has no
+`\ ^ ` { | } ~`; those were drawn for lynxcc and are marked `[D]`. It was published
+without a license.
 
 ## 2. Format
 
@@ -81,8 +88,8 @@ list.
 
 ## 4. Selectors and size
 
-`gfx_setfont_arial`, `_atari`, `_haiku`, `_bllbig`, `_bllsmall`, `_bllsmall2` and
-`_blllittle` follow `LYNX_GFX_FONTINSERT_DESIGN.md` §4: one function per font and no
+`gfx_setfont_arial`, `_atari`, `_haiku`, `_bllbig`, `_bllsmall`, `_bllsmall2`,
+`_blllittle` and `_thyrumbits` follow `LYNX_GFX_FONTINSERT_DESIGN.md` §4: one function per font and no
 `GFX_FONT_XXX` id. A program that uses one of them doesn't carry the 8×8 font
 (`LYNX_GFX_FONTLINK_DESIGN.md`). Compared with a program that uses only that one:
 
@@ -95,13 +102,14 @@ list.
 | BLL small | +410 bytes | +424 bytes |
 | BLL small 2 | +314 bytes | +424 bytes |
 | BLL little | +218 bytes | +424 bytes |
+| Thyrum Bits | +410 bytes | +424 bytes |
 
 The builder (301 bytes) and its buffer are shared when a program uses more than one
 of them.
 
 ## 5. Font sheets and game screens
 
-`examples/suzy/fontsheet.c` shows a sheet of each of the eleven fonts on the Lynx, and
+`examples/suzy/fontsheet.c` shows a sheet of each of the twelve fonts on the Lynx, and
 a game screen that is laid out for the metrics of the font. Built with
 `-DFIRST_FONT=n -DFIRST_PAGE=p` it starts on any of these pages.
 
@@ -116,6 +124,6 @@ page, a `sheet-xxx` section there, and a capture.
 ## 6. Verification
 
 The sheets on lynxrun were compared pixel by pixel with sheets composed from the
-original files (PCX images and `.fnt`), for all seven fonts and all characters.
+original files (PCX images, `.fnt` and sprite data), for all eight fonts and all characters.
 `tests/hardware/examples_check.py` compares the screen of `suzy/fontsheet` with the
 recorded one.

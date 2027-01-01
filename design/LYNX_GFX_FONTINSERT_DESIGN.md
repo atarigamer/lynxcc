@@ -19,6 +19,9 @@ The font sheet by K-Retro Gaming, licensed CC BY 4.0:
 `K`, `N` and `Q` 4 px, the rest 3 px. The words `INSERT GAME FONT` at the top of
 the sheet use the same shapes.
 
+`J` is changed: its curl on the lower left is one pixel high, two on the sheet, where
+it looked too long next to the other letters. All other glyphs are as on the sheet.
+
 The other 32 slots (space, punctuation, `@`, brackets) are copied from
 `gfx-fontvar.s`, which has the same cap height and a 1-px stroke. In
 `gfx-fontinsert.s` the glyphs taken from the sheet are marked `[X]`.

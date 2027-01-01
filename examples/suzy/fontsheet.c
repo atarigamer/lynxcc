@@ -59,7 +59,8 @@ static const font_t fonts[] = {
     { gfx_setfont_bllbig,     "bll big"      },
     { gfx_setfont_bllsmall,   "bll small"    },
     { gfx_setfont_bllsmall2,  "bll small2"   },
-    { gfx_setfont_blllittle,  "bll little"   }
+    { gfx_setfont_blllittle,  "bll little"   },
+    { gfx_setfont_thyrumbits, "Thyrum Bits"  }
 };
 #define FONT_COUNT (sizeof (fonts) / sizeof (fonts[0]))
 

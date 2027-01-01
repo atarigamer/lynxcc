@@ -115,7 +115,7 @@ The practical consequences:
   (`libraries.mk`, `tools/Makefile`, `build-windows.ps1`), and the `tests/`
   harness.
 
-### 3.1 The MPL-2.0 file set (52 files, authoritative)
+### 3.1 The MPL-2.0 file set (53 files, authoritative)
 
 ```
 asminc/ser.inc
@@ -137,6 +137,7 @@ libraries/graphics/gfx-setfontbllsmall2.s
 libraries/graphics/gfx-setfontcompact.s
 libraries/graphics/gfx-setfonthaiku.s
 libraries/graphics/gfx-setfontinsert.s
+libraries/graphics/gfx-setfontthyrumbits.s
 libraries/graphics/gfx-setfontvar.s
 libraries/graphics/gfx-startfont1.s
 libraries/graphics/gfx-startfont2.s
@@ -174,7 +175,8 @@ tools/lnx/main.c
 
 `gfx-fontarial.s`, `gfx-fontatari.s` and `gfx-fonthaiku.s` are deliberately not in
 the list: they hold Karri Kaksonen's glyphs, included with the author's permission, and
-carry a credit instead of an MPL notice. `gfx-fontbllbig.s`, `gfx-fontbllsmall.s`,
+carry a credit instead of an MPL notice. So does `gfx-fontthyrumbits.s`, with the
+glyphs of AtariLynx Lover and Karri Kaksonen. `gfx-fontbllbig.s`, `gfx-fontbllsmall.s`,
 `gfx-fontbllsmall2.s` and `gfx-fontblllittle.s` are not either: they hold the fonts of
 42Bastian Schick's new_bll and stay under its Apache License 2.0.
 

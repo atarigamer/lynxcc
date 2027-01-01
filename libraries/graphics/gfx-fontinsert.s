@@ -13,6 +13,7 @@
 ; cartridge. A-Z, 0-9, '-' and '+' (marked [X]) are taken pixel for pixel from
 ; the font sheet by K-Retro Gaming, licensed CC BY 4.0:
 ;   https://atarilynxvault.com/pages/insert-game-font-from-atari-lynx
+; One pixel differs: J has its left side one pixel shorter than on the sheet.
 ; The sheet has no other characters; those come from gfx-fontvar.s, which has
 ; the same cap height and stroke.
 ;
@@ -76,7 +77,7 @@ gfx_fontinsert:
         .byte $F0, $80, $B0, $90, $F0   ;  71 'G'  [X]
         .byte $A0, $A0, $E0, $A0, $A0   ;  72 'H'  [X]
         .byte $E0, $40, $40, $40, $E0   ;  73 'I'  [X]
-        .byte $E0, $20, $A0, $A0, $60   ;  74 'J'  [X]
+        .byte $E0, $20, $20, $A0, $60   ;  74 'J'  [X], see above
         .byte $90, $A0, $C0, $A0, $90   ;  75 'K'  [X]
         .byte $80, $80, $80, $80, $E0   ;  76 'L'  [X]
         .byte $88, $D8, $F8, $A8, $88   ;  77 'M'  [X]

@@ -41,6 +41,7 @@ FONTS = {
     "bllsmall": ("fontbllsmall", "textfull"),
     "bllsmall2": ("fontbllsmall2", "textfull"),
     "blllittle": ("fontblllittle", "textfull"),
+    "thyrumbits": ("fontthyrumbits", "textfull"),
 }
 TEXT = 'gfx_outtext ("Hi");'
 

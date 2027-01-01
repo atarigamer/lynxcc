@@ -262,6 +262,12 @@ void gfx_setfont_blllittle (void);
 **   blllittle       7 px              5 px              3..6 px
 */
 
+void gfx_setfont_thyrumbits (void);
+/* Select the proportional "Thyrum Bits" font by AtariLynx Lover and Karri
+** Kaksonen, with lower-case letters: transparent background, current pen, 1-px
+** gap. Cell height 9 px, baseline 6 px below the top, glyphs 1..7 px wide.
+*/
+
 /* A font stays active until another one is selected, so a program can mix them.
 ** Each function above links only its own font. That includes the 8x8 font: it is
 ** linked if the program calls gfx_setfont_bitmap, or draws text without calling

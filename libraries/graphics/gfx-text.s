@@ -22,14 +22,14 @@
 ; The string is built as one glyph-strip bitmap and drawn as a single
 ; sprite. At most 20 characters per call are drawn (pre-existing limit).
 ;
-; Eleven bitmap fonts are supported. gfx_outtext dispatches through the
+; Twelve bitmap fonts are supported. gfx_outtext dispatches through the
 ; indirect pointer gfx_buildptr to the active builder: build8x8 (the system
 ; 8x8 font, in gfx-text8x8.s), build5x5 (the compact transparent 5x5 font in
 ; gfx-text5x5.s), buildvar (the proportional caps fonts, in gfx-textvar.s) or
 ; buildfull (the proportional fonts with lower case, in gfx-textfull.s).
 ; One function per font (gfx_setfont_bitmap, _compact, _variable, _insertgame,
-; _arial, _atari, _haiku, _bllbig, _bllsmall, _bllsmall2, _blllittle in
-; gfx-setfont*.s) selects it and sets gfx_pitch / gfx_fontheight, the per-font
+; _arial, _atari, _haiku, _bllbig, _bllsmall, _bllsmall2, _blllittle,
+; _thyrumbits in gfx-setfont*.s) selects it and sets gfx_pitch / gfx_fontheight, the per-font
 ; metrics read by the width and height queries. Each links only its own font;
 ; gfx_setfont takes a font id at run time and links the first three. A program
 ; that calls none of them gets the 8x8 font; one that does links the 8x8 font
