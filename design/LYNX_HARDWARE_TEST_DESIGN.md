@@ -25,7 +25,7 @@ which needs a BIOS and does not run in CI. Bugs in those parts stayed.
 | `tests/emu/lynxrun/` | command line Lynx: the GearLynx core, downloaded and pinned, with a boot ROM of our own |
 | `tests/hardware/src/` | test programs in C and `hw.h`/`hw.c`, which record results |
 | `tests/hardware/hardware_check.py` | builds and runs them, checks results and frame buffers |
-| `tests/hardware/examples_check.py` | runs all examples and compares their screens |
+| `tests/hardware/examples_check.py` | runs all examples and starter projects and compares their screens |
 | `tests/golden/lynxrun.txt` | the hashes of those screens |
 
 A test program writes its results to memory and ends with a marker; lynxrun stops
@@ -39,9 +39,10 @@ itself. Every program is built without optimisation and with
   drawn by Suzy and compared pixel by pixel.
 - **screen, sound, multicart**: pages, frame rates, clock, keys; play, stop and
   pause; games of a cart with 45.
-- **examples**: 200 frames without input, twice, with different memory contents at
-  power-on. A difference between the two means that something reads memory it never
-  wrote.
+- **examples** and starter projects (`templates/basic`, `examples/standalone`; built by
+  the check itself, as `make examples` does not build them): 200 frames without
+  input, twice, with different memory contents at power-on. A difference between the
+  two means that something reads memory it never wrote.
 
 ## 3. Rules
 

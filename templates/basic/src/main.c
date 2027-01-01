@@ -11,9 +11,10 @@
 **
 ** A minimal but complete program. It brings up the static Lynx graphics library
 ** (design/LYNX_GFX_DESIGN.md): there is no driver to load, just gfx_init().
-** Then it runs a double-buffered main loop that clears the screen, moves a
-** label with the joystick, and redraws. Replace the body of the loop with your
-** game.
+** gfx_init() leaves every palette entry black, so gfx_setdefpalette() loads the
+** default colors. Then it runs a double-buffered main loop that clears the
+** screen, moves a label with the joystick, and redraws. Replace the body of the
+** loop with your game.
 **
 ** Build:  make            (or: cl65 -Ors -o game.lnx src/main.c)
 ** Run:    boot game.lnx on a Lynx or an emulator.
@@ -31,6 +32,7 @@ void main (void)
     unsigned char joy;
 
     gfx_init ();                        /* bring up the display */
+    gfx_setdefpalette ();               /* gfx_init leaves all colors black */
     CLI ();                             /* enable IRQs: the frame timer needs them */
     gfx_setframerate (60);
 

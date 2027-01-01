@@ -200,6 +200,7 @@ the Lynx screen, using the SDK's Lynx graphics library:</p>
 
 void main(void) {
   gfx_init();
+  gfx_setdefpalette();
   CLI();
   while (gfx_busy())
     ;
@@ -213,7 +214,10 @@ void main(void) {
 <p><code>&lt;lynx/lynx.h&gt;</code> brings in the Lynx system definitions and the
 color constants, <code>&lt;lynx/gfx.h&gt;</code> declares the graphics functions,
 and <code>&lt;6502.h&gt;</code> supplies the <code>CLI()</code> wrapper that
-enables interrupts once the graphics system is initialised.</p>
+enables interrupts once the graphics system is initialised.
+<code><a href="funcref.html#gfx_init">gfx_init()</a></code> sets every palette entry to
+black, so <code><a href="funcref.html#gfx_setdefpalette">gfx_setdefpalette()</a></code>
+loads the default colors; without it the screen stays black.</p>
 <p>Because the Lynx has no ASCII text hardware, on-screen characters are drawn by
 the Lynx graphics library rather than printed. Unlike the upstream cc65 driver
 model, this SDK's Lynx graphics are a <strong>static, direct-call</strong>

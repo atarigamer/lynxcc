@@ -160,8 +160,8 @@ work in `design/LYNX_LLVMMOS_GAP_DESIGN.md`.
 Then the **hardware** tests (`design/LYNX_HARDWARE_TEST_DESIGN.md`).
 `hardware_check.py` runs small programs for the cartridge, EEPROMs, ComLynx, Suzy
 math, sprites, sound, screen and multicart loader on `lynxrun`, and
-`examples_check.py` compares the screens of all examples with
-`golden/lynxrun.txt`, starting from two different memory contents. `run.sh` builds
+`examples_check.py` compares the screens of all examples and of the starter
+projects (`templates/basic`, `examples/standalone`) with `golden/lynxrun.txt`, starting from two different memory contents. `run.sh` builds
 `lynxrun` itself: the first run downloads the GearLynx sources (needs git, network
 and a C++ compiler, but no BIOS). Without network these tests print `SKIP`.
 
