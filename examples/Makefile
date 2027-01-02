@@ -140,7 +140,8 @@ suzy/collision.lnx: suzy/collision.o
 # --------------------------------------------------------------------------
 # Multi-file examples, each self-contained in its own subdirectory with its own
 # Makefile. Delegate to each with "make -C <dir>", building from scratch so a
-# changed toolchain, library or config is re-exercised. Every entry documents
+# changed toolchain, library or config is re-exercised. "clean" and "all" are
+# two calls, because "make -j" would run them at the same time. Every entry documents
 # what makes it need more than the flat .c -> .lnx rule:
 #
 #   games/invaders     links a hand-authored snd-engine theme (invtheme.s)
@@ -161,7 +162,8 @@ suzy/collision.lnx: suzy/collision.o
 # doc/sp65.html, doc/sound.html, doc/sprites.html, doc/sprpck.html.
 
 $(SUBDIR_EXAMPLES):
-	@$(MAKE) --no-print-directory -C $@ clean all
+	@$(MAKE) --no-print-directory -C $@ clean
+	@$(MAKE) --no-print-directory -C $@ all
 
 # Per-subdir clean goal: "games/invaders.clean" cleans games/invaders.
 $(SUBDIR_CLEAN): %.clean:
