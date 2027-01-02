@@ -130,27 +130,19 @@ clean:
 
 # --------------------------------------------------------------------------
 # Compilation
-
-define ASSEMBLE_recipe
-
-$(if $(QUIET),,@echo $(TARGET) - $<)
-@$(CA65) $(CA65FLAGS) --create-dep $(@:.o=.d) -o $@ $<
-
-endef # ASSEMBLE_recipe
-
-define COMPILE_recipe
-
-$(if $(QUIET),,@echo $(TARGET) - $<)
-@$(CC65) $(CC65FLAGS) --create-dep $(@:.o=.d) --dep-target $@ -o $(@:.o=.s) $<
-@$(CA65) -o $@ $(@:.o=.s)
-
-endef # COMPILE_recipe
+#
+# A "define" used as a recipe must never expand to an empty first line: GNU make
+# for Windows then hands the rest to the shell with the "@" still in front
+# ("@echo: command not found", seen with w64devkit).
 
 $(WRK)/%.o: %.s | dirs
-	$(ASSEMBLE_recipe)
+	$(if $(QUIET),,@echo $(TARGET) - $<)
+	@$(CA65) $(CA65FLAGS) --create-dep $(@:.o=.d) -o $@ $<
 
 $(WRK)/%.o: %.c | dirs
-	$(COMPILE_recipe)
+	$(if $(QUIET),,@echo $(TARGET) - $<)
+	@$(CC65) $(CC65FLAGS) --create-dep $(@:.o=.d) --dep-target $@ -o $(@:.o=.s) $<
+	@$(CA65) -o $@ $(@:.o=.s)
 
 # --------------------------------------------------------------------------
 # Archiving.  Each archive is rebuilt in full from its complete object set, so
@@ -158,10 +150,8 @@ $(WRK)/%.o: %.c | dirs
 # matching the project's always-full-rebuild discipline.
 
 define ARCHIVE_recipe
-
 @$(RM) $@
 $(AR65) a $@ $(filter %.o,$^)
-
 endef # ARCHIVE_recipe
 
 lib/lynx.lib: $(CORE_OBJS) | dirs
@@ -230,20 +220,18 @@ else # CMD_EXE
 INSTALL = install
 
 define INSTALL_recipe
-
-$(if $(PREFIX),,$(error variable "PREFIX" must be set))
 $(INSTALL) -d $(DESTDIR)$(datadir)/$(dir)
 $(INSTALL) -m0644 $(dir)/*.* $(DESTDIR)$(datadir)/$(dir)
 
 endef # INSTALL_recipe
 
 install: $(LIBS)
+	$(if $(PREFIX),,$(error variable "PREFIX" must be set))
 	$(foreach dir,$(OUTPUTDIRS),$(INSTALL_recipe))
 
 endif # CMD_EXE
 
 define ZIP_recipe
-
 @zip cc65 $(dir)/*.*
 
 endef # ZIP_recipe

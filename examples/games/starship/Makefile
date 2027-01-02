@@ -39,6 +39,10 @@ LDFLAGS = -C lynx-handymusic.cfg
 
 TARGET = starship.lnx
 
+# One command below makes several files at once. "make -j" would run it once per
+# file, all at the same time, so this directory is always built one step at a time.
+.NOTPARALLEL:
+
 .PHONY: all clean
 all: $(TARGET)
 

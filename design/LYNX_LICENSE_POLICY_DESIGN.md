@@ -115,7 +115,7 @@ The practical consequences:
   (`libraries.mk`, `tools/Makefile`, `build-windows.ps1`), and the `tests/`
   harness.
 
-### 3.1 The MPL-2.0 file set (53 files, authoritative)
+### 3.1 The MPL-2.0 file set (54 files, authoritative)
 
 ```
 asminc/ser.inc
@@ -166,6 +166,7 @@ tests/unit/Makefile
 tests/unit/README.md
 tests/unit/suzymath.c
 tools/Makefile
+tools/compat/lynxdir_win32.h
 tools/lnx/jsoncfg.c
 tools/lnx/jsoncfg.h
 tools/lnx/lnxhdr.c

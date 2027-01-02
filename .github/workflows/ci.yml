@@ -57,3 +57,33 @@ jobs:
               Invoke-Expression $cmd
               if ($LASTEXITCODE -ne 0) { throw "$cmd failed" }
           }
+
+  # The build from doc/intro.html section 1.4: a 64-bit build in the shell of
+  # w64devkit. There, a long is shorter than a pointer, the C library lacks some
+  # Unix functions, and GNU Make runs its recipes differently.
+  build-w64devkit:
+    runs-on: windows-2022
+    env:
+      W64DEVKIT_VERSION: 2.12.1
+      W64DEVKIT_SHA256: 4b83a2d99084cd47a63d7845cfcf6cb21423a2b941ef59f7b17d152d82e3333a
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Get w64devkit
+        shell: pwsh
+        run: |
+          $file = "$env:RUNNER_TEMP\w64devkit.7z.exe"
+          $url = "https://github.com/skeeto/w64devkit/releases/download/v$env:W64DEVKIT_VERSION/w64devkit-x64-$env:W64DEVKIT_VERSION.7z.exe"
+          Invoke-WebRequest $url -OutFile $file
+          if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $env:W64DEVKIT_SHA256) { throw "wrong checksum" }
+          7z x -y "-o$env:RUNNER_TEMP" $file
+          if ($LASTEXITCODE -ne 0) { throw "7z failed" }
+
+      - name: Build tools, libraries and examples
+        shell: pwsh
+        run: |
+          $bin = "$env:RUNNER_TEMP\w64devkit\bin"
+          $env:PATH = "$bin;$env:SystemRoot\System32"
+          & "$bin\sh.exe" -c "make -j4 bin && make -j4 lib && make -j4 examples && find examples -name '*.lnx' | sort | xargs sha256sum"
+          if ($LASTEXITCODE -ne 0) { throw "build failed" }

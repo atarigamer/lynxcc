@@ -716,6 +716,7 @@ var SEARCH_INDEX = [
   ["intro.html","sect-1-1","1.1. Before we start"],
   ["intro.html","sect-1-2","1.2. The sample modules"],
   ["intro.html","sect-1-3","1.3. Translation phases"],
+  ["intro.html","build-windows","1.4. Building lynxcc on Windows"],
   ["intro.html","sect-2","2. The compiler"],
   ["intro.html","sect-3","3. The assembler"],
   ["intro.html","sect-4","4. The linker"],

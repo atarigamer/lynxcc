@@ -40,6 +40,15 @@ The tree is organised as a Lynx Game Development SDK
   `make tests` (see [tests/README.md](tests/README.md)).
 - `doc/`, `design/` — HTML documentation and the source-of-truth design notes.
 
+## Building
+
+`make` builds everything: the tools, the libraries and the examples. `make bin`,
+`make lib` and `make examples` build one part each, in that order. You need GNU Make and a
+C and C++ compiler.
+
+On Windows, use the shell of [w64devkit](https://github.com/skeeto/w64devkit/releases);
+the steps are in [doc/intro.html](doc/intro.html), section 1.4.
+
 ## License
 
 The SDK uses a per-component licensing pattern on top of the inherited cc65

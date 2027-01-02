@@ -39,6 +39,10 @@ provenance registry.
    recorded explicitly — the code is used as-is under the author's reserved
    rights, pending an explicit grant, and is flagged in both places.
 
+Where pristine source calls a function that a platform lacks, a header in
+`tools/compat/` supplies it, and the build includes that header ahead of the tool's own
+sources. `lynxdir` does this for Windows (`design/LYNX_EXTERN_TOOLS_DESIGN.md` §3.3).
+
 ## Updating a vendored tool
 
 Run from the repository root (needs network to the upstream forge — note the
@@ -56,7 +60,7 @@ rebuild.
 | Tool | Upstream | Branch | Pinned commit | Licence | Build |
 |------|----------|--------|---------------|---------|-------|
 | `sprpck` | https://codeberg.org/42Bastian/sprpck | `main` | `ca574db663` | Apache-2.0 | `EXTERN_PROGS`, sources `extern/sprpck/src/*.c`, `-DUNIX`, `-O1` (see below); → `bin/sprpck` |
-| `lynxdir` | https://github.com/bspruck/lynxdir | `master` | `3e46f9610b` | **None declared** (all rights reserved, © 2010–2017 Björn Spruck) | `EXTERN_CXX_PROGS`, sources `extern/lynxdir/*.cpp`; → `bin/lynxdir` |
+| `lynxdir` | https://github.com/bspruck/lynxdir | `master` | `3e46f9610b` | **None declared** (all rights reserved, © 2010–2017 Björn Spruck) | `EXTERN_CXX_PROGS`, sources `extern/lynxdir/*.cpp`, `-include compat/lynxdir_win32.h`; → `bin/lynxdir` |
 
 ### sprpck — Lynx Sprite Packer
 
