@@ -88,13 +88,11 @@ else # CMD_EXE
 INSTALL = install
 
 define AVAIL_recipe
-
 ln -s $(abspath ../bin/$(prog)) /usr/local/bin/$(prog)
 
 endef # AVAIL_recipe
 
 define UNAVAIL_recipe
-
 $(RM) /usr/local/bin/$(prog)
 
 endef # UNAVAIL_recipe

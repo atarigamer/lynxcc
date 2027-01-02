@@ -17,6 +17,7 @@ See doc/licenses.html.
 <li class="lvl2"><a href="#sect-1-1">1.1. Before we start</a></li>
 <li class="lvl2"><a href="#sect-1-2">1.2. The sample modules</a></li>
 <li class="lvl2"><a href="#sect-1-3">1.3. Translation phases</a></li>
+<li class="lvl2"><a href="#build-windows">1.4. Building lynxcc on Windows</a></li>
 <li class="lvl1"><a href="#sect-2">2. The compiler</a></li>
 <li class="lvl1"><a href="#sect-3">3. The assembler</a></li>
 <li class="lvl1"><a href="#sect-4">4. The linker</a></li>
@@ -95,6 +96,27 @@ you won't need to care about it. The SDK also builds optional subsystem
 libraries &mdash; <code>lynx-graphics.lib</code>, <code>lynx-audio.lib</code>,
 <code>lynx-math.lib</code> and <code>lynx-compress.lib</code> &mdash; that a
 program opts into only when it uses those subsystems (see below).</p>
+<h3 id="build-windows">1.4. Building lynxcc on Windows</h3>
+<p>The easiest way is <a href="https://github.com/skeeto/w64devkit/releases">w64devkit</a>,
+a single download that holds a C and C++ compiler, GNU Make and a Unix-like shell.
+The normal 64-bit (x64) version works.</p>
+<ol>
+<li><p>Run the downloaded file to unpack it, then start <code>w64devkit.exe</code>. It opens the
+shell.</p></li>
+<li><p>Go to the lynxcc directory and build the tools, the libraries and the examples. Use a
+path without spaces:</p>
+<pre class="verb">cd C:/lynxcc
+make bin
+make lib
+make examples</pre></li>
+<li><p>Add the <code>bin</code> directory to your <code>PATH</code>. The programs find the
+include files, libraries and linker configs next to it, so you don't need to set any other
+variables.</p></li>
+</ol>
+<p><code>make -j4</code> uses four processor cores and is faster.</p>
+<p>With Visual Studio, <code>build-windows.ps1</code> builds only the compiler programs
+(<code>cc65</code>, <code>ca65</code>, <code>ld65</code> and so on), not the other tools, the
+libraries or the examples.</p>
 <h2 id="sect-2">2. The compiler</h2>
 <p>The compiler translates one C source into one assembly source, for each
 invocation. It does <em>not</em> create object files directly, and it is <em>not</em>

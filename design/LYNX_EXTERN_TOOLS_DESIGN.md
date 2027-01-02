@@ -152,6 +152,16 @@ truncated line. The workaround stays until upstream fixes `intobyte()`; a
 later subtree pull past that fix can drop `sprpck_CFLAGS` again. The `-O1`
 cost is immaterial — sprpck is a host build tool, not target-path code.
 
+### 3.3. Functions a platform lacks (`tools/compat/`)
+
+`lynxdir` calls `strcasestr()` and `random()`, which the Windows C library does
+not have. The vendored tree stays pristine, so `tools/compat/lynxdir_win32.h`
+supplies both, and `lynxdir_CXXFLAGS = -include compat/lynxdir_win32.h` includes
+it ahead of every lynxdir source. The header is empty on other systems.
+`random()` becomes `rand()`; lynxdir only uses the low 8 bits, to fill unused ROM
+space. `strcasestr` is a macro for a function with its own name, so that the
+build does not break if a later Windows C library adds the real one.
+
 ## 4. Licence handling
 
 Each tool keeps its own licence as a distinct component; it is **not** absorbed
@@ -182,7 +192,7 @@ preferred resolution is an upstream licence.
 | Tool | Upstream | Pinned | Licence | Notes |
 |------|----------|--------|---------|-------|
 | `sprpck` | codeberg.org/42Bastian/sprpck (`main`) | `ca574db663` (2.5) | Apache-2.0 | Lynx sprite/bitmap packer. Complementary to `sp65` (adds action points, PI1/BMP input, batch mode, LYXASS palette, `-p0` cc65-object output). Documented on `doc/sprpck.html`; exercised by the `examples/suzy/sprpcktest` sample (BMP + ASCII SPS inputs, `.spr` linked via ca65 `.incbin`). Host build at `-O1` (§3.2) to sidestep an upstream `intobyte()` UB exploited at `-O3`. |
-| `lynxdir` | github.com/bspruck/lynxdir (`master`) | `3e46f9610b` | **None declared** (all rights reserved, © 2010–2017 Björn Spruck) | Lynx ROM builder (C++). `.mak`-driven cart assembly with EPYX/BLL/NewMini loaders. Overlaps `lnx`/`lnx bll` but covers loader layouts and multi-file ROM assembly it does not; not wired into `cl65` or examples. Documented on `doc/lynxdir.html`; no example sample. Licence caveat flagged in §4.4 and the README. |
+| `lynxdir` | github.com/bspruck/lynxdir (`master`) | `3e46f9610b` | **None declared** (all rights reserved, © 2010–2017 Björn Spruck) | Lynx ROM builder (C++). Needs `tools/compat/lynxdir_win32.h` on Windows (§3.3). `.mak`-driven cart assembly with EPYX/BLL/NewMini loaders. Overlaps `lnx`/`lnx bll` but covers loader layouts and multi-file ROM assembly it does not; not wired into `cl65` or examples. Documented on `doc/lynxdir.html`; no example sample. Licence caveat flagged in §4.4 and the README. |
 
 ## 6. Adding another tool (checklist)
 

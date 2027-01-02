@@ -77,6 +77,9 @@ EXTERN_CXX_PROGS = lynxdir
 
 lynxdir_SRC = extern/lynxdir
 
+# strcasestr() and random() for Windows; the header is empty elsewhere.
+lynxdir_CXXFLAGS = -include compat/lynxdir_win32.h
+
 # All tool binaries (project-authored + vendored, C and C++) share the
 # build/install/clean machinery below and the single root bin/.
 ALL_PROGS = $(PROGS) $(EXTERN_PROGS) $(EXTERN_CXX_PROGS)
@@ -168,13 +171,11 @@ else # CMD_EXE
 INSTALL = install
 
 define AVAIL_recipe
-
 ln -s $(abspath ../bin/$(prog)) /usr/local/bin/$(prog)
 
 endef # AVAIL_recipe
 
 define UNAVAIL_recipe
-
 $(RM) /usr/local/bin/$(prog)
 
 endef # UNAVAIL_recipe
